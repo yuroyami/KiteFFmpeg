@@ -1,0 +1,333 @@
+Carry upstream's memory fixes for the audio decoders.
+
+FFmpeg repaired these faults in the audio decoders after the tag that the build pins.
+Damaged or hostile media could read or write outside a buffer, use freed or uninitialised memory, read a NULL pointer, end the process
+with an assertion or a division by zero, or take memory without a bound. A few of the commits only prepare the ones behind them.
+
+Each commit is in FFmpeg's own repository, https://github.com/FFmpeg/FFmpeg, under the licence of the files it changes, and the
+copyright stays with its author. They are taken as they are, without their changes to tests and documentation, unless a note says
+otherwise. Delete this patch when the pin moves to a release that has them all:
+
+66ebd818ed11 avcodec/ac3_parser: zero the sync window padding (Baptiste Coudurier)
+6938c36d4602 avcodec/gsmdec: check init_get_bits8() for failure (Michael Niedermayer)
+b31c317b46cf avcodec/g723_1_parser: limit the channel count used for the frame size (Michael Niedermayer)
+26f4ba64b279 avcodec/adx_parser: check that the block size fits in an int (Michael Niedermayer)
+9897ff07bb82 avcodec/opus/parse: reject a padding size larger than the rest of the packet (Michael Niedermayer)
+d76cd9002c69 avcodec/ac3dec: limit buf_size to what was copied into input_buffer (Michael Niedermayer)
+90b59342e0f4 avcodec/ftr: receive all frames of the AAC decoder before sending it a packet (Michael Niedermayer)
+e01d12e3086a avcodec/aac/aacdec_usac: do not parse the USAC configuration in the fixed point decoder (Michael Niedermayer)
+e7d776b16d39 avcodec/aac/aacdec_usac: ignore PS signalled in the AudioSpecificConfig (Michael Niedermayer)
+2ae0be46423b avcodec/aac/aacdec: keep the stored layout map in coded order (Michael Niedermayer)
+3d910339884b avcodec/aac_ac3_parser: avoid integer overflows with a frame header at the end of a 2 GiB packet (Michael Niedermayer)
+32436feb17d2 avcodec/x86/sbrdsp: do not write beyond m_max in hf_apply_noise (Michael Niedermayer)
+0692b5abab80 avcodec/aarch64/sbrdsp: do not write beyond an odd m_max in hf_apply_noise (Michael Niedermayer)
+a4a4eaaeb776 avcodec/arm/sbrdsp: do not write beyond m_max 1 in hf_apply_noise (Michael Niedermayer)
+
+Applied by BuildFFmpegTask before configure, after 0052.
+
+diff --git a/libavcodec/aac/aacdec.c b/libavcodec/aac/aacdec.c
+index a69e26d8..e9775a4e 100644
+--- a/libavcodec/aac/aacdec.c
++++ b/libavcodec/aac/aacdec.c
+@@ -494,6 +494,7 @@ int ff_aac_output_configure(AACDecContext *ac,
+     uint64_t layout = 0;
+     uint8_t id_map[TYPE_END][MAX_ELEM_ID] = {{ 0 }};
+     uint8_t type_counts[TYPE_END] = { 0 };
++    uint8_t sorted_map[MAX_ELEM_ID * 4][3];
+ 
+     if (get_new_frame && !ac->frame)
+         return AVERROR_INVALIDDATA;
+@@ -502,6 +503,7 @@ int ff_aac_output_configure(AACDecContext *ac,
+         memcpy(ac->oc[1].layout_map, layout_map, tags * sizeof(layout_map[0]));
+         ac->oc[1].layout_map_tags = tags;
+     }
++    layout_map = memcpy(sorted_map, layout_map, tags * sizeof(layout_map[0]));
+     for (i = 0; i < tags; i++) {
+         int type =         layout_map[i][0];
+         int id =           layout_map[i][1];
+diff --git a/libavcodec/aac/aacdec_usac.c b/libavcodec/aac/aacdec_usac.c
+index e29457a1..fa4de4cc 100644
+--- a/libavcodec/aac/aacdec_usac.c
++++ b/libavcodec/aac/aacdec_usac.c
+@@ -568,7 +568,7 @@ int ff_aac_usac_config_decode(AACDecContext *ac, AVCodecContext *avctx,
+     int nb_elements = 0;
+     uint8_t layout_map[MAX_ELEM_ID*4][3] = { 0 };
+ 
+-    if (!ac)
++    if (!ac || ac->is_fixed)
+         return AVERROR_PATCHWELCOME;
+ 
+     for (int i = 0; i < usac->nb_elems; i++)
+@@ -623,6 +623,7 @@ int ff_aac_usac_config_decode(AACDecContext *ac, AVCodecContext *avctx,
+ 
+     m4ac->sampling_index = ff_aac_sample_rate_idx(m4ac->sample_rate);
+     m4ac->sbr = sbr_ratio > 0;
++    m4ac->ps = 0;
+     m4ac->chan_config = 0;
+ 
+     channel_config_idx = get_bits(gb, 5); /* channelConfigurationIndex */
+diff --git a/libavcodec/aac_ac3_parser.c b/libavcodec/aac_ac3_parser.c
+index 51c80121..edbb7132 100644
+--- a/libavcodec/aac_ac3_parser.c
++++ b/libavcodec/aac_ac3_parser.c
+@@ -66,7 +66,7 @@ get_next:
+                     s->state=0;
+                     i-= s->header_size -1;
+                     s->remaining_size = len;
+-                    if(!new_frame_start || pc->index+i<=0){
++                    if(!new_frame_start || (int64_t)pc->index+i<=0){
+                         s->remaining_size += i;
+                         goto get_next;
+                     }
+diff --git a/libavcodec/aac_ac3_parser.h b/libavcodec/aac_ac3_parser.h
+index e3259d18..f2f04be2 100644
+--- a/libavcodec/aac_ac3_parser.h
++++ b/libavcodec/aac_ac3_parser.h
+@@ -34,7 +34,7 @@ typedef struct AACAC3ParseContext {
+     int (*sync)(uint64_t state, int *need_next_header, int *new_frame_start);
+ 
+     const AVCRC *crc_ctx;
+-    int remaining_size;
++    int64_t remaining_size;
+     uint64_t state;
+ 
+     int need_next_header;
+diff --git a/libavcodec/aarch64/sbrdsp_neon.S b/libavcodec/aarch64/sbrdsp_neon.S
+index d3639417..2fc3ee54 100644
+--- a/libavcodec/aarch64/sbrdsp_neon.S
++++ b/libavcodec/aarch64/sbrdsp_neon.S
+@@ -298,6 +298,8 @@ endfunc
+         sxtw            x5, w5
+         movrel          x7, X(ff_sbr_noise_table)
+         add             x3, x3, #1
++        subs            x5, x5, #2
++        b.lt            2f
+ 1:      and             x3, x3, #0x1ff
+         add             x8, x7, x3, lsl #3
+         add             x3, x3, #2
+@@ -314,7 +316,21 @@ endfunc
+         bif             v2.16b, v6.16b, v7.16b
+         st1             {v2.4s}, [x0], #16
+         subs            x5, x5, #2
+-        b.gt            1b
++        b.ge            1b
++2:      tbz             x5, #0, 3f
++        and             x3, x3, #0x1ff
++        add             x8, x7, x3, lsl #3
++        ld1             {v2.2s}, [x0]
++        ld1r            {v3.2s}, [x1]
++        ld1r            {v4.2s}, [x2]
++        ld1             {v5.2s}, [x8]
++        mov             v6.8b, v2.8b
++        fmla            v6.2s, v1.2s, v3.2s
++        fmla            v2.2s, v5.2s, v4.2s
++        fcmeq           v7.2s, v3.2s, #0
++        bif             v2.8b, v6.8b, v7.8b
++        st1             {v2.2s}, [x0]
++3:
+ .endm
+ 
+ function ff_sbr_hf_apply_noise_0_neon, export=1
+diff --git a/libavcodec/ac3_parser.c b/libavcodec/ac3_parser.c
+index 232c96d5..c5da5032 100644
+--- a/libavcodec/ac3_parser.c
++++ b/libavcodec/ac3_parser.c
+@@ -444,20 +444,19 @@ int av_ac3_parse_header(const uint8_t *buf, size_t size,
+ static int ac3_sync(uint64_t state, int *need_next_header, int *new_frame_start)
+ {
+     int err;
+-    union {
+-        uint64_t u64;
+-        uint8_t  u8[8 + AV_INPUT_BUFFER_PADDING_SIZE];
+-    } tmp = { av_be2ne64(state) };
++    /* The header parser also reads past the sync window. */
++    uint8_t tmp[8 + AV_INPUT_BUFFER_PADDING_SIZE] = { 0 };
+     AC3HeaderInfo hdr;
+     GetBitContext gbc;
+ 
+-    if (tmp.u8[1] == 0x77 && tmp.u8[2] == 0x0b) {
+-        FFSWAP(uint8_t, tmp.u8[1], tmp.u8[2]);
+-        FFSWAP(uint8_t, tmp.u8[3], tmp.u8[4]);
+-        FFSWAP(uint8_t, tmp.u8[5], tmp.u8[6]);
++    AV_WB64(tmp, state);
++    if (tmp[1] == 0x77 && tmp[2] == 0x0b) {
++        FFSWAP(uint8_t, tmp[1], tmp[2]);
++        FFSWAP(uint8_t, tmp[3], tmp[4]);
++        FFSWAP(uint8_t, tmp[5], tmp[6]);
+     }
+ 
+-    init_get_bits(&gbc, tmp.u8+8-AC3_HEADER_SIZE, 54);
++    init_get_bits(&gbc, tmp + 8 - AC3_HEADER_SIZE, 54);
+     err = ff_ac3_parse_header(&gbc, &hdr);
+ 
+     if(err < 0)
+diff --git a/libavcodec/ac3dec.c b/libavcodec/ac3dec.c
+index 79a87511..5a03d46f 100644
+--- a/libavcodec/ac3dec.c
++++ b/libavcodec/ac3dec.c
+@@ -1427,7 +1427,7 @@ static int ac3_decode_frame(AVCodecContext *avctx, AVFrame *frame,
+     if (i < 0 || i > 10)
+         return i;
+     buf += i;
+-    buf_size -= i;
++    buf_size = FFMIN(buf_size - i, AC3_FRAME_BUFFER_SIZE);
+ 
+     /* copy input buffer to decoder context to avoid reading past the end
+        of the buffer, which can be caused by a damaged input stream. */
+diff --git a/libavcodec/adx_parser.c b/libavcodec/adx_parser.c
+index c897ba22..fb80c702 100644
+--- a/libavcodec/adx_parser.c
++++ b/libavcodec/adx_parser.c
+@@ -73,7 +73,8 @@ static int adx_parse(AVCodecParserContext *s1,
+             s->remaining = 0;
+         } else
+             s->remaining -= buf_size;
+-    } else if (avctx->ch_layout.nb_channels > 0) {
++    } else if (avctx->ch_layout.nb_channels > 0 &&
++               avctx->ch_layout.nb_channels <= INT_MAX / BLOCK_SIZE) {
+         if (!s->block_size)
+             s->block_size = avctx->ch_layout.nb_channels * BLOCK_SIZE;
+         if (!s->remaining)
+diff --git a/libavcodec/arm/sbrdsp_neon.S b/libavcodec/arm/sbrdsp_neon.S
+index 003b04ea..c26482b7 100644
+--- a/libavcodec/arm/sbrdsp_neon.S
++++ b/libavcodec/arm/sbrdsp_neon.S
+@@ -311,7 +311,9 @@ function ff_sbr_hf_apply_noise_0_neon, export=1
+         ldr             r12, [sp, #12]
+         add             r3,  r3,  #1
+         bfc             r3,  #9,  #23
+-        sub             r12, r12, #1
++        subs            r12, r12, #1
++        blt             2f
++        beq             3f
+ 1:
+         add             lr,  r4,  r3,  lsl #3
+         vld2.32         {q0},     [r0,:64]
+@@ -332,6 +334,7 @@ function ff_sbr_hf_apply_noise_0_neon, export=1
+         subs            r12, r12, #2
+         bgt             1b
+         blt             2f
++3:
+         add             lr,  r4,  r3,  lsl #3
+         vld1.32         {d0},     [r0,:64]
+         vld1.32         {d6},     [lr,:64]
+@@ -359,7 +362,9 @@ function ff_sbr_hf_apply_noise_1_neon, export=1
+         ldr             r12, [sp, #12]
+         add             r3,  r3,  #1
+         bfc             r3,  #9,  #23
+-        sub             r12, r12, #1
++        subs            r12, r12, #1
++        blt             2f
++        beq             3f
+ 1:
+         add             lr,  r4,  r3,  lsl #3
+         vld2.32         {q0},     [r0,:64]
+@@ -380,6 +385,7 @@ function ff_sbr_hf_apply_noise_1_neon, export=1
+         subs            r12, r12, #2
+         bgt             1b
+         blt             2f
++3:
+         add             lr,  r4,  r3,  lsl #3
+         vld1.32         {d0},     [r0,:64]
+         vld1.32         {d6},     [lr,:64]
+diff --git a/libavcodec/ftr.c b/libavcodec/ftr.c
+index 805edf13..32cfc25d 100644
+--- a/libavcodec/ftr.c
++++ b/libavcodec/ftr.c
+@@ -125,6 +125,9 @@ static int ftr_decode_frame(AVCodecContext *avctx, AVFrame *frame,
+             }
+         }
+ 
++        while (avcodec_receive_frame(codec_avctx, s->frame) >= 0)
++            ;
++
+         ret = avcodec_send_packet(codec_avctx, s->packet);
+         if (ret < 0) {
+             av_log(avctx, AV_LOG_ERROR, "Error submitting a packet for decoding\n");
+diff --git a/libavcodec/g723_1_parser.c b/libavcodec/g723_1_parser.c
+index e2fba33c..15e69db6 100644
+--- a/libavcodec/g723_1_parser.c
++++ b/libavcodec/g723_1_parser.c
+@@ -38,7 +38,7 @@ static int g723_1_parse(AVCodecParserContext *s1, AVCodecContext *avctx,
+     int next = END_NOT_FOUND;
+ 
+     if (buf_size > 0)
+-        next = frame_size[buf[0] & 3] * FFMAX(1, avctx->ch_layout.nb_channels);
++        next = frame_size[buf[0] & 3] * av_clip(avctx->ch_layout.nb_channels, 1, 2);
+ 
+     if (ff_combine_frame(pc, next, &buf, &buf_size) < 0 || !buf_size) {
+         *poutbuf      = NULL;
+diff --git a/libavcodec/gsmdec.c b/libavcodec/gsmdec.c
+index b20cdb75..b92a4f07 100644
+--- a/libavcodec/gsmdec.c
++++ b/libavcodec/gsmdec.c
+@@ -88,7 +88,9 @@ static int gsm_decode_frame(AVCodecContext *avctx, AVFrame *frame,
+ 
+     switch (avctx->codec_id) {
+     case AV_CODEC_ID_GSM:
+-        init_get_bits(&gb, buf, buf_size * 8);
++        res = init_get_bits8(&gb, buf, buf_size);
++        if (res < 0)
++            return res;
+         if (get_bits(&gb, 4) != 0xd)
+             av_log(avctx, AV_LOG_WARNING, "Missing GSM magic!\n");
+         res = gsm_decode_block(avctx, samples, &gb, GSM_13000);
+diff --git a/libavcodec/opus/parse.c b/libavcodec/opus/parse.c
+index 78442031..70951013 100644
+--- a/libavcodec/opus/parse.c
++++ b/libavcodec/opus/parse.c
+@@ -185,7 +185,7 @@ int ff_opus_parse_packet(OpusPacket *pkt, const uint8_t *buf, int buf_size,
+         /* read padding size */
+         if (padding) {
+             padding = xiph_lacing_full(&ptr, end);
+-            if (padding < 0)
++            if (padding < 0 || padding > end - ptr)
+                 goto fail;
+         }
+ 
+diff --git a/libavcodec/x86/sbrdsp.asm b/libavcodec/x86/sbrdsp.asm
+index 63e9f0d3..f32ac4ca 100644
+--- a/libavcodec/x86/sbrdsp.asm
++++ b/libavcodec/x86/sbrdsp.asm
+@@ -380,6 +380,8 @@ apply_noise_main:
+     shl    noiseq, 3
+     pxor       m5, m5
+     neg    countq
++    cmp    countq, -mmsize
++    jg      .tail_check
+ .loop:
+     mova       m1, [q_filtq + countq]
+     movu       m3, [noiseq + NOISE_TABLE + 1*mmsize]
+@@ -409,7 +411,31 @@ apply_noise_main:
+     movu    [Yq + 2*countq], m6
+     movu    [Yq + 2*countq + mmsize], m7
+     add    countq, mmsize
+-    jl      .loop
++    cmp    countq, -mmsize
++    jle     .loop
++.tail_check:
++    test   countq, countq
++    jz      .end
++.tail:
++    movss      m1, [q_filtq + countq]
++    movss      m3, [s_mq + countq]
++    movq       m2, [noiseq + NOISE_TABLE + 1*mmsize]
++    add    noiseq, mmsize/2
++    and    noiseq, 0x1ff<<3
++    punpckldq  m1, m1
++    punpckldq  m3, m3
++    mulps      m1, m2 ; m1 = q_filt[m] * ff_sbr_noise_table[noise]
++    pcmpeqd    m4, m3, m5 ; m4 == 0
++    mulps      m3, m0 ; s_m[m] * phi_sign
++    pand       m1, m4
++    movq       m2, [Yq + 2*countq]
++    addps      m3, m1
++    addps      m2, m3
++    movq    [Yq + 2*countq], m2
++    pshufd     m0, m0, q1032
++    add    countq, 4
++    jl      .tail
++.end:
+     RET
+ 
+ INIT_XMM sse

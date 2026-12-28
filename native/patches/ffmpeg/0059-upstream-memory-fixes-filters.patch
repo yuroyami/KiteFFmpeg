@@ -1,0 +1,676 @@
+Carry upstream's memory fixes for the filters and the libraries below them.
+
+FFmpeg repaired these faults in the filters, swscale, swresample and libavutil after the tag that the build pins.
+Damaged or hostile media could read or write outside a buffer, use freed or uninitialised memory, read a NULL pointer, end the process
+with an assertion or a division by zero, or take memory without a bound. A few of the commits only prepare the ones behind them.
+
+Each commit is in FFmpeg's own repository, https://github.com/FFmpeg/FFmpeg, under the licence of the files it changes, and the
+copyright stays with its author. They are taken as they are, without their changes to tests and documentation, unless a note says
+otherwise. Delete this patch when the pin moves to a release that has them all:
+
+925486d86f3e swresample: limit the used channel layout to SWR_CH_MAX channels (Kacper Michajłow)
+d00595b30c62 swresample: check the used layout and the channel map against the input (Kacper Michajłow)
+             [only its first part, because the rest repairs DSD code that n9.1 does not have]
+0fe29ac93633 avutil/frame: reset nb_extended_buf when av_frame_replace() frees extended_buf (marcos ashton)
+c91684103c39 avutil/frame: compare each crop field with the frame size in av_frame_apply_cropping() (marcos ashton)
+7ce70adfa650 avfilter/vf_palettegen: check the palette frame at the end of the stream (Michael Niedermayer)
+2a1bf1d5d1be avfilter/vf_palettegen: check the palette frame in single frame mode (Michael Niedermayer)
+24f8e5dc69c1 avfilter/vf_hflip: flip bayer frames of odd width by column (Michael Niedermayer)
+7b79d2bb82a7 avfilter/vf_deshake: use the exhaustive search when a search radius is 0 (Michael Niedermayer)
+ee1a4781c2d1 avfilter/vf_deshake: keep the 16 rows of the SAD inside the picture (Michael Niedermayer)
+846435084de5 avfilter/vf_paletteuse: fail the color lookup when the palette has no opaque color (Michael Niedermayer)
+f7857c6d2c79 avfilter/x86/vf_blackdetect: do not read beyond the end of the row (Michael Niedermayer)
+c7f51cbd9e72 avfilter/vf_stack: set the area of each input in one function (marcos ashton)
+9904ba66592f avfilter/vf_stack: keep the chroma of odd-sized inputs inside the frame (marcos ashton)
+f3fa99855551 avfilter/vf_scale: fix scale2ref crash when scale_frame() fails (marcos ashton)
+a9054435eb40 avfilter/vf_yadif: copy the only line of a plane (Michael Niedermayer)
+196fc5cb9ef8 avfilter: check the channels option parse result (Sumit Kumar)
+
+Applied by BuildFFmpegTask before configure, after 0058.
+
+diff --git a/libavfilter/af_adrc.c b/libavfilter/af_adrc.c
+index 690158e3..ebaa1896 100644
+--- a/libavfilter/af_adrc.c
++++ b/libavfilter/af_adrc.c
+@@ -402,8 +402,11 @@ static int activate(AVFilterContext *ctx)
+     ret = av_channel_layout_copy(&s->ch_layout, &inlink->ch_layout);
+     if (ret < 0)
+         return ret;
+-    if (strcmp(s->channels_to_filter, "all"))
+-        av_channel_layout_from_string(&s->ch_layout, s->channels_to_filter);
++    if (strcmp(s->channels_to_filter, "all")) {
++        ret = av_channel_layout_from_string(&s->ch_layout, s->channels_to_filter);
++        if (ret < 0)
++            return ret;
++    }
+ 
+     FF_FILTER_FORWARD_STATUS_BACK(outlink, inlink);
+ 
+@@ -466,9 +469,19 @@ static int process_command(AVFilterContext *ctx, const char *cmd, const char *ar
+                            char *res, int res_len, int flags)
+ {
+     AudioDRCContext *s = ctx->priv;
+-    char *old_expr_str = av_strdup(s->expr_str);
++    char *old_expr_str;
+     int ret;
+ 
++    if (!strcmp(cmd, "channels") && strcmp(args, "all")) {
++        AVChannelLayout layout = { 0 };
++
++        ret = av_channel_layout_from_string(&layout, args);
++        if (ret < 0)
++            return ret;
++        av_channel_layout_uninit(&layout);
++    }
++
++    old_expr_str = av_strdup(s->expr_str);
+     ret = ff_filter_process_command(ctx, cmd, args, res, res_len, flags);
+     if (ret >= 0 && strcmp(old_expr_str, s->expr_str)) {
+         ret = av_expr_parse(&s->expr, s->expr_str, var_names, NULL, NULL,
+diff --git a/libavfilter/af_asubboost.c b/libavfilter/af_asubboost.c
+index b10139c6..767187d9 100644
+--- a/libavfilter/af_asubboost.c
++++ b/libavfilter/af_asubboost.c
+@@ -165,9 +165,14 @@ static int filter_frame(AVFilterLink *inlink, AVFrame *in)
+     ret = av_channel_layout_copy(&s->ch_layout, &inlink->ch_layout);
+     if (ret < 0)
+         return ret;
+-    if (strcmp(s->ch_layout_str, "all"))
+-        av_channel_layout_from_string(&s->ch_layout,
+-                                      s->ch_layout_str);
++    if (strcmp(s->ch_layout_str, "all")) {
++        ret = av_channel_layout_from_string(&s->ch_layout,
++                                            s->ch_layout_str);
++        if (ret < 0) {
++            av_frame_free(&in);
++            return ret;
++        }
++    }
+ 
+     if (av_frame_is_writable(in)) {
+         out = in;
+@@ -204,6 +209,15 @@ static int process_command(AVFilterContext *ctx, const char *cmd, const char *ar
+ {
+     int ret;
+ 
++    if (!strcmp(cmd, "channels") && strcmp(args, "all")) {
++        AVChannelLayout layout = { 0 };
++
++        ret = av_channel_layout_from_string(&layout, args);
++        if (ret < 0)
++            return ret;
++        av_channel_layout_uninit(&layout);
++    }
++
+     ret = ff_filter_process_command(ctx, cmd, args, res, res_len, flags);
+     if (ret < 0)
+         return ret;
+diff --git a/libavfilter/af_biquads.c b/libavfilter/af_biquads.c
+index 19a6c63f..3fa8f43f 100644
+--- a/libavfilter/af_biquads.c
++++ b/libavfilter/af_biquads.c
+@@ -1312,9 +1312,14 @@ static int filter_frame(AVFilterLink *inlink, AVFrame *buf, int eof)
+         av_frame_free(&buf);
+         return ret;
+     }
+-    if (strcmp(s->ch_layout_str, "all"))
+-        av_channel_layout_from_string(&s->ch_layout,
+-                                      s->ch_layout_str);
++    if (strcmp(s->ch_layout_str, "all")) {
++        ret = av_channel_layout_from_string(&s->ch_layout,
++                                            s->ch_layout_str);
++        if (ret < 0) {
++            av_frame_free(&buf);
++            return ret;
++        }
++    }
+ 
+     if (av_frame_is_writable(buf) && s->block_samples == 0) {
+         out_buf = buf;
+@@ -1416,6 +1421,15 @@ static int process_command(AVFilterContext *ctx, const char *cmd, const char *ar
+     AVFilterLink *outlink = ctx->outputs[0];
+     int ret;
+ 
++    if ((!strcmp(cmd, "channels") || !strcmp(cmd, "c")) && strcmp(args, "all")) {
++        AVChannelLayout layout = { 0 };
++
++        ret = av_channel_layout_from_string(&layout, args);
++        if (ret < 0)
++            return ret;
++        av_channel_layout_uninit(&layout);
++    }
++
+     ret = ff_filter_process_command(ctx, cmd, args, res, res_len, flags);
+     if (ret < 0)
+         return ret;
+diff --git a/libavfilter/af_dynaudnorm.c b/libavfilter/af_dynaudnorm.c
+index e0040599..60cebe0c 100644
+--- a/libavfilter/af_dynaudnorm.c
++++ b/libavfilter/af_dynaudnorm.c
+@@ -942,8 +942,11 @@ static int activate(AVFilterContext *ctx)
+     ret = av_channel_layout_copy(&s->ch_layout, &inlink->ch_layout);
+     if (ret < 0)
+         return ret;
+-    if (strcmp(s->channels_to_filter, "all"))
+-        av_channel_layout_from_string(&s->ch_layout, s->channels_to_filter);
++    if (strcmp(s->channels_to_filter, "all")) {
++        ret = av_channel_layout_from_string(&s->ch_layout, s->channels_to_filter);
++        if (ret < 0)
++            return ret;
++    }
+ 
+     FF_FILTER_FORWARD_STATUS_BACK(outlink, inlink);
+ 
+@@ -1002,6 +1005,15 @@ static int process_command(AVFilterContext *ctx, const char *cmd, const char *ar
+     int prev_filter_size = s->filter_size;
+     int ret;
+ 
++    if ((!strcmp(cmd, "channels") || !strcmp(cmd, "h")) && strcmp(args, "all")) {
++        AVChannelLayout layout = { 0 };
++
++        ret = av_channel_layout_from_string(&layout, args);
++        if (ret < 0)
++            return ret;
++        av_channel_layout_uninit(&layout);
++    }
++
+     ret = ff_filter_process_command(ctx, cmd, args, res, res_len, flags);
+     if (ret < 0)
+         return ret;
+diff --git a/libavfilter/af_speechnorm.c b/libavfilter/af_speechnorm.c
+index 9e2ba638..77e3a479 100644
+--- a/libavfilter/af_speechnorm.c
++++ b/libavfilter/af_speechnorm.c
+@@ -484,9 +484,12 @@ static int activate(AVFilterContext *ctx)
+     ret = av_channel_layout_copy(&s->ch_layout, &inlink->ch_layout);
+     if (ret < 0)
+         return ret;
+-    if (strcmp(s->ch_layout_str, "all"))
+-        av_channel_layout_from_string(&s->ch_layout,
+-                                      s->ch_layout_str);
++    if (strcmp(s->ch_layout_str, "all")) {
++        ret = av_channel_layout_from_string(&s->ch_layout,
++                                            s->ch_layout_str);
++        if (ret < 0)
++            return ret;
++    }
+ 
+     FF_FILTER_FORWARD_STATUS_BACK(outlink, inlink);
+ 
+@@ -564,6 +567,15 @@ static int process_command(AVFilterContext *ctx, const char *cmd, const char *ar
+     int link = s->link;
+     int ret;
+ 
++    if ((!strcmp(cmd, "channels") || !strcmp(cmd, "h")) && strcmp(args, "all")) {
++        AVChannelLayout layout = { 0 };
++
++        ret = av_channel_layout_from_string(&layout, args);
++        if (ret < 0)
++            return ret;
++        av_channel_layout_uninit(&layout);
++    }
++
+     ret = ff_filter_process_command(ctx, cmd, args, res, res_len, flags);
+     if (ret < 0)
+         return ret;
+diff --git a/libavfilter/avf_showfreqs.c b/libavfilter/avf_showfreqs.c
+index bbbce2e4..40744b11 100644
+--- a/libavfilter/avf_showfreqs.c
++++ b/libavfilter/avf_showfreqs.c
+@@ -227,8 +227,10 @@ static int config_output(AVFilterLink *outlink)
+ 
+     if (strcmp(s->ch_layout_str, "all")) {
+         int nb_draw_channels = 0;
+-        av_channel_layout_from_string(&s->ch_layout,
+-                                      s->ch_layout_str);
++        ret = av_channel_layout_from_string(&s->ch_layout,
++                                            s->ch_layout_str);
++        if (ret < 0)
++            return ret;
+ 
+         for (int ch = 0; ch < s->nb_channels; ch++) {
+             const enum AVChannel channel = av_channel_layout_channel_from_index(&inlink->ch_layout, ch);
+diff --git a/libavfilter/vf_blackdetect.c b/libavfilter/vf_blackdetect.c
+index 30fc81c4..0144a926 100644
+--- a/libavfilter/vf_blackdetect.c
++++ b/libavfilter/vf_blackdetect.c
+@@ -136,7 +136,7 @@ static int config_input(AVFilterLink *inlink)
+     s->time_base = inlink->time_base;
+     s->black_min_duration = s->black_min_duration_time / av_q2d(s->time_base);
+     s->counter = av_calloc(s->nb_threads, sizeof(*s->counter));
+-    s->func = ff_blackdetect_get_fn(depth);
++    s->func = ff_blackdetect_get_fn(depth, inlink->w);
+     if (!s->counter)
+         return AVERROR(ENOMEM);
+ 
+diff --git a/libavfilter/vf_blackdetect.h b/libavfilter/vf_blackdetect.h
+index e5b3aa88..040b25e2 100644
+--- a/libavfilter/vf_blackdetect.h
++++ b/libavfilter/vf_blackdetect.h
+@@ -29,7 +29,7 @@ typedef unsigned (*ff_blackdetect_fn)(const uint8_t *src, ptrdiff_t stride,
+                                                    unsigned threshold);
+ 
+ ff_blackdetect_fn ff_blackdetect_get_fn_riscv(int depth);
+-ff_blackdetect_fn ff_blackdetect_get_fn_x86(int depth);
++ff_blackdetect_fn ff_blackdetect_get_fn_x86(int depth, int width);
+ 
+ static unsigned count_pixels8_c(const uint8_t *src, ptrdiff_t stride,
+                                 ptrdiff_t width, ptrdiff_t height,
+@@ -59,14 +59,14 @@ static unsigned count_pixels16_c(const uint8_t *src, ptrdiff_t stride,
+ }
+ 
+ 
+-static inline ff_blackdetect_fn ff_blackdetect_get_fn(int depth)
++static inline ff_blackdetect_fn ff_blackdetect_get_fn(int depth, int width)
+ {
+     ff_blackdetect_fn fn;
+ 
+ #if ARCH_RISCV
+     fn = ff_blackdetect_get_fn_riscv(depth);
+ #elif ARCH_X86 && HAVE_X86ASM
+-    fn = ff_blackdetect_get_fn_x86(depth);
++    fn = ff_blackdetect_get_fn_x86(depth, width);
+ #else
+     fn = NULL;
+ #endif
+diff --git a/libavfilter/vf_deshake.c b/libavfilter/vf_deshake.c
+index 8a2dbe2f..b957bfb3 100644
+--- a/libavfilter/vf_deshake.c
++++ b/libavfilter/vf_deshake.c
+@@ -307,7 +307,7 @@ static void find_motion(DeshakeContext *deshake, uint8_t *src1, uint8_t *src2,
+ 
+     pos = 0;
+     // Find motion for every block and store the motion vector in the counts
+-    for (y = deshake->ry; y < height - deshake->ry - (deshake->blocksize * 2); y += deshake->blocksize * 2) {
++    for (y = deshake->ry; y < height - deshake->ry - FFMAX(deshake->blocksize * 2, 15); y += deshake->blocksize * 2) {
+         // We use a width of 16 here to match the sad function
+         for (x = deshake->rx; x < width - deshake->rx - 16; x += 16) {
+             // If the contrast is too low, just skip this block as it probably
+@@ -398,6 +398,8 @@ static av_cold int init(AVFilterContext *ctx)
+     deshake->refcount = 20; // XXX: add to options?
+     deshake->blocksize /= 2;
+     deshake->blocksize = av_clip(deshake->blocksize, 4, 128);
++    if (!deshake->rx || !deshake->ry)
++        deshake->search = EXHAUSTIVE;
+ 
+     if (deshake->rx % 16) {
+         av_log(ctx, AV_LOG_ERROR, "rx must be a multiple of 16\n");
+diff --git a/libavfilter/vf_hflip.c b/libavfilter/vf_hflip.c
+index 2c1c2c41..70973ac3 100644
+--- a/libavfilter/vf_hflip.c
++++ b/libavfilter/vf_hflip.c
+@@ -70,7 +70,7 @@ static int config_props(AVFilterLink *inlink)
+     s->planewidth[1]  = s->planewidth[2]  = AV_CEIL_RSHIFT(inlink->w, hsub);
+     s->planeheight[0] = s->planeheight[3] = inlink->h;
+     s->planeheight[1] = s->planeheight[2] = AV_CEIL_RSHIFT(inlink->h, vsub);
+-    s->bayer_plus1    = !!(pix_desc->flags & AV_PIX_FMT_FLAG_BAYER) + 1;
++    s->bayer_plus1    = (pix_desc->flags & AV_PIX_FMT_FLAG_BAYER && !(inlink->w & 1)) + 1;
+ 
+     nb_planes = av_pix_fmt_count_planes(inlink->format);
+ 
+diff --git a/libavfilter/vf_palettegen.c b/libavfilter/vf_palettegen.c
+index 235adf06..1d002786 100644
+--- a/libavfilter/vf_palettegen.c
++++ b/libavfilter/vf_palettegen.c
+@@ -487,9 +487,10 @@ static int filter_frame(AVFilterLink *inlink, AVFrame *in)
+         int i;
+ 
+         out = get_palette_frame(ctx);
+-        out->pts = in->pts;
++        if (out)
++            out->pts = in->pts;
+         av_frame_free(&in);
+-        ret = ff_filter_frame(ctx->outputs[0], out);
++        ret = out ? ff_filter_frame(ctx->outputs[0], out) : AVERROR(ENOMEM);
+         for (i = 0; i < HIST_SIZE; i++)
+             av_freep(&s->histogram[i].entries);
+         av_freep(&s->refs);
+@@ -516,7 +517,8 @@ static int request_frame(AVFilterLink *outlink)
+ 
+     r = ff_request_frame(inlink);
+     if (r == AVERROR_EOF && !s->palette_pushed && s->nb_refs && s->stats_mode != STATS_MODE_SINGLE_FRAMES) {
+-        r = ff_filter_frame(outlink, get_palette_frame(ctx));
++        AVFrame *out = get_palette_frame(ctx);
++        r = out ? ff_filter_frame(outlink, out) : AVERROR(ENOMEM);
+         s->palette_pushed = 1;
+         return r;
+     }
+diff --git a/libavfilter/vf_paletteuse.c b/libavfilter/vf_paletteuse.c
+index 93e117f7..b0c56450 100644
+--- a/libavfilter/vf_paletteuse.c
++++ b/libavfilter/vf_paletteuse.c
+@@ -93,6 +93,7 @@ typedef struct PaletteUseContext {
+     uint32_t palette[AVPALETTE_COUNT];
+     int transparency_index; /* index in the palette of transparency. -1 if there is no transparency in the palette. */
+     int trans_thresh;
++    int map_empty;
+     int palette_loaded;
+     int dither;
+     int new;
+@@ -257,6 +258,11 @@ static av_always_inline int color_get(PaletteUseContext *s, uint32_t color)
+             return e->pal_entry;
+     }
+ 
++    if (s->map_empty) {
++        av_log(s, AV_LOG_ERROR, "The palette has no opaque color\n");
++        return AVERROR(EINVAL);
++    }
++
+     e = av_dynarray2_add((void**)&node->entries, &node->nb_entries,
+                          sizeof(*node->entries), NULL);
+     if (!e)
+@@ -672,9 +678,9 @@ static void load_colormap(PaletteUseContext *s)
+     box.min[0] = box.min[1] = box.min[2] = -0xffff;
+     box.max[0] = box.max[1] = box.max[2] = 0xffff;
+ 
+-    colormap_insert(s->map, color_used, &nb_used, s->palette, s->trans_thresh, &box);
++    s->map_empty = colormap_insert(s->map, color_used, &nb_used, s->palette, s->trans_thresh, &box) < 0;
+ 
+-    if (s->dot_filename)
++    if (s->dot_filename && !s->map_empty)
+         disp_tree(s->map, s->dot_filename);
+ }
+ 
+diff --git a/libavfilter/vf_scale.c b/libavfilter/vf_scale.c
+index 2393661b..9fd4694b 100644
+--- a/libavfilter/vf_scale.c
++++ b/libavfilter/vf_scale.c
+@@ -771,6 +771,7 @@ static int scale_frame(AVFilterLink *link, AVFrame **frame_in,
+     int ret, flags_orig, frame_changed;
+ 
+     *frame_in = NULL;
++    *frame_out = NULL;
+ 
+     frame_changed = in->width  != link->w ||
+                     in->height != link->h ||
+diff --git a/libavfilter/vf_stack.c b/libavfilter/vf_stack.c
+index 04a33585..e0e0f853 100644
+--- a/libavfilter/vf_stack.c
++++ b/libavfilter/vf_stack.c
+@@ -199,6 +199,28 @@ static int process_frame(FFFrameSync *fs)
+     return ff_filter_frame(outlink, out);
+ }
+ 
++/* the chroma of an input ends where the chroma of the next one starts */
++static int set_item_area(StackItem *item, const AVFilterLink *inlink,
++                         const AVPixFmtDescriptor *desc, int x, int y)
++{
++    int end[4], ret;
++
++    if (x > INT_MAX - inlink->w || y > INT_MAX - inlink->h)
++        return AVERROR(EINVAL);
++    if ((ret = av_image_fill_linesizes(item->x, inlink->format, x)) < 0 ||
++        (ret = av_image_fill_linesizes(end, inlink->format, x + inlink->w)) < 0)
++        return ret;
++    for (int p = 0; p < 4; p++)
++        item->linesize[p] = end[p] - item->x[p];
++
++    item->y[1] = item->y[2] = AV_CEIL_RSHIFT(y, desc->log2_chroma_h);
++    item->y[0] = item->y[3] = y;
++    item->height[1] = item->height[2] = AV_CEIL_RSHIFT(y + inlink->h, desc->log2_chroma_h) - item->y[1];
++    item->height[0] = item->height[3] = inlink->h;
++
++    return 0;
++}
++
+ static int config_output(AVFilterLink *outlink)
+ {
+     AVFilterContext *ctx = outlink->src;
+@@ -226,21 +248,11 @@ static int config_output(AVFilterLink *outlink)
+                 return AVERROR(EINVAL);
+             }
+ 
+-            if ((ret = av_image_fill_linesizes(item->linesize, inlink->format, inlink->w)) < 0) {
++            if ((ret = set_item_area(item, inlink, s->desc, 0, i ? height : 0)) < 0)
+                 return ret;
+-            }
+-
+-            item->height[1] = item->height[2] = AV_CEIL_RSHIFT(inlink->h, s->desc->log2_chroma_h);
+-            item->height[0] = item->height[3] = inlink->h;
+ 
+-            if (i) {
+-                item->y[1] = item->y[2] = AV_CEIL_RSHIFT(height, s->desc->log2_chroma_h);
+-                item->y[0] = item->y[3] = height;
+-
+-                if (height > INT_MAX - ctx->inputs[i]->h)
+-                    return AVERROR(EINVAL);
++            if (i)
+                 height += ctx->inputs[i]->h;
+-            }
+         }
+     } else if (s->is_horizontal) {
+         for (i = 0; i < s->nb_inputs; i++) {
+@@ -252,22 +264,11 @@ static int config_output(AVFilterLink *outlink)
+                 return AVERROR(EINVAL);
+             }
+ 
+-            if ((ret = av_image_fill_linesizes(item->linesize, inlink->format, inlink->w)) < 0) {
++            if ((ret = set_item_area(item, inlink, s->desc, i ? width : 0, 0)) < 0)
+                 return ret;
+-            }
+-
+-            item->height[1] = item->height[2] = AV_CEIL_RSHIFT(inlink->h, s->desc->log2_chroma_h);
+-            item->height[0] = item->height[3] = inlink->h;
+ 
+-            if (i) {
+-                if ((ret = av_image_fill_linesizes(item->x, inlink->format, width)) < 0) {
+-                    return ret;
+-                }
+-
+-                if (width > INT_MAX - ctx->inputs[i]->w)
+-                    return AVERROR(EINVAL);
++            if (i)
+                 width += ctx->inputs[i]->w;
+-            }
+         }
+     } else if (s->nb_grid_rows && s->nb_grid_columns) {
+         int inw = 0, inh = 0;
+@@ -288,26 +289,10 @@ static int config_output(AVFilterLink *outlink)
+                     return AVERROR(EINVAL);
+                 }
+ 
+-                if ((ret = av_image_fill_linesizes(item->linesize, inlink->format, inlink->w)) < 0) {
+-                    return ret;
+-                }
+-
+-                item->height[1] = item->height[2] = AV_CEIL_RSHIFT(inlink->h, s->desc->log2_chroma_h);
+-                item->height[0] = item->height[3] = inlink->h;
+-
+-                if ((ret = av_image_fill_linesizes(item->x, inlink->format, inw)) < 0) {
++                if ((ret = set_item_area(item, inlink, s->desc, inw, inh)) < 0)
+                     return ret;
+-                }
+-
+-                item->y[1] = item->y[2] = AV_CEIL_RSHIFT(inh, s->desc->log2_chroma_h);
+-                item->y[0] = item->y[3] = inh;
+-
+-                if (inw > INT_MAX - ctx->inputs[k]->w)
+-                    return AVERROR(EINVAL);
+                 inw += ctx->inputs[k]->w;
+             }
+-            if (height > INT_MAX - row_height)
+-                return AVERROR(EINVAL);
+             height += row_height;
+             if (!i)
+                 width = inw;
+@@ -340,14 +325,6 @@ static int config_output(AVFilterLink *outlink)
+                 return AVERROR(EINVAL);
+ 
+             p = NULL;
+-
+-            if ((ret = av_image_fill_linesizes(item->linesize, inlink->format, inlink->w)) < 0) {
+-                return ret;
+-            }
+-
+-            item->height[1] = item->height[2] = AV_CEIL_RSHIFT(inlink->h, s->desc->log2_chroma_h);
+-            item->height[0] = item->height[3] = inlink->h;
+-
+             p2 = arg;
+             inw = inh = 0;
+ 
+@@ -404,15 +381,8 @@ static int config_output(AVFilterLink *outlink)
+                 }
+             }
+ 
+-            if ((ret = av_image_fill_linesizes(item->x, inlink->format, inw)) < 0) {
++            if ((ret = set_item_area(item, inlink, s->desc, inw, inh)) < 0)
+                 return ret;
+-            }
+-
+-            item->y[1] = item->y[2] = AV_CEIL_RSHIFT(inh, s->desc->log2_chroma_h);
+-            item->y[0] = item->y[3] = inh;
+-
+-            if (inlink->w > INT_MAX - inw || inlink->h > INT_MAX - inh)
+-                return AVERROR(EINVAL);
+             width  = FFMAX(width,  inlink->w + inw);
+             height = FFMAX(height, inlink->h + inh);
+         }
+diff --git a/libavfilter/vf_yadif.c b/libavfilter/vf_yadif.c
+index 7e6ac171..37824a8b 100644
+--- a/libavfilter/vf_yadif.c
++++ b/libavfilter/vf_yadif.c
+@@ -202,7 +202,7 @@ static int filter_slice(AVFilterContext *ctx, void *arg, int jobnr, int nb_jobs)
+      * we need to call the c variant which avoids this for border pixels
+      */
+     for (y = slice_start; y < slice_end; y++) {
+-        if ((y ^ td->parity) & 1) {
++        if ((y ^ td->parity) & 1 && td->h > 1) {
+             uint8_t *prev = &s->prev->data[td->plane][y * refs];
+             uint8_t *cur  = &s->cur ->data[td->plane][y * refs];
+             uint8_t *next = &s->next->data[td->plane][y * refs];
+diff --git a/libavfilter/x86/vf_blackdetect.asm b/libavfilter/x86/vf_blackdetect.asm
+index a9d4778a..d2d5eb91 100644
+--- a/libavfilter/x86/vf_blackdetect.asm
++++ b/libavfilter/x86/vf_blackdetect.asm
+@@ -24,6 +24,18 @@
+ 
+ SECTION .text
+ 
++%macro load_mask 2 ; depth, src
++        movu m0, %2
++    %if %1 == 8
++        pmaxub m0, m1
++        pcmpeqb m0, m1
++    %else
++        pmaxuw m0, m1
++        pcmpeqw m0, m1
++    %endif
++        pmovmskb r6d, m0
++%endmacro
++
+ %macro count_pixels_fn 1 ; depth
+ cglobal blackdetect_%1, 5, 7, 2, src, stride, width, height, threshold
+         movd xm1, thresholdd
+@@ -35,30 +47,26 @@ cglobal blackdetect_%1, 5, 7, 2, src, stride, width, height, threshold
+     %endif
+         add srcq, widthq
+         neg widthq
++        add widthq, mmsize
+         xor r4d, r4d
++.start:
+         mov r5, widthq
+-        jmp .start
++        test r5, r5
++        jge .tail
+ .loop:
++        load_mask %1, [srcq + r5 - mmsize]
+         popcnt r6d, r6d
+         add r4d, r6d
+-.start:
+-        movu m0, [srcq + r5]
+-    %if %1 == 8
+-        pmaxub m0, m1
+-        pcmpeqb m0, m1
+-    %else
+-        pmaxuw m0, m1
+-        pcmpeqw m0, m1
+-    %endif
+-        pmovmskb r6d, m0
+         add r5, mmsize
+         jl .loop
+-        ; handle tail by shifting away unused high elements
+-        shlx r6d, r6d, r5d
++.tail:
++        ; the last load ends at the end of the row, shift away the low
++        ; elements, which were counted before
++        load_mask %1, [srcq - mmsize]
++        shrx r6d, r6d, r5d
+         popcnt r6d, r6d
+         add r4d, r6d
+         add srcq, strideq
+-        mov r5, widthq
+         dec heightq
+         jg .start
+     %if %1 > 8
+diff --git a/libavfilter/x86/vf_blackdetect_init.c b/libavfilter/x86/vf_blackdetect_init.c
+index 41292271..c48b6e4c 100644
+--- a/libavfilter/x86/vf_blackdetect_init.c
++++ b/libavfilter/x86/vf_blackdetect_init.c
+@@ -25,10 +25,10 @@
+ unsigned ff_blackdetect_8_avx2(const uint8_t *, ptrdiff_t, ptrdiff_t, ptrdiff_t, unsigned);
+ unsigned ff_blackdetect_16_avx2(const uint8_t *, ptrdiff_t, ptrdiff_t, ptrdiff_t, unsigned);
+ 
+-av_cold ff_blackdetect_fn ff_blackdetect_get_fn_x86(int depth)
++av_cold ff_blackdetect_fn ff_blackdetect_get_fn_x86(int depth, int width)
+ {
+     int cpu_flags = av_get_cpu_flags();
+-    if (EXTERNAL_AVX2_FAST(cpu_flags))
++    if (EXTERNAL_AVX2_FAST(cpu_flags) && width << (depth > 8) >= 32)
+         return depth == 8 ? ff_blackdetect_8_avx2 : ff_blackdetect_16_avx2;
+     return NULL;
+ }
+diff --git a/libavutil/frame.c b/libavutil/frame.c
+index c79c1b76..8b582507 100644
+--- a/libavutil/frame.c
++++ b/libavutil/frame.c
+@@ -448,6 +448,7 @@ int av_frame_replace(AVFrame *dst, const AVFrame *src)
+         for (int i = 0; i < dst->nb_extended_buf; i++)
+             av_buffer_unref(&dst->extended_buf[i]);
+         av_freep(&dst->extended_buf);
++        dst->nb_extended_buf = 0;
+     }
+ 
+     ret = av_buffer_replace(&dst->hw_frames_ctx, src->hw_frames_ctx);
+@@ -769,10 +770,10 @@ int av_frame_apply_cropping(AVFrame *frame, int flags)
+     if (!(frame->width > 0 && frame->height > 0))
+         return AVERROR(EINVAL);
+ 
+-    if (frame->crop_left >= INT_MAX - frame->crop_right        ||
+-        frame->crop_top  >= INT_MAX - frame->crop_bottom       ||
+-        (frame->crop_left + frame->crop_right) >= frame->width ||
+-        (frame->crop_top + frame->crop_bottom) >= frame->height)
++    if (frame->crop_right  >= frame->width                        ||
++        frame->crop_left   >= frame->width  - frame->crop_right   ||
++        frame->crop_bottom >= frame->height                       ||
++        frame->crop_top    >= frame->height - frame->crop_bottom)
+         return AVERROR(ERANGE);
+ 
+     desc = av_pix_fmt_desc_get(frame->format);
+diff --git a/libswresample/swresample.c b/libswresample/swresample.c
+index 52ad7383..ce619c04 100644
+--- a/libswresample/swresample.c
++++ b/libswresample/swresample.c
+@@ -214,6 +214,23 @@ av_cold int swr_init(struct SwrContext *s){
+ 
+     if (!av_channel_layout_check(&s->used_ch_layout))
+         av_channel_layout_default(&s->used_ch_layout, s->in.ch_count);
++    if (swri_check_chlayout(s, &s->used_ch_layout, "used"))
++        return AVERROR(EINVAL);
++
++    if (!s->channel_map && s->used_ch_layout.nb_channels != s->in.ch_count) {
++        av_log(s, AV_LOG_ERROR, "Used channel layout of %d channels needs a "
++                                "channel map for %d input channels\n",
++               s->used_ch_layout.nb_channels, s->in.ch_count);
++        return AVERROR(EINVAL);
++    }
++    for (int i = 0; s->channel_map && i < s->used_ch_layout.nb_channels; i++) {
++        if (s->channel_map[i] >= s->in.ch_count) {
++            av_log(s, AV_LOG_ERROR, "Channel map selects channel %d of %d "
++                                    "input channels\n",
++                   s->channel_map[i], s->in.ch_count);
++            return AVERROR(EINVAL);
++        }
++    }
+ 
+     if (s->used_ch_layout.nb_channels != s->in_ch_layout.nb_channels)
+         av_channel_layout_uninit(&s->in_ch_layout);

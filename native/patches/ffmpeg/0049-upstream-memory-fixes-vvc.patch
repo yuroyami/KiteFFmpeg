@@ -1,0 +1,299 @@
+Carry upstream's memory fixes for the VVC decoder.
+
+FFmpeg repaired these faults in the VVC decoder and its parser after the tag that the build pins.
+Damaged or hostile media could read or write outside a buffer, use freed or uninitialised memory, read a NULL pointer, end the process
+with an assertion or a division by zero, or take memory without a bound. A few of the commits only prepare the ones behind them.
+
+Each commit is in FFmpeg's own repository, https://github.com/FFmpeg/FFmpeg, under the licence of the files it changes, and the
+copyright stays with its author. They are taken as they are, without their changes to tests and documentation, unless a note says
+otherwise. Delete this patch when the pin moves to a release that has them all:
+
+2f5cd424a4e6 avcodec/vvc/inter: multiply the memory size of temporary buffer by 2 for high bitdepth (Wu Jianhua)
+d8d14c658f03 avcodec/cbs_h266: drop the picture header when its PPS is replaced (Michael Niedermayer)
+cbddd512d22f avcodec/vvc/ps: check the coded picture size (Michael Niedermayer)
+a3fbebb8a3d7 avcodec/vvc/thread: decrement the scheduled counters under the frame thread lock (Michael Niedermayer)
+9da6e2845d8f avcodec/cbs_h266: store the scaling window offsets without truncation (Michael Niedermayer)
+a017cced8cef avcodec/cbs_h266: reject scaling windows that leave no picture (Michael Niedermayer)
+67991de6d082 avcodec/vvc/refs: check the scaling window size limit in 64 bit (Michael Niedermayer)
+f58a01c27803 avcodec/vvc/refs: compute the reference picture scale in 64 bit (Michael Niedermayer)
+ef97dd69b5c7 avcodec/vvc: store the scaling window offsets without truncation (Michael Niedermayer)
+bf556d11d9d1 avcodec/vvc/refs: refuse reference pictures decoded with another SPS (Michael Niedermayer)
+a2ad1b19c6b4 avcodec/cbs_sei: limit the number of SEI messages of a fragment (Michael Niedermayer)
+
+Applied by BuildFFmpegTask before configure, after 0048.
+
+diff --git a/libavcodec/cbs_h264.c b/libavcodec/cbs_h264.c
+index 8b5a7c71..f009e21f 100644
+--- a/libavcodec/cbs_h264.c
++++ b/libavcodec/cbs_h264.c
+@@ -259,6 +259,7 @@ static int cbs_h264_split_fragment(CodedBitstreamContext *ctx,
+     int err;
+ 
+     av_assert0(frag->data && frag->nb_units == 0);
++    h2645->nb_sei_messages = 0;
+     if (frag->data_size == 0)
+         return 0;
+ 
+diff --git a/libavcodec/cbs_h2645.h b/libavcodec/cbs_h2645.h
+index 4b118456..42fe3685 100644
+--- a/libavcodec/cbs_h2645.h
++++ b/libavcodec/cbs_h2645.h
+@@ -31,6 +31,8 @@ typedef struct CodedBitstreamH2645Context {
+     int nal_length_size;
+     // Packet reader.
+     H2645Packet read_packet;
++    // Number of SEI messages read from the current fragment.
++    int nb_sei_messages;
+ } CodedBitstreamH2645Context;
+ 
+ struct GetBitContext;
+diff --git a/libavcodec/cbs_h265.c b/libavcodec/cbs_h265.c
+index 5d6718df..578ba6da 100644
+--- a/libavcodec/cbs_h265.c
++++ b/libavcodec/cbs_h265.c
+@@ -269,6 +269,7 @@ static int cbs_h265_split_fragment(CodedBitstreamContext *ctx,
+     int err;
+ 
+     av_assert0(frag->data && frag->nb_units == 0);
++    h2645->nb_sei_messages = 0;
+     if (frag->data_size == 0)
+         return 0;
+ 
+diff --git a/libavcodec/cbs_h266.c b/libavcodec/cbs_h266.c
+index f0782c81..b919a9e7 100644
+--- a/libavcodec/cbs_h266.c
++++ b/libavcodec/cbs_h266.c
+@@ -260,6 +260,7 @@ static int cbs_h266_split_fragment(CodedBitstreamContext *ctx,
+     int err;
+ 
+     av_assert0(frag->data && frag->nb_units == 0);
++    h2645->nb_sei_messages = 0;
+     if (frag->data_size == 0)
+         return 0;
+ 
+diff --git a/libavcodec/cbs_h266.h b/libavcodec/cbs_h266.h
+index 48330484..f0fd59f2 100644
+--- a/libavcodec/cbs_h266.h
++++ b/libavcodec/cbs_h266.h
+@@ -510,10 +510,10 @@ typedef struct H266RawPPS {
+     uint16_t pps_conf_win_bottom_offset;
+ 
+     uint8_t  pps_scaling_window_explicit_signalling_flag;
+-    int16_t  pps_scaling_win_left_offset;
+-    int16_t  pps_scaling_win_right_offset;
+-    int16_t  pps_scaling_win_top_offset;
+-    int16_t  pps_scaling_win_bottom_offset;
++    int32_t  pps_scaling_win_left_offset;
++    int32_t  pps_scaling_win_right_offset;
++    int32_t  pps_scaling_win_top_offset;
++    int32_t  pps_scaling_win_bottom_offset;
+ 
+     uint8_t  pps_output_flag_present_flag;
+     uint8_t  pps_no_pic_partition_flag;
+diff --git a/libavcodec/cbs_h266_syntax_template.c b/libavcodec/cbs_h266_syntax_template.c
+index 99c35873..0415d856 100644
+--- a/libavcodec/cbs_h266_syntax_template.c
++++ b/libavcodec/cbs_h266_syntax_template.c
+@@ -1828,6 +1828,15 @@ static int FUNC(pps) (CodedBitstreamContext *ctx, RWContext *rw,
+         se(pps_scaling_win_bottom_offset,
+            -current->pps_pic_height_in_luma_samples * 15 / sub_height_c,
+            current->pps_pic_height_in_luma_samples / sub_height_c);
++        if (sub_width_c *
++            (current->pps_scaling_win_left_offset +
++             current->pps_scaling_win_right_offset) >=
++            current->pps_pic_width_in_luma_samples ||
++            sub_height_c *
++            (current->pps_scaling_win_top_offset +
++             current->pps_scaling_win_bottom_offset) >=
++            current->pps_pic_height_in_luma_samples)
++            return AVERROR_INVALIDDATA;
+     } else {
+         infer(pps_scaling_win_left_offset, current->pps_conf_win_left_offset);
+         infer(pps_scaling_win_right_offset, current->pps_conf_win_right_offset);
+@@ -2310,6 +2319,12 @@ static int FUNC(pps) (CodedBitstreamContext *ctx, RWContext *rw,
+         CHECK(FUNC(extension_data) (ctx, rw, &current->extension_data));
+ 
+     CHECK(FUNC(rbsp_trailing_bits) (ctx, rw));
++
++    if (h266->ph &&
++        h266->ph->ph_pic_parameter_set_id == current->pps_pic_parameter_set_id) {
++        av_refstruct_unref(&h266->ph_ref);
++        h266->ph = NULL;
++    }
+     return 0;
+ }
+ 
+diff --git a/libavcodec/cbs_sei.c b/libavcodec/cbs_sei.c
+index 4f04b9ff..43e193fb 100644
+--- a/libavcodec/cbs_sei.c
++++ b/libavcodec/cbs_sei.c
+@@ -25,6 +25,8 @@
+ #include "cbs_sei.h"
+ #include "libavutil/refstruct.h"
+ 
++#define MAX_FRAGMENT_SEI_MESSAGES 1024
++
+ #define HEADER(name) do { \
+         ff_cbs_trace_header(ctx, name); \
+     } while (0)
+diff --git a/libavcodec/cbs_sei_syntax_template.c b/libavcodec/cbs_sei_syntax_template.c
+index 4fc30617..a8d78f20 100644
+--- a/libavcodec/cbs_sei_syntax_template.c
++++ b/libavcodec/cbs_sei_syntax_template.c
+@@ -429,6 +429,8 @@ int FUNC(message_list)(CodedBitstreamContext *ctx, RWContext *rw,
+     int err, k;
+ 
+ #ifdef READ
++    CodedBitstreamH2645Context *h2645 = ctx->priv_data;
++
+     for (k = 0;; k++) {
+         uint32_t payload_type = 0;
+         uint32_t payload_size = 0;
+@@ -461,6 +463,12 @@ int FUNC(message_list)(CodedBitstreamContext *ctx, RWContext *rw,
+                             get_bits_count(rw) + 8 * payload_size));
+         skip_bits_long(&payload_gbc, get_bits_count(rw));
+ 
++        if (h2645->nb_sei_messages++ >= MAX_FRAGMENT_SEI_MESSAGES) {
++            av_log(ctx->log_ctx, AV_LOG_ERROR,
++                   "Too many SEI messages in a fragment.\n");
++            return AVERROR_PATCHWELCOME;
++        }
++
+         CHECK(ff_cbs_sei_list_add(current));
+         message = &current->messages[k];
+ 
+diff --git a/libavcodec/vvc/dec.h b/libavcodec/vvc/dec.h
+index 7ea88c19..beefb083 100644
+--- a/libavcodec/vvc/dec.h
++++ b/libavcodec/vvc/dec.h
+@@ -64,10 +64,10 @@ typedef struct RefPicListTab {
+ } RefPicListTab;
+ 
+ typedef struct VVCWindow {
+-    int16_t left_offset;
+-    int16_t right_offset;
+-    int16_t top_offset;
+-    int16_t bottom_offset;
++    int left_offset;
++    int right_offset;
++    int top_offset;
++    int bottom_offset;
+ } VVCWindow;
+ 
+ typedef struct VVCFrame {
+diff --git a/libavcodec/vvc/inter.c b/libavcodec/vvc/inter.c
+index fe7ce722..2b00962e 100644
+--- a/libavcodec/vvc/inter.c
++++ b/libavcodec/vvc/inter.c
+@@ -30,6 +30,8 @@
+ #define PROF_TEMP_OFFSET (MAX_PB_SIZE + 32)
+ static const int bcw_w_lut[] = {4, 5, 3, 10, -2};
+ 
++#define HIGHBD_MULTIPLIER(bd) (((bd) + 2) >> 3)
++
+ static void subpic_get_rect(VVCRect *r, const VVCFrame *src_frame, const int subpic_idx, const int is_chroma)
+ {
+     const VVCSPS *sps = src_frame->sps;
+@@ -322,8 +324,9 @@ static void mc_bi(VVCLocalContext *lc, uint8_t *dst, const ptrdiff_t dst_stride,
+     const int hs              = fc->ps.sps->hshift[c_idx];
+     const int vs              = fc->ps.sps->vshift[c_idx];
+     const int idx             = av_log2(block_w) - 1;
++    const int mult            = HIGHBD_MULTIPLIER(fc->ps.sps->bit_depth);
+     const VVCFrame *refs[]    = { ref0, ref1 };
+-    int16_t *tmp[]            = { lc->pred.tmp + sb_bdof_flag * PROF_TEMP_OFFSET, lc->pred.tmp1 + sb_bdof_flag * PROF_TEMP_OFFSET };
++    int16_t *tmp[]            = { lc->pred.tmp + sb_bdof_flag * PROF_TEMP_OFFSET * mult, lc->pred.tmp1 + sb_bdof_flag * PROF_TEMP_OFFSET * mult };
+     const int is_chroma       = !!c_idx;
+     const int hpel_if_idx     = is_chroma ? 0 : pu->mi.hpel_if_idx;
+ 
+@@ -492,7 +495,7 @@ static void luma_prof_uni(VVCLocalContext *lc, uint8_t *dst, const ptrdiff_t dst
+     const VVCFrameContext *fc = lc->fc;
+     const uint8_t *src        = ref->frame->data[LUMA];
+     ptrdiff_t src_stride      = ref->frame->linesize[LUMA];
+-    uint16_t *prof_tmp        = lc->pred.tmp + PROF_TEMP_OFFSET;
++    int16_t *prof_tmp         = lc->pred.tmp + PROF_TEMP_OFFSET * HIGHBD_MULTIPLIER(fc->ps.sps->bit_depth);
+     const int idx             = av_log2(block_w) - 1;
+     const int lx              = mvf->pred_flag - PF_L0;
+     const Mv *mv              = mvf->mv + lx;
+@@ -535,7 +538,7 @@ static void luma_prof(VVCLocalContext *lc, int16_t *dst, const VVCFrame *ref,
+     const int oy              = y_off + (mv->y >> 4);
+     const int idx             = av_log2(block_w) - 1;
+     const int is_chroma       = 0;
+-    int16_t *prof_tmp         = lc->pred.prof_tmp + PROF_TEMP_OFFSET;
++    int16_t *prof_tmp         = lc->pred.prof_tmp + PROF_TEMP_OFFSET * HIGHBD_MULTIPLIER(fc->ps.sps->bit_depth);
+     ptrdiff_t src_stride      = ref->frame->linesize[LUMA];
+     const uint8_t *src        = ref->frame->data[LUMA];
+     const int8_t *hf          = ff_vvc_inter_luma_filters[VVC_INTER_LUMA_FILTER_TYPE_AFFINE][mx];
+diff --git a/libavcodec/vvc/ps.c b/libavcodec/vvc/ps.c
+index 84adaf19..a1e63a92 100644
+--- a/libavcodec/vvc/ps.c
++++ b/libavcodec/vvc/ps.c
+@@ -26,6 +26,7 @@
+ #include "libavcodec/cbs_h266.h"
+ #include "libavcodec/decode.h"
+ #include "libavcodec/h2645data.h"
++#include "libavutil/imgutils.h"
+ #include "libavutil/mem.h"
+ #include "libavutil/pixdesc.h"
+ #include "libavutil/refstruct.h"
+@@ -758,6 +759,12 @@ static int decode_ps(VVCParamSets *ps, AVCodecContext *c, const SliceContext *sc
+     if (!rsps)
+         return AVERROR_INVALIDDATA;
+ 
++    ret = av_image_check_size2(rpps->pps_pic_width_in_luma_samples,
++                               rpps->pps_pic_height_in_luma_samples,
++                               c->max_pixels, AV_PIX_FMT_NONE, 0, c);
++    if (ret < 0)
++        return ret;
++
+     ret = decode_sps(ps, c, rsps, is_clvss);
+     if (ret < 0)
+         return ret;
+diff --git a/libavcodec/vvc/refs.c b/libavcodec/vvc/refs.c
+index e0eab0ce..b5108fc6 100644
+--- a/libavcodec/vvc/refs.c
++++ b/libavcodec/vvc/refs.c
+@@ -437,12 +437,15 @@ static VVCFrame *generate_missing_ref(VVCContext *s, VVCFrameContext *fc, int po
+     return frame;
+ }
+ 
+-#define CHECK_MAX(d) (frame->ref_##d * frame->sps->r->sps_pic_##d##_max_in_luma_samples >= ref->ref_##d * (frame->pps->r->pps_pic_##d##_in_luma_samples - max))
++#define CHECK_MAX(d) ((int64_t)frame->ref_##d * frame->sps->r->sps_pic_##d##_max_in_luma_samples >= (int64_t)ref->ref_##d * (frame->pps->r->pps_pic_##d##_in_luma_samples - max))
+ #define CHECK_SAMPLES(d) (frame->pps->r->pps_pic_##d##_in_luma_samples == ref->pps->r->pps_pic_##d##_in_luma_samples)
+ static int check_candidate_ref(const VVCFrame *frame, const VVCRefPic *refp)
+ {
+     const VVCFrame *ref = refp->ref;
+ 
++    if (ref->sps != frame->sps)
++        return 0;
++
+     if (refp->is_scaled) {
+         const int max = FFMAX(8, frame->sps->min_cb_size_y);
+         return frame->ref_width * 2 >= ref->ref_width &&
+@@ -454,7 +457,7 @@ static int check_candidate_ref(const VVCFrame *frame, const VVCRefPic *refp)
+     return CHECK_SAMPLES(width) && CHECK_SAMPLES(height);
+ }
+ 
+-#define RPR_SCALE(f) (((ref->f << 14) + (fc->ref->f >> 1)) / fc->ref->f)
++#define RPR_SCALE(f) ((((int64_t)ref->f << 14) + (fc->ref->f >> 1)) / fc->ref->f)
+ /* add a reference with the given poc to the list and mark it as used in DPB */
+ static int add_candidate_ref(VVCContext *s, VVCFrameContext *fc, RefPicList *list,
+                              int poc, int ref_flag, uint8_t use_msb)
+diff --git a/libavcodec/vvc/thread.c b/libavcodec/vvc/thread.c
+index 77269ba6..8b80ee45 100644
+--- a/libavcodec/vvc/thread.c
++++ b/libavcodec/vvc/thread.c
+@@ -233,11 +233,10 @@ static void frame_thread_add_score(VVCContext *s, VVCFrameThread *ft,
+ 
+ static void sheduled_done(VVCFrameThread *ft, atomic_int *scheduled)
+ {
+-    if (atomic_fetch_sub(scheduled, 1) == 1) {
+-        ff_mutex_lock(&ft->lock);
++    ff_mutex_lock(&ft->lock);
++    if (atomic_fetch_sub(scheduled, 1) == 1)
+         ff_cond_signal(&ft->cond);
+-        ff_mutex_unlock(&ft->lock);
+-    }
++    ff_mutex_unlock(&ft->lock);
+ }
+ 
+ static void progress_done(VVCProgressListener *_l, const int type)

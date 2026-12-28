@@ -1,0 +1,348 @@
+Carry upstream's memory fixes for the network protocols.
+
+FFmpeg repaired these faults in the network protocols and the readers above them after the tag that the build pins.
+Damaged or hostile media could read or write outside a buffer, use freed or uninitialised memory, read a NULL pointer, end the process
+with an assertion or a division by zero, or take memory without a bound. A few of the commits only prepare the ones behind them.
+
+Each commit is in FFmpeg's own repository, https://github.com/FFmpeg/FFmpeg, under the licence of the files it changes, and the
+copyright stays with its author. They are taken as they are, without their changes to tests and documentation, unless a note says
+otherwise. Delete this patch when the pin moves to a release that has them all:
+
+72ef70dc9343 avformat/rtsp: ignore non-NPT SDP ranges (Martin Mirchev)
+99828d3d4d67 avformat/rtmppkt: allocate the data of packets without payload (Michael Niedermayer)
+15bd169e0075 avformat/rtmpproto: reject a connect command without transaction ID (Michael Niedermayer)
+8a2e308bcb73 avformat/rtmpproto: fail the handshake when S0, S1 or S2 is incomplete (Michael Niedermayer)
+77902d781e3b avformat/rtmpproto: use the number of bytes read as size of the SWF player file (Michael Niedermayer)
+62fa373d0adc avformat/rtpdec_asf: do not treat an empty RTP payload as a request for the next packet (Michael Niedermayer)
+5307dace79f4 avformat/rtpdec_qt: hide the other streams from the MOV parser and do not let it add streams (Michael Niedermayer)
+d5b73e4bc9c2 avformat/rtspdec: allocate the RealMedia setup arrays for the current number of streams (Michael Niedermayer)
+167e0953911b avformat/rtpdec_av1: check the OBU size for the extension byte before growing the packet (Michael Niedermayer)
+7db036ca6356 avformat/rtsp: check getnameinfo() for the multicast destination (Michael Niedermayer)
+0ac9cf0de357 avformat/rtpdec_qdm2: reset the number of pending superblocks when the queue is dropped (Michael Niedermayer)
+9586a2e2fa1c avformat/rtspdec: ignore interleaved packets for streams that were not set up (Michael Niedermayer)
+1b017f435721 avformat/sapdec: check that the MIME type is terminated within the packet (Michael Niedermayer)
+4dc976ab998b avformat/ftp: skip MLSD facts without a value (Michael Niedermayer)
+cda5e2557c29 avformat/http: do not seek in a context opened for writing (Michael Niedermayer)
+
+Applied by BuildFFmpegTask before configure, after 0057.
+
+diff --git a/libavformat/ftp.c b/libavformat/ftp.c
+index 44adef7e..46073dc7 100644
+--- a/libavformat/ftp.c
++++ b/libavformat/ftp.c
+@@ -1011,7 +1011,7 @@ static int ftp_parse_entry_mlsd(char *mlsd, AVIODirEntry *next)
+             continue;
+         }
+         fact = av_strtok(fact, "=", &value);
+-        if (!fact)
++        if (!fact || !value)
+             continue;
+         if (!av_strcasecmp(fact, "type")) {
+             if (!av_strcasecmp(value, "cdir") || !av_strcasecmp(value, "pdir"))
+diff --git a/libavformat/http.c b/libavformat/http.c
+index 04ed9920..08c82319 100644
+--- a/libavformat/http.c
++++ b/libavformat/http.c
+@@ -2337,6 +2337,8 @@ done:
+ 
+ static int64_t http_seek(URLContext *h, int64_t off, int whence)
+ {
++    if (h->flags & AVIO_FLAG_WRITE)
++        return AVERROR(ENOSYS);
+     return http_seek_internal(h, off, whence, 0);
+ }
+ 
+diff --git a/libavformat/rtmppkt.c b/libavformat/rtmppkt.c
+index 73f68ded..528ab48b 100644
+--- a/libavformat/rtmppkt.c
++++ b/libavformat/rtmppkt.c
+@@ -419,11 +419,9 @@ int ff_rtmp_packet_write(URLContext *h, RTMPPacket *pkt,
+ int ff_rtmp_packet_create(RTMPPacket *pkt, int channel_id, RTMPPacketType type,
+                           int timestamp, int size)
+ {
+-    if (size) {
+-        pkt->data = av_realloc(NULL, size);
+-        if (!pkt->data)
+-            return AVERROR(ENOMEM);
+-    }
++    pkt->data = av_realloc(NULL, size);
++    if (!pkt->data)
++        return AVERROR(ENOMEM);
+     pkt->size       = size;
+     pkt->channel_id = channel_id;
+     pkt->type       = type;
+diff --git a/libavformat/rtmpproto.c b/libavformat/rtmpproto.c
+index 392c5590..539e9ea7 100644
+--- a/libavformat/rtmpproto.c
++++ b/libavformat/rtmpproto.c
+@@ -532,8 +532,11 @@ static int read_connect(URLContext *s, RTMPContext *rt)
+         return AVERROR_INVALIDDATA;
+     }
+     ret = ff_amf_read_number(&gbc, &seqnum);
+-    if (ret)
++    if (ret) {
+         av_log(s, AV_LOG_WARNING, "SeqNum not found\n");
++        ff_rtmp_packet_destroy(&pkt);
++        return ret;
++    }
+     /* Here one could parse an AMF Object with data as flashVers and others. */
+     ret = ff_amf_get_field_value(gbc.buffer,
+                                  gbc.buffer + bytestream2_get_bytes_left(&gbc),
+@@ -1200,6 +1203,7 @@ static int rtmp_calc_swfhash(URLContext *s)
+ 
+     if ((ret = ffurl_read_complete(stream, in_data, in_size)) < 0)
+         goto fail;
++    in_size = ret;
+ 
+     if (in_size < 3) {
+         ret = AVERROR_INVALIDDATA;
+@@ -1318,15 +1322,15 @@ static int rtmp_handshake(URLContext *s, RTMPContext *rt)
+     }
+ 
+     if ((ret = ffurl_read_complete(rt->stream, serverdata,
+-                                   RTMP_HANDSHAKE_PACKET_SIZE + 1)) < 0) {
++                                   RTMP_HANDSHAKE_PACKET_SIZE + 1)) != RTMP_HANDSHAKE_PACKET_SIZE + 1) {
+         av_log(s, AV_LOG_ERROR, "Cannot read RTMP handshake response\n");
+-        return ret;
++        return ret < 0 ? ret : AVERROR(EIO);
+     }
+ 
+     if ((ret = ffurl_read_complete(rt->stream, clientdata,
+-                                   RTMP_HANDSHAKE_PACKET_SIZE)) < 0) {
++                                   RTMP_HANDSHAKE_PACKET_SIZE)) != RTMP_HANDSHAKE_PACKET_SIZE) {
+         av_log(s, AV_LOG_ERROR, "Cannot read RTMP handshake response\n");
+-        return ret;
++        return ret < 0 ? ret : AVERROR(EIO);
+     }
+ 
+     av_log(s, AV_LOG_DEBUG, "Type answer %d\n", serverdata[0]);
+diff --git a/libavformat/rtpdec_asf.c b/libavformat/rtpdec_asf.c
+index eb7bd93c..a81cad9c 100644
+--- a/libavformat/rtpdec_asf.c
++++ b/libavformat/rtpdec_asf.c
+@@ -211,7 +211,7 @@ static int asfrtp_parse_packet(AVFormatContext *s, PayloadContext *asf,
+     if (!rt->asf_ctx)
+         return -1;
+ 
+-    if (len > 0) {
++    if (buf) {
+         int off, out_len = 0;
+ 
+         if (len < 4)
+diff --git a/libavformat/rtpdec_av1.c b/libavformat/rtpdec_av1.c
+index 61d76548..7bda7540 100644
+--- a/libavformat/rtpdec_av1.c
++++ b/libavformat/rtpdec_av1.c
+@@ -272,6 +272,16 @@ static int av1_handle_packet(AVFormatContext *ctx, PayloadContext *data,
+             needs_size_field = 0;
+         } else {
+             needs_size_field = 1;
++            /* TODO we cannot handle the edge case where last element is a
++             * fragment of exactly one byte AND the header has the extension
++             * flag set. Note that it would be more efficient to not send a
++             * fragment of one byte and instead drop the size field of the
++             * prior element */
++            if (obu_size == 1 && (obu_hdr & AV1F_OBU_EXTENSION_FLAG)) {
++                av_log(ctx, AV_LOG_ERROR, "AV1 OBU too short for extension byte (0x%02x)\n",
++                       obu_hdr);
++                return AVERROR_INVALIDDATA;
++            }
+             // (re)calculate number of LEB bytes needed (if it was implicit, there were no LEBs)
+             output_size += calc_leb_size(obu_size - (1 + ((obu_hdr & AV1F_OBU_EXTENSION_FLAG) ? 1 : 0)));
+         }
+@@ -305,16 +315,6 @@ static int av1_handle_packet(AVFormatContext *ctx, PayloadContext *data,
+ 
+             // copy extension byte, if available
+             if (obu_hdr & AV1F_OBU_EXTENSION_FLAG) {
+-                /* TODO we cannot handle the edge case where last element is a
+-                 * fragment of exactly one byte AND the header has the extension
+-                 * flag set. Note that it would be more efficient to not send a
+-                 * fragment of one byte and instead drop the size field of the
+-                 * prior element */
+-                if (!obu_payload_size) {
+-                    av_log(ctx, AV_LOG_ERROR, "AV1 OBU too short for extension byte (0x%02x)\n",
+-                           obu_hdr);
+-                    return AVERROR_INVALIDDATA;
+-                }
+                 pkt->data[pktpos++] = *buf_ptr++;
+                 data->frag_header_size = 2;
+                 obu_payload_size--;
+diff --git a/libavformat/rtpdec_qdm2.c b/libavformat/rtpdec_qdm2.c
+index fe43954e..8a4a39fd 100644
+--- a/libavformat/rtpdec_qdm2.c
++++ b/libavformat/rtpdec_qdm2.c
+@@ -263,6 +263,7 @@ static int qdm2_parse_packet(AVFormatContext *s, PayloadContext *qdm,
+                 av_log(s, AV_LOG_WARNING,
+                        "Out of sequence config - dropping queue\n");
+                 qdm->n_pkts = 0;
++                qdm->cache  = 0;
+                 memset(qdm->len, 0, sizeof(qdm->len));
+             }
+ 
+diff --git a/libavformat/rtpdec_qt.c b/libavformat/rtpdec_qt.c
+index ce149d97..4da62317 100644
+--- a/libavformat/rtpdec_qt.c
++++ b/libavformat/rtpdec_qt.c
+@@ -141,13 +141,15 @@ static int qt_rtp_parse_packet(AVFormatContext *s, PayloadContext *qt,
+             case MKTAG16('s','d'): {
+                 MOVStreamContext *msc;
+                 void *priv_data = st->priv_data;
++                AVStream **streams = s->streams;
+                 int nb_streams = s->nb_streams;
++                int max_streams = s->max_streams;
+                 MOVContext *mc = av_mallocz(sizeof(*mc));
+                 if (!mc)
+                     return AVERROR(ENOMEM);
+                 mc->fc = s;
+                 mc->cur_item_id = -1;
+-                mc->trak_index  = st->index;
++                mc->trak_index  = 0;
+                 st->priv_data = msc = av_mallocz(sizeof(MOVStreamContext));
+                 if (!msc) {
+                     av_free(mc);
+@@ -156,13 +158,16 @@ static int qt_rtp_parse_packet(AVFormatContext *s, PayloadContext *qt,
+                 }
+                 /* ff_mov_read_stsd_entries updates stream s->nb_streams-1,
+                  * so set it temporarily to indicate which stream to update. */
+-                s->nb_streams = st->index + 1;
++                s->streams     = &st;
++                s->nb_streams  = s->max_streams = 1;
+                 ff_mov_read_stsd_entries(mc, pb, 1);
+                 qt->bytes_per_frame = msc->bytes_per_frame;
+                 av_free(msc);
+                 av_free(mc);
+                 st->priv_data = priv_data;
+-                s->nb_streams = nb_streams;
++                s->streams     = streams;
++                s->nb_streams  = nb_streams;
++                s->max_streams = max_streams;
+                 break;
+             }
+             default:
+diff --git a/libavformat/rtsp.c b/libavformat/rtsp.c
+index d455438f..6fc4b018 100644
+--- a/libavformat/rtsp.c
++++ b/libavformat/rtsp.c
+@@ -200,27 +200,29 @@ static void get_word(char *buf, int buf_size, const char **pp)
+ /** Parse a string p in the form of Range:npt=xx-xx, and determine the start
+  *  and end time.
+  *  Used for seeking in the rtp stream.
++ *  Return 0 if the range uses NPT, even if a timestamp fails to parse,
++ *  or AVERROR(ENOTSUP) for any other time format.
+  */
+-static void rtsp_parse_range_npt(const char *p, int64_t *start, int64_t *end)
++static int rtsp_parse_range_npt(const char *p, int64_t *start, int64_t *end)
+ {
+     char buf[256];
+ 
+     p += strspn(p, SPACE_CHARS);
+     if (!av_stristart(p, "npt=", &p))
+-        return;
++        return AVERROR(ENOTSUP);
+ 
+     *start = AV_NOPTS_VALUE;
+     *end = AV_NOPTS_VALUE;
+ 
+     get_word_sep(buf, sizeof(buf), "-", &p);
+-    if (av_parse_time(start, buf, 1) < 0)
+-        return;
+-    if (*p == '-') {
++    if (av_parse_time(start, buf, 1) >= 0 && *p == '-') {
+         p++;
+         get_word_sep(buf, sizeof(buf), "-", &p);
+         if (av_parse_time(end, buf, 1) < 0)
+             av_log(NULL, AV_LOG_DEBUG, "Failed to parse interval end specification '%s'\n", buf);
+     }
++
++    return 0;
+ }
+ 
+ static int get_sockaddr(AVFormatContext *s,
+@@ -661,7 +663,8 @@ static void sdp_parse_line(AVFormatContext *s, SDPParseState *s1,
+             int64_t start, end;
+ 
+             // this is so that seeking on a streamed file can work.
+-            rtsp_parse_range_npt(p, &start, &end);
++            if (rtsp_parse_range_npt(p, &start, &end) < 0)
++                return;
+             s->start_time = start;
+             /* AV_NOPTS_VALUE means live broadcast (and can't seek) */
+             if (end != AV_NOPTS_VALUE)
+@@ -1856,8 +1859,14 @@ int ff_rtsp_make_setup_request(AVFormatContext *s, const char *host, int port,
+             }
+             if (ttl > 0)
+                 snprintf(optbuf, sizeof(optbuf), "?ttl=%d", ttl);
+-            getnameinfo((struct sockaddr*) &addr, sizeof(addr),
+-                        namebuf, sizeof(namebuf), NULL, 0, NI_NUMERICHOST);
++            err = getnameinfo((struct sockaddr*) &addr, sizeof(addr),
++                              namebuf, sizeof(namebuf), NULL, 0, NI_NUMERICHOST);
++            if (err) {
++                av_log(s, AV_LOG_ERROR, "getnameinfo: %s\n", gai_strerror(err));
++                err = AVERROR(EIO);
++                av_dict_free(&opts);
++                goto fail;
++            }
+             ff_url_join(url, sizeof(url), "rtp", NULL, namebuf,
+                         port, "%s", optbuf);
+             err = ffurl_open_whitelist(&rtsp_st->rtp_handle, url, AVIO_FLAG_READ_WRITE,
+diff --git a/libavformat/rtspdec.c b/libavformat/rtspdec.c
+index 72ebdc83..dd9ace58 100644
+--- a/libavformat/rtspdec.c
++++ b/libavformat/rtspdec.c
+@@ -912,14 +912,6 @@ static int rtsp_read_header(AVFormatContext *s)
+         if (ret)
+             return ret;
+ 
+-        rt->real_setup_cache = !s->nb_streams ? NULL :
+-            av_calloc(s->nb_streams, 2 * sizeof(*rt->real_setup_cache));
+-        if (!rt->real_setup_cache && s->nb_streams) {
+-            ret = AVERROR(ENOMEM);
+-            goto fail;
+-        }
+-        rt->real_setup = rt->real_setup_cache + s->nb_streams;
+-
+         if (rt->initial_pause) {
+             /* do not start immediately */
+         } else {
+@@ -978,7 +970,8 @@ redo:
+     for (i = 0; i < rt->nb_rtsp_streams; i++) {
+         rtsp_st = rt->rtsp_streams[i];
+         if (id >= rtsp_st->interleaved_min &&
+-            id <= rtsp_st->interleaved_max)
++            id <= rtsp_st->interleaved_max &&
++            (rtsp_st->transport_priv || rt->transport == RTSP_TRANSPORT_RAW))
+             goto found;
+     }
+     goto redo;
+@@ -1011,6 +1004,16 @@ retry:
+     if (rt->server_type == RTSP_SERVER_REAL) {
+         int i;
+ 
++        if (!rt->real_setup_cache ||
++            s->nb_streams > rt->real_setup - rt->real_setup_cache) {
++            av_free(rt->real_setup_cache);
++            rt->real_setup_cache = av_calloc(s->nb_streams,
++                                             2 * sizeof(*rt->real_setup_cache));
++            if (!rt->real_setup_cache)
++                return AVERROR(ENOMEM);
++            rt->real_setup = rt->real_setup_cache + s->nb_streams;
++        }
++
+         for (i = 0; i < s->nb_streams; i++)
+             rt->real_setup[i] = s->streams[i]->discard;
+ 
+diff --git a/libavformat/sapdec.c b/libavformat/sapdec.c
+index 1be8d323..c2550139 100644
+--- a/libavformat/sapdec.c
++++ b/libavformat/sapdec.c
+@@ -133,6 +133,10 @@ static int sap_read_header(AVFormatContext *s)
+ #define MIME "application/sdp"
+         if (strcmp(&recvbuf[pos], MIME) == 0) {
+             pos += strlen(MIME) + 1;
++            if (pos > ret) {
++                av_log(s, AV_LOG_WARNING, "Received too short packet\n");
++                continue;
++            }
+         } else if (strncmp(&recvbuf[pos], "v=0\r\n", 5) == 0) {
+             // Direct SDP without a mime type
+         } else {

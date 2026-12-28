@@ -402,6 +402,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   244 MB, and a Blu-ray subtitle of 48 KB as much, because the memory goes by the size that the file claims. The analysis of an open and
   every decoder refuse a larger picture with the new `FFmpegError.PictureTooLarge`, which names the size and the limit.
   `DemuxOptions(maxPicturePixels = ...)` sets another limit for a source, and the `max_pixels` of `DecoderOptions` for one decoder.
+- FFmpeg carries 169 memory fixes that its developers published after n9.1, among them the 43 of GHSA-597g-jqxg-97qm and the one of
+  CVE-2026-125243. A damaged or hostile file could write or read outside a buffer in the decoders of HEVC, VVC, AAC, JPEG XL and others,
+  in the readers of MP4, HLS, RTSP and RTMP, and in some encoders and filters. The patches `0048` to `0059` name each fix and its author.
 
 ## [0.9.0] - 2026-12-24
 

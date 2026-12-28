@@ -1,0 +1,217 @@
+Carry upstream's memory fixes for the encoders.
+
+FFmpeg repaired these faults in the encoders after the tag that the build pins.
+Damaged or hostile media could read or write outside a buffer, use freed or uninitialised memory, read a NULL pointer, end the process
+with an assertion or a division by zero, or take memory without a bound. A few of the commits only prepare the ones behind them.
+
+Each commit is in FFmpeg's own repository, https://github.com/FFmpeg/FFmpeg, under the licence of the files it changes, and the
+copyright stays with its author. They are taken as they are, without their changes to tests and documentation, unless a note says
+otherwise. Delete this patch when the pin moves to a release that has them all:
+
+b6e7f89cb2d9 avcodec/movtextenc: check font table allocation failures (Sahitya Chandra)
+21819e76681b avcodec/dnxhdenc: clip DC and AC levels to the range of the VLC tables (Michael Niedermayer)
+263c67383e12 avcodec/dnxhdenc: store macroblock quantizers above 255 (Michael Niedermayer)
+b380ade5ba87 avcodec/mpegvideo_enc: copy input frames that do not cover all macroblock rows (Michael Niedermayer)
+7d20bbab43ea avcodec/mpegvideo_enc: round the chroma size up in estimate_best_b_count() (Michael Niedermayer)
+5c6079e761cf avcodec/mpegvideo_enc: only encode queued pictures in estimate_best_b_count() (Michael Niedermayer)
+a2364fbe4dc5 avcodec/aacenc_is: reject intensity stereo candidates whose energy ratio overflows (Michael Niedermayer)
+25816db8cf71 avcodec/alacenc: allocate packet space for the element headers and predictor parameters (Michael Niedermayer)
+57ca0aec0995 avcodec/ffv1enc: reject remap for packed RGB and Bayer (Michael Niedermayer)
+
+Applied by BuildFFmpegTask before configure, after 0053.
+
+diff --git a/libavcodec/aacenc_is.c b/libavcodec/aacenc_is.c
+index 14460998..7ca10785 100644
+--- a/libavcodec/aacenc_is.c
++++ b/libavcodec/aacenc_is.c
+@@ -56,7 +56,7 @@ static struct AACISError aac_is_encoding_err(AACEncContext *s, ChannelElement *c
+     float dist1 = 0.0f, dist2 = 0.0f;
+     struct AACISError is_error = {0};
+ 
+-    if (ener01 <= 0 || ener0 <= 0) {
++    if (ener01 <= 0 || ener0 <= 0 || !isfinite(ener0 / ener01)) {
+         is_error.pass = 0;
+         return is_error;
+     }
+diff --git a/libavcodec/alacenc.c b/libavcodec/alacenc.c
+index 474200fe..3d2e1a7f 100644
+--- a/libavcodec/alacenc.c
++++ b/libavcodec/alacenc.c
+@@ -42,6 +42,7 @@
+ #define ALAC_MAX_LPC_PRECISION    9
+ #define ALAC_MIN_LPC_SHIFT        0
+ #define ALAC_MAX_LPC_SHIFT        9
++#define ALAC_MAX_PARAM_BYTES      ((ALAC_FRAME_HEADER_SIZE + 16 + 16 + 16 * ALAC_MAX_LPC_ORDER + 7) / 8)
+ 
+ #define ALAC_CHMODE_LEFT_RIGHT    0
+ #define ALAC_CHMODE_LEFT_SIDE     1
+@@ -592,7 +593,8 @@ static int alac_encode_frame(AVCodecContext *avctx, AVPacket *avpkt,
+     else
+         max_frame_size = s->max_coded_frame_size;
+ 
+-    if ((ret = ff_alloc_packet(avctx, avpkt, 4 * max_frame_size)) < 0)
++    if ((ret = ff_alloc_packet(avctx, avpkt, 4 * max_frame_size +
++                               avctx->ch_layout.nb_channels * ALAC_MAX_PARAM_BYTES)) < 0)
+         return ret;
+ 
+     /* use verbatim mode for compression_level 0 */
+diff --git a/libavcodec/dnxhdenc.c b/libavcodec/dnxhdenc.c
+index 844731f6..58bfc8c8 100644
+--- a/libavcodec/dnxhdenc.c
++++ b/libavcodec/dnxhdenc.c
+@@ -128,7 +128,7 @@ static int dnxhd_10bit_dct_quantize_444(MPVEncContext *ctx, int16_t *block,
+ 
+     ctx->fdsp.fdct(block);
+ 
+-    block[0] = (block[0] + 2) >> 2;
++    block[0] = av_clip_uintp2((block[0] + 2) >> 2, 13);
+     start_i = 1;
+     last_non_zero = 0;
+     qmat = n < 4 ? ctx->q_intra_matrix[qscale] : ctx->q_chroma_intra_matrix[qscale];
+@@ -154,10 +154,10 @@ static int dnxhd_10bit_dct_quantize_444(MPVEncContext *ctx, int16_t *block,
+ 
+         if (((unsigned)(level + threshold1)) > threshold2) {
+             if (level > 0) {
+-                level = (bias + level) >> 16;
++                level = FFMIN((bias + level) >> 16, 4095);
+                 block[j] = level;
+             } else{
+-                level = (bias - level) >> 16;
++                level = FFMIN((bias - level) >> 16, 4096);
+                 block[j] = -level;
+             }
+             max |= level;
+@@ -186,7 +186,7 @@ static int dnxhd_10bit_dct_quantize(MPVEncContext *ctx, int16_t *block,
+     ctx->fdsp.fdct(block);
+ 
+     // Divide by 4 with rounding, to compensate scaling of DCT coefficients
+-    block[0] = (block[0] + 2) >> 2;
++    block[0] = av_clip_uintp2((block[0] + 2) >> 2, 13);
+ 
+     for (i = 1; i < 64; ++i) {
+         int j = scantable[i];
+@@ -1218,7 +1218,7 @@ retry:
+             int rc = (ctx->qscale * ctx->m.c.mb_num ) + mb;
+             max_bits -= ctx->mb_rc[rc].bits -
+                         ctx->mb_rc[rc + ctx->m.c.mb_num].bits;
+-            if (ctx->mb_qscale[mb] < 255)
++            if (ctx->mb_qscale[mb] < avctx->qmax - 1)
+                 ctx->mb_qscale[mb]++;
+             ctx->mb_bits[mb]   = ctx->mb_rc[rc + ctx->m.c.mb_num].bits;
+         }
+diff --git a/libavcodec/dnxhdenc.h b/libavcodec/dnxhdenc.h
+index 7540607c..8925967f 100644
+--- a/libavcodec/dnxhdenc.h
++++ b/libavcodec/dnxhdenc.h
+@@ -98,7 +98,7 @@ typedef struct DNXHDEncContext {
+     unsigned lambda;
+ 
+     uint32_t *mb_bits;
+-    uint8_t  *mb_qscale;
++    uint16_t *mb_qscale;
+ 
+     RCCMPEntry *mb_cmp;
+     RCCMPEntry *mb_cmp_tmp;
+diff --git a/libavcodec/ffv1enc.c b/libavcodec/ffv1enc.c
+index 3b47609e..afff86a6 100644
+--- a/libavcodec/ffv1enc.c
++++ b/libavcodec/ffv1enc.c
+@@ -1044,6 +1044,12 @@ static av_cold int encode_init_internal(AVCodecContext *avctx)
+     if (ret < 0)
+         return ret;
+ 
++    if (s->remap_mode && s->colorspace &&
++        !(av_pix_fmt_desc_get(avctx->pix_fmt)->flags & AV_PIX_FMT_FLAG_PLANAR)) {
++        av_log(avctx, AV_LOG_ERROR, "remap is not supported for packed RGB and Bayer\n");
++        return AVERROR(EINVAL);
++    }
++
+     if (s->bayer && (avctx->width & 1 || avctx->height & 1)) {
+         av_log(avctx, AV_LOG_ERROR, "bayer requires even dimensions\n");
+         return AVERROR(EINVAL);
+diff --git a/libavcodec/movtextenc.c b/libavcodec/movtextenc.c
+index 589540e1..c42bd7b8 100644
+--- a/libavcodec/movtextenc.c
++++ b/libavcodec/movtextenc.c
+@@ -264,8 +264,10 @@ static int encode_sample_description(AVCodecContext *avctx)
+     if (style && ass->styles_count) {
+         // Find unique font names
+         if (style->font_name) {
+-            av_dynarray_add(&s->fonts, &s->font_count, style->font_name);
+-            font_names_total_len += strlen(style->font_name);
++            ret = av_dynarray_add_nofree(&s->fonts, &s->font_count,
++                                         style->font_name);
++            if (ret < 0)
++                goto fail;
+         }
+         for (i = 0; i < ass->styles_count; i++) {
+             int found = 0;
+@@ -278,16 +280,21 @@ static int encode_sample_description(AVCodecContext *avctx)
+                 }
+             }
+             if (!found) {
+-                av_dynarray_add(&s->fonts, &s->font_count,
+-                                           ass->styles[i].font_name);
+-                font_names_total_len += strlen(ass->styles[i].font_name);
++                ret = av_dynarray_add_nofree(&s->fonts, &s->font_count,
++                                             ass->styles[i].font_name);
++                if (ret < 0)
++                    goto fail;
+             }
+         }
+     } else {
+-        av_dynarray_add(&s->fonts, &s->font_count, (char*)"Serif");
+-        font_names_total_len = strlen("Serif");
++        ret = av_dynarray_add_nofree(&s->fonts, &s->font_count, (char*)"Serif");
++        if (ret < 0)
++            goto fail;
+     }
+ 
++    for (i = 0; i < s->font_count; i++)
++        font_names_total_len += strlen(s->fonts[i]);
++
+     //     FontTableBox {
+     p = buf;
+     bytestream_put_be32(&p, SIZE_ADD + 3 * s->font_count + font_names_total_len); // Size
+diff --git a/libavcodec/mpegvideo_enc.c b/libavcodec/mpegvideo_enc.c
+index c9da0326..4c778844 100644
+--- a/libavcodec/mpegvideo_enc.c
++++ b/libavcodec/mpegvideo_enc.c
+@@ -1342,7 +1342,7 @@ static int load_input_picture(MPVMainEncContext *const m, const AVFrame *pic_arg
+             pic_arg->linesize[1] != s->c.uvlinesize ||
+             pic_arg->linesize[2] != s->c.uvlinesize)
+             direct = 0;
+-        if ((s->c.width & 15) || (s->c.height & 15))
++        if ((s->c.width & 15) || s->c.height != 16 * s->c.mb_height)
+             direct = 0;
+         if (((intptr_t)(pic_arg->data[0])) & (STRIDE_ALIGN-1))
+             direct = 0;
+@@ -1538,12 +1538,14 @@ static int estimate_best_b_count(MPVMainEncContext *const m)
+                                        m->tmp_frames[i]->linesize[1],
+                                        pre_input->data[1],
+                                        pre_input->linesize[1],
+-                                       width >> 1, height >> 1);
++                                       AV_CEIL_RSHIFT(width,  1),
++                                       AV_CEIL_RSHIFT(height, 1));
+             s->mpvencdsp.shrink[scale](m->tmp_frames[i]->data[2],
+                                        m->tmp_frames[i]->linesize[2],
+                                        pre_input->data[2],
+                                        pre_input->linesize[2],
+-                                       width >> 1, height >> 1);
++                                       AV_CEIL_RSHIFT(width,  1),
++                                       AV_CEIL_RSHIFT(height, 1));
+         }
+     }
+ 
+@@ -1588,8 +1590,9 @@ static int estimate_best_b_count(MPVMainEncContext *const m)
+ 
+         //rd += (out_size * lambda2) >> FF_LAMBDA_SHIFT;
+ 
+-        for (int i = 0; i < m->max_b_frames + 1; i++) {
+-            int is_p = i % (j + 1) == j || i == m->max_b_frames;
++        for (int i = 0; i < m->max_b_frames + 1 && m->input_picture[i]; i++) {
++            int is_p = i % (j + 1) == j || i == m->max_b_frames ||
++                       !m->input_picture[i + 1];
+ 
+             m->tmp_frames[i + 1]->pict_type = is_p ?
+                                      AV_PICTURE_TYPE_P : AV_PICTURE_TYPE_B;

@@ -6,3 +6,72 @@
 # from calling the pin behind until a newer release comes out. The library is the name in the report, the
 # commit has 12 to 40 digits, and the decision is free text, such as "not built" or "patch 0024".
 # Delete the lines of a library when its pin moves past them.
+
+FFmpeg 91216b5b771e not built, or not in the library: configure: use pkg-config for libmp3lame when available
+FFmpeg 19aaa5e6f07d a wrong value or a refused file, no memory fault: avformat/http: treat unknown-length clean EOF as EOF, not EIO
+FFmpeg c74d46f683b9 not built, or not in the library: avcodec/cbs_lcevc: fix parsing encoded data blocks with no residuals
+FFmpeg 1255ecfa6827 not built, or not in the library: avcodec/lcevcdec: release the context when option parsing fails
+FFmpeg beaeda6021c7 not built, or not in the library: avcodec/lcevcdec: flush pictures on decoder flush
+FFmpeg b2efecda3dee a wrong value or a refused file, no memory fault: avformat/cafdec: reject out of range priming and remainder frames
+FFmpeg b19b76de5528 not built, or not in the library: avcodec/libx265: set has_b_frames
+FFmpeg 88863b6f2c04 a wrong value or a refused file, no memory fault: avformat/cafdec: fix CBR packet tables before the data chunk
+FFmpeg d2bd70bca342 a wrong value or a refused file, no memory fault: avformat/cafdec: skip chunks before data on non-seekable input
+FFmpeg 918444b930d1 a wrong value or a refused file, no memory fault: avutil/eval: apply the sign to root, taylor, while, random and randomi
+FFmpeg 2df6dab38614 a wrong value or a refused file, no memory fault: avcodec/hevc: drop the pending output frames when flushing
+FFmpeg 79619c55e388 a wrong value or a refused file, no memory fault: avcodec/nvenc: treat a GOP size of 1 as intra-only
+FFmpeg c9c017082f31 a wrong value or a refused file, no memory fault: avformat/av1dec: reset the Annex B demuxer state after seeking
+FFmpeg d73ee673cdfb not built, or not in the library: fate/seek: add a seek test for the AV1 Annex B demuxer
+FFmpeg f808c539ae0d no change of the code: avutil/aarch64/crc: relicense to LGPL 2.1
+FFmpeg c287508b845f no change of the code: avcodec/bsf: fix flags doxy in av_bsf_source_add_packet()
+FFmpeg f7002ae29224 a wrong value or a refused file, no memory fault: avcodec/imc: reject missing sample rate
+FFmpeg 6f7b7d1dd650 a wrong value or a refused file, no memory fault: avcodec/mpegaudiodec: reject missing sample rate for AHX
+FFmpeg eee991761308 a wrong value or a refused file, no memory fault: avcodec/ws-snd1: reject missing sample rate
+FFmpeg 4b283214c324 a wrong value or a refused file, no memory fault: avcodec/vima: reject missing sample rate
+FFmpeg 0a5b9c8e0365 a wrong value or a refused file, no memory fault: avcodec/qdm2: reject invalid sample rate
+FFmpeg 4abaf4a5cdd0 a wrong value or a refused file, no memory fault: avcodec/alac: reject invalid sample rate
+FFmpeg 18e74f8bb68d not built, or not in the library: avcodec/libspeexdec: reject invalid sample rate
+FFmpeg e2784af7715a a wrong value or a refused file, no memory fault: avcodec/ra144dec: set a default sample rate
+FFmpeg 1a759d6dfed5 a wrong value or a refused file, no memory fault: avcodec/ra288: set a default sample rate
+FFmpeg 92904fa08d19 a wrong value or a refused file, no memory fault: avcodec/sipr: set a default sample rate
+FFmpeg e568ab9e2781 a wrong value or a refused file, no memory fault: avcodec/siren: set a default sample rate
+FFmpeg b094557ff302 a wrong value or a refused file, no memory fault: avcodec/bmvaudio: set a default sample rate
+FFmpeg 7cf881d70dd7 a wrong value or a refused file, no memory fault: avformat/cafdec: respect empty data chunks in read_packet
+FFmpeg 5d9f0a29b0d2 a wrong value or a refused file, no memory fault: avformat/cafdec: prevent integer overflow in read_seek
+FFmpeg 2a03f938738e a wrong value or a refused file, no memory fault: avformat/cafdec: validate remainder in read_pakt_chunk
+FFmpeg a93877155378 a wrong value or a refused file, no memory fault: avformat/cafdec: validate data chunk size in read_header
+FFmpeg 95257c5d79fa a wrong value or a refused file, no memory fault: avformat/cafdec: use int64_t for offsets in read_kuki_chunk
+FFmpeg 0cad0744d7b8 not built, or not in the library: fate/caf: add looped IMA4 remux test
+FFmpeg 710e8d2dd102 not built, or not in the library: avformat/lcevc: use named enum constants
+FFmpeg 6a99270c6469 not built, or not in the library: avformat/lcevc: fix Global Configuration parsing
+FFmpeg 7f29bba21bd3 not built, or not in the library: avcodec/lcevc_parser: fix Global Configuration parsing
+FFmpeg d51bb70aedfb patch 0048: avcodec/hevc/ps: reject layer_id_in_nuh[1] equal to 0
+FFmpeg 3019bc879a10 patch 0048: avcodec/hevc/mvs: index the motion field of the collocated picture with the layout of its own SPS
+FFmpeg ac044a82dd62 not built, or not in the library: avcodec/proresenc_anatoliy: use signed strides in subimage_with_fill*()
+FFmpeg 4df76948b585 patch 0052: avcodec/prores_raw_parser: set poutbuf* before the first return
+FFmpeg c2955bd8bb2a no memory fault in our build: avcodec/cbs_h266: clear the picture header pointer on flush
+FFmpeg 328ab735f6fb patch 0049: avcodec/cbs_h266: drop the picture header when its PPS is replaced
+FFmpeg 02922d76b01c patch 0049: avcodec/vvc/ps: check the coded picture size
+FFmpeg afb597dac2b9 patch 0049: avcodec/vvc/thread: decrement the scheduled counters under the frame thread lock
+FFmpeg 60caa282033b patch 0049: avcodec/cbs_h266: store the scaling window offsets without truncation
+FFmpeg 259a92782bdb patch 0049: avcodec/cbs_h266: reject scaling windows that leave no picture
+FFmpeg 0b247397aa2c patch 0049: avcodec/vvc/refs: check the scaling window size limit in 64 bit
+FFmpeg 73c92581f385 patch 0049: avcodec/vvc/refs: compute the reference picture scale in 64 bit
+FFmpeg ae4a3e101570 patch 0049: avcodec/vvc: store the scaling window offsets without truncation
+FFmpeg 05bd2918026c patch 0049: avcodec/vvc/refs: refuse reference pictures decoded with another SPS
+FFmpeg 97190c688073 no memory fault in our build: avcodec/vvc/dec: flush the DPB of all frame contexts
+FFmpeg c00b149001ce patch 0049: avcodec/cbs_sei: limit the number of SEI messages of a fragment
+FFmpeg c04ebf51dcbb not built, or not in the library: avformat/tls_securetransport: add NONBLOCK socket support
+FFmpeg 7b146437302f not built, or not in the library: librist: Don't return error if rist_destroy was ok
+FFmpeg e31618adba85 a wrong value or a refused file, no memory fault: avcodec/bsf: fix EOF return value in some functions
+FFmpeg 3e8626d5aef1 no memory fault in our build: avcodec/alsdec: do not read stale raw_mantissa values
+FFmpeg dc3fa0e87b48 not built, or not in the library: fate/als: Check lossless floating-point decoding
+FFmpeg d6350137979f not built, or not in the library: avutil/hwcontext_vulkan: fix build with Vulkan-Headers 1.4.370
+FFmpeg 6e8d12083321 not built, or not in the library: avformat/tls_schannel: gate DTLS udp helpers on CONFIG_UDP_PROTOCOL
+FFmpeg 4067678fb422 a wrong value or a refused file, no memory fault: avformat/iamf: read complete final OBUs shorter than the header lookahead
+FFmpeg c2a7d85c9593 a wrong value or a refused file, no memory fault: avformat/mov: apply an IAMF stream ID offset of one
+FFmpeg 97bfcd7fe358 a wrong value or a refused file, no memory fault: avformat/iamf: skip presentations and frames of ignored elements
+FFmpeg 463570d40fe7 no memory fault in our build: avcodec/cbs_av1: widen the tile position and height fields
+FFmpeg 702f73171d50 not built, or not in the library: fftools/ffmpeg_dec: reject a -dec argument without a colon
+FFmpeg 6348f3be9f19 not built, or not in the library: avcodec/libsvtav1: do not mark multi-frame packets as disposable
+FFmpeg 1ed998ca7f75 a wrong value or a refused file, no memory fault: avfilter/avfilter: do not request frames on a finished sink input
+FFmpeg 08fe2071998d a wrong value or a refused file, no memory fault: avfilter/avfiltergraph: stop waiting for a frame when the sink link ends

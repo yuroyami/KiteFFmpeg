@@ -1,0 +1,192 @@
+Carry upstream's memory fixes for the bitstream filters and packet parsers.
+
+FFmpeg repaired these faults in the bitstream filters, the packet parsers and the coded bitstream reader after the tag that the build pins.
+Damaged or hostile media could read or write outside a buffer, use freed or uninitialised memory, read a NULL pointer, end the process
+with an assertion or a division by zero, or take memory without a bound. A few of the commits only prepare the ones behind them.
+
+Each commit is in FFmpeg's own repository, https://github.com/FFmpeg/FFmpeg, under the licence of the files it changes, and the
+copyright stays with its author. They are taken as they are, without their changes to tests and documentation, unless a note says
+otherwise. Delete this patch when the pin moves to a release that has them all:
+
+caddf107fd1d avcodec/parser: check the size of the buffered data plus the new data in ff_combine_frame() (Michael Niedermayer)
+6d77e09a8710 avcodec/bsf/h264_mp4toannexb: set the parameter set sizes after allocating (Julius Bairaktaris)
+1026a2e7bfd0 avcodec/bsf/aac_adtstoasc: reject a PCE that extends beyond the packet (Michael Niedermayer)
+cbdbdd432c0d avcodec/bsf/dts2pts: avoid integer overflow in cmp_insert() (Michael Niedermayer)
+cf98f649ac28 avcodec/bsf/dts2pts: drop nodes that would be re-keyed below INT_MIN (Michael Niedermayer)
+4c692734a05c avcodec/bsf/dts2pts: compute the re-keying offset in 64 bits (Michael Niedermayer)
+354f19bc0cfd avcodec/bsf/h264_mp4toannexb: insert the out-of-band SPS and PPS at most once per packet (Michael Niedermayer)
+
+Applied by BuildFFmpegTask before configure, after 0054.
+
+diff --git a/libavcodec/bsf/aac_adtstoasc.c b/libavcodec/bsf/aac_adtstoasc.c
+index 9f8e61e4..154fdee7 100644
+--- a/libavcodec/bsf/aac_adtstoasc.c
++++ b/libavcodec/bsf/aac_adtstoasc.c
+@@ -93,6 +93,8 @@ static int aac_adtstoasc_filter(AVBSFContext *bsfc, AVPacket *pkt)
+             init_put_bits(&pb, pce_data, MAX_PCE_SIZE);
+             pce_size = ff_copy_pce_data(&pb, &gb) / 8;
+             flush_put_bits(&pb);
++            if (get_bits_left(&gb) < 0)
++                goto packet_too_small;
+             pkt->size -= get_bits_count(&gb)/8;
+             pkt->data += get_bits_count(&gb)/8;
+         }
+diff --git a/libavcodec/bsf/dts2pts.c b/libavcodec/bsf/dts2pts.c
+index 6d86a2cf..95dc3584 100644
+--- a/libavcodec/bsf/dts2pts.c
++++ b/libavcodec/bsf/dts2pts.c
+@@ -107,7 +107,7 @@ typedef struct DTS2PTSContext {
+ // AVTreeNode callbacks
+ static int cmp_insert(const void *key, const void *node)
+ {
+-    int ret = ((const DTS2PTSNode *)key)->poc - ((const DTS2PTSNode *)node)->poc;
++    int ret = FFDIFFSIGN(((const DTS2PTSNode *)key)->poc, ((const DTS2PTSNode *)node)->poc);
+     if (!ret)
+         ret = ((const DTS2PTSNode *)key)->gop - ((const DTS2PTSNode *)node)->gop;
+     return ret;
+@@ -481,10 +481,10 @@ static int hevc_queue_frame(AVBSFContext *ctx, AVPacket *pkt, int poc, bool *que
+     }
+ 
+     if (poc < s->nb_frame && hevc->gop == s->gop) {
+-        int dec = s->nb_frame - poc;
++        int64_t dec = (int64_t)s->nb_frame - poc;
+         DTS2PTSCollect c = { s->gop, NULL, NULL };
+ 
+-        s->nb_frame -= dec;
++        s->nb_frame = poc;
+ 
+         // Crafted streams can exceed any DPB-based estimate of the node count,
+         // so chain the matching nodes through their next pointers instead of
+@@ -497,6 +497,12 @@ static int hevc_queue_frame(AVBSFContext *ctx, AVPacket *pkt, int poc, bool *que
+             DTS2PTSNode *node = c.head, *r;
+             c.head = node->next;
+             av_tree_insert(&s->root, node, cmp_insert, &tnode);
++            if (node->poc < INT_MIN + dec) {
++                av_refstruct_unref(&node);
++                av_free(tnode);
++                s->nb_nodes--;
++                continue;
++            }
+             node->poc -= dec;
+             r = av_tree_insert(&s->root, node, cmp_insert, &tnode);
+             if (r && r != node) {
+diff --git a/libavcodec/bsf/h264_mp4toannexb.c b/libavcodec/bsf/h264_mp4toannexb.c
+index 9909796a..becd551a 100644
+--- a/libavcodec/bsf/h264_mp4toannexb.c
++++ b/libavcodec/bsf/h264_mp4toannexb.c
+@@ -143,13 +143,13 @@ pps:
+     if (pps_offset) {
+         uint8_t *sps;
+ 
+-        s->sps_size = pps_offset;
+-        sps = av_fast_realloc(s->sps, &s->sps_buf_size, s->sps_size);
++        sps = av_fast_realloc(s->sps, &s->sps_buf_size, pps_offset);
+         if (!sps) {
+             av_free(out);
+             return AVERROR(ENOMEM);
+         }
+-        s->sps = sps;
++        s->sps      = sps;
++        s->sps_size = pps_offset;
+         memcpy(s->sps, out, s->sps_size);
+     } else {
+         av_log(ctx, AV_LOG_WARNING,
+@@ -159,14 +159,15 @@ pps:
+     if (pps_offset < total_size) {
+         uint8_t *pps;
+ 
+-        s->pps_size = total_size - pps_offset;
+-        pps = av_fast_realloc(s->pps, &s->pps_buf_size, s->pps_size);
++        pps = av_fast_realloc(s->pps, &s->pps_buf_size, total_size - pps_offset);
+         if (!pps) {
+             av_freep(&s->sps);
++            s->sps_size = s->sps_buf_size = 0;
+             av_free(out);
+             return AVERROR(ENOMEM);
+         }
+-        s->pps = pps;
++        s->pps      = pps;
++        s->pps_size = total_size - pps_offset;
+         memcpy(s->pps, out + pps_offset, s->pps_size);
+     } else {
+         av_log(ctx, AV_LOG_WARNING,
+@@ -329,6 +330,8 @@ static int h264_mp4toannexb_filter(AVBSFContext *ctx, AVPacket *opkt)
+         sps_seen = s->idr_sps_seen;
+         pps_seen = s->idr_pps_seen;
+         out_size = 0;
++        int sps_size = s->sps_size;
++        int pps_size = s->pps_size;
+ 
+         do {
+             uint32_t nal_size = 0;
+@@ -361,7 +364,8 @@ static int h264_mp4toannexb_filter(AVBSFContext *ctx, AVPacket *opkt)
+                     if (!s->sps_size) {
+                         LOG_ONCE(ctx, AV_LOG_WARNING, "SPS not present in the stream, nor in AVCC, stream may be unreadable\n");
+                     } else {
+-                        count_or_copy(&out, &out_size, s->sps, s->sps_size, PS_OUT_OF_BAND, j);
++                        count_or_copy(&out, &out_size, s->sps, sps_size, PS_OUT_OF_BAND, j);
++                        sps_size = 0;
+                         sps_seen = 1;
+                     }
+                 }
+@@ -378,28 +382,35 @@ static int h264_mp4toannexb_filter(AVBSFContext *ctx, AVPacket *opkt)
+             if (unit_type == H264_NAL_SEI && buf[1] == SEI_TYPE_BUFFERING_PERIOD &&
+                 !sps_seen && !pps_seen) {
+                 if (s->sps_size) {
+-                    count_or_copy(&out, &out_size, s->sps, s->sps_size, PS_OUT_OF_BAND, j);
++                    count_or_copy(&out, &out_size, s->sps, sps_size, PS_OUT_OF_BAND, j);
++                    sps_size = 0;
+                     sps_seen = 1;
+                 }
+                 if (s->pps_size) {
+-                    count_or_copy(&out, &out_size, s->pps, s->pps_size, PS_OUT_OF_BAND, j);
++                    count_or_copy(&out, &out_size, s->pps, pps_size, PS_OUT_OF_BAND, j);
++                    pps_size = 0;
+                     pps_seen = 1;
+                 }
+             }
+ 
+             /* prepend only to the first type 5 NAL unit of an IDR picture, if no sps/pps are already present */
+             if (new_idr && unit_type == H264_NAL_IDR_SLICE && !sps_seen && !pps_seen) {
+-                if (s->sps_size)
+-                    count_or_copy(&out, &out_size, s->sps, s->sps_size, PS_OUT_OF_BAND, j);
+-                if (s->pps_size)
+-                    count_or_copy(&out, &out_size, s->pps, s->pps_size, PS_OUT_OF_BAND, j);
++                if (s->sps_size) {
++                    count_or_copy(&out, &out_size, s->sps, sps_size, PS_OUT_OF_BAND, j);
++                    sps_size = 0;
++                }
++                if (s->pps_size) {
++                    count_or_copy(&out, &out_size, s->pps, pps_size, PS_OUT_OF_BAND, j);
++                    pps_size = 0;
++                }
+                 new_idr = 0;
+             /* if only SPS has been seen, also insert PPS */
+             } else if (new_idr && unit_type == H264_NAL_IDR_SLICE && sps_seen && !pps_seen) {
+                 if (!s->pps_size) {
+                     LOG_ONCE(ctx, AV_LOG_WARNING, "PPS not present in the stream, nor in AVCC, stream may be unreadable\n");
+                 } else {
+-                    count_or_copy(&out, &out_size, s->pps, s->pps_size, PS_OUT_OF_BAND, j);
++                    count_or_copy(&out, &out_size, s->pps, pps_size, PS_OUT_OF_BAND, j);
++                    pps_size = 0;
+                 }
+             }
+ 
+diff --git a/libavcodec/parser.c b/libavcodec/parser.c
+index cf5d65ee..faff6fab 100644
+--- a/libavcodec/parser.c
++++ b/libavcodec/parser.c
+@@ -231,6 +231,13 @@ int ff_combine_frame(ParseContext *pc, int next,
+     if (!*buf_size && next == END_NOT_FOUND)
+         next = 0;
+ 
++    if ((next == END_NOT_FOUND ? *buf_size : next) >
++        INT_MAX - AV_INPUT_BUFFER_PADDING_SIZE - pc->index) {
++        av_log(NULL, AV_LOG_ERROR, "Parser buffer too large\n");
++        pc->index = 0;
++        return AVERROR(ENOMEM);
++    }
++
+     pc->last_index = pc->index;
+ 
+     /* copy into buffer end return */

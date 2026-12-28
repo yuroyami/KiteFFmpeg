@@ -152,6 +152,18 @@ gets these:
 | `0045` | States a target duration of a second at least in an HLS playlist, and rounds half a second up. Android's player gives up a live stream that states 0 |
 | `0046` | Gives each codec of the sound a group of its own in the main playlist of an HLS stream. A player that lacks one of them, such as a browser without AC-3, played nothing |
 | `0047` | Names only the tracks that have something to play in the main playlist of an HLS stream and in a DASH manifest. A player waited for ever for a sound without a packet, and a live stream had no main playlist until every sound had begun |
+| `0048` | Carries upstream's memory fixes for the HEVC decoder. Each commit is named in the patch, here and in the eleven below |
+| `0049` | The same for the VVC decoder |
+| `0050` | The same for the decoders of H.264, MPEG, VC-1, VP9, DV and Dirac video |
+| `0051` | The same for the decoders of pictures |
+| `0052` | The same for the other video decoders, such as FFV1, HuffYUV and Cinepak |
+| `0053` | The same for the sound decoders |
+| `0054` | The same for the encoders |
+| `0055` | The same for the parsers and the bitstream filters |
+| `0056` | The same for decoding on the graphics card |
+| `0057` | The same for the readers and writers of files and of HLS |
+| `0058` | The same for RTSP, RTP, RTMP, HTTP and FTP |
+| `0059` | The same for the filters and the libraries below them |
 
 ## Apple targets
 

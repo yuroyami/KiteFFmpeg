@@ -1,0 +1,290 @@
+Carry upstream's memory fixes for the hardware codecs.
+
+FFmpeg repaired these faults in the hardware codecs after the tag that the build pins.
+Damaged or hostile media could read or write outside a buffer, use freed or uninitialised memory, read a NULL pointer, end the process
+with an assertion or a division by zero, or take memory without a bound. A few of the commits only prepare the ones behind them.
+
+Each commit is in FFmpeg's own repository, https://github.com/FFmpeg/FFmpeg, under the licence of the files it changes, and the
+copyright stays with its author. They are taken as they are, without their changes to tests and documentation, unless a note says
+otherwise. Delete this patch when the pin moves to a release that has them all:
+
+7c3d05a81087 avcodec/v4l2_m2m: do not log through a freed AVCodecContext (Alexandru Ardelean)
+df5b32256b9f avcodec/vaapi_decode: wait for the last picture before destroying the context (marcos ashton)
+57a2204e10ea avcodec/mediacodec: do not log to the codec context from buffers that can outlive it (Michael Niedermayer)
+52e4d4254851 avcodec/mediacodecenc: check that the frame fits in the input buffer (Michael Niedermayer)
+             [joined with 0017, which gave the same function 10-bit pictures]
+ef7892d060d5 avcodec/mediacodecenc: reject odd widths for software frames (Michael Niedermayer)
+659b954e61d7 avcodec/v4l2_m2m_dec: do not output frames larger than the capture buffers (Michael Niedermayer)
+
+Applied by BuildFFmpegTask before configure, after 0055.
+
+diff --git a/libavcodec/mediacodec.c b/libavcodec/mediacodec.c
+index 2701f35e..164b02b5 100644
+--- a/libavcodec/mediacodec.c
++++ b/libavcodec/mediacodec.c
+@@ -92,7 +92,7 @@ int av_mediacodec_release_buffer(AVMediaCodecBuffer *buffer, int render)
+ 
+     if (!released && (ctx->delay_flush || buffer->serial == atomic_load(&ctx->serial))) {
+         atomic_fetch_sub(&ctx->hw_buffer_count, 1);
+-        av_log(ctx->avctx, AV_LOG_DEBUG,
++        av_log(ctx->codec, AV_LOG_DEBUG,
+                "Releasing output buffer %zd (%p) ts=%"PRId64" with render=%d [%d pending]\n",
+                buffer->index, buffer, buffer->pts, render, atomic_load(&ctx->hw_buffer_count));
+         return ff_AMediaCodec_releaseOutputBuffer(ctx->codec, buffer->index, render);
+@@ -110,7 +110,7 @@ int av_mediacodec_render_buffer_at_time(AVMediaCodecBuffer *buffer, int64_t time
+ 
+     if (!released && (ctx->delay_flush || buffer->serial == atomic_load(&ctx->serial))) {
+         atomic_fetch_sub(&ctx->hw_buffer_count, 1);
+-        av_log(ctx->avctx, AV_LOG_DEBUG,
++        av_log(ctx->codec, AV_LOG_DEBUG,
+                "Rendering output buffer %zd (%p) ts=%"PRId64" with time=%"PRId64" [%d pending]\n",
+                buffer->index, buffer, buffer->pts, time, atomic_load(&ctx->hw_buffer_count));
+         return ff_AMediaCodec_releaseOutputBufferAtTime(ctx->codec, buffer->index, time);
+diff --git a/libavcodec/mediacodecdec_common.c b/libavcodec/mediacodecdec_common.c
+index d9504074..e48ae23c 100644
+--- a/libavcodec/mediacodecdec_common.c
++++ b/libavcodec/mediacodecdec_common.c
+@@ -285,7 +285,7 @@ static void mediacodec_buffer_release(void *opaque, uint8_t *data)
+ 
+     if (!released && (ctx->delay_flush || buffer->serial == atomic_load(&ctx->serial))) {
+         atomic_fetch_sub(&ctx->hw_buffer_count, 1);
+-        av_log(ctx->avctx, AV_LOG_DEBUG,
++        av_log(ctx->codec, AV_LOG_DEBUG,
+                "Releasing output buffer %zd (%p) ts=%"PRId64" on free() [%d pending]\n",
+                buffer->index, buffer, buffer->pts, atomic_load(&ctx->hw_buffer_count));
+         ff_AMediaCodec_releaseOutputBuffer(ctx->codec, buffer->index, 0);
+@@ -851,7 +851,6 @@ int ff_mediacodec_dec_init(AVCodecContext *avctx, MediaCodecDecContext *s,
+     int ret;
+     int status;
+ 
+-    s->avctx = avctx;
+     atomic_init(&s->refcount, 1);
+     atomic_init(&s->hw_buffer_count, 0);
+     atomic_init(&s->serial, 1);
+diff --git a/libavcodec/mediacodecdec_common.h b/libavcodec/mediacodecdec_common.h
+index ab58045b..5bd1393f 100644
+--- a/libavcodec/mediacodecdec_common.h
++++ b/libavcodec/mediacodecdec_common.h
+@@ -36,7 +36,6 @@
+ 
+ typedef struct MediaCodecDecContext {
+ 
+-    AVCodecContext *avctx;
+     atomic_int refcount;
+     atomic_int hw_buffer_count;
+ 
+diff --git a/libavcodec/mediacodecenc.c b/libavcodec/mediacodecenc.c
+index d9ac28a4..1e4f861a 100644
+--- a/libavcodec/mediacodecenc.c
++++ b/libavcodec/mediacodecenc.c
+@@ -76,6 +76,7 @@ typedef struct MediaCodecEncContext {
+     uint8_t *extradata;
+     int extradata_size;
+     int eof_sent;
++    ssize_t kept_input_index;
+ 
+     AVFrame *frame;
+     AVBSFContext *bsf;
+@@ -232,43 +233,46 @@ static int mediacodec_init_bsf(AVCodecContext *avctx)
+     return ret;
+ }
+ 
+-static void copy_frame_to_buffer(AVCodecContext *avctx, const AVFrame *frame,
+-                                 uint8_t *dst, size_t size)
++static int copy_frame_to_buffer(AVCodecContext *avctx, const AVFrame *frame,
++                                uint8_t *dst, size_t size)
+ {
+     MediaCodecEncContext *s = avctx->priv_data;
++    size_t luma_size = (size_t)s->width * s->height;
++    size_t dst_offset[3] = { 0, luma_size, luma_size + luma_size / 4 };
+     uint8_t *dst_data[4] = {};
+     int dst_linesize[4] = {};
++    int nb_planes;
+ 
+     if (avctx->pix_fmt == AV_PIX_FMT_YUV420P) {
+-        dst_data[0] = dst;
+-        dst_data[1] = dst + s->width * s->height;
+-        dst_data[2] = dst_data[1] + s->width * s->height / 4;
+-
+         dst_linesize[0] = s->width;
+         dst_linesize[1] = dst_linesize[2] = s->width / 2;
++        nb_planes = 3;
+     } else if (avctx->pix_fmt == AV_PIX_FMT_NV12) {
+-        dst_data[0] = dst;
+-        dst_data[1] = dst + s->width * s->height;
+-
+         dst_linesize[0] = s->width;
+         dst_linesize[1] = s->width;
++        nb_planes = 2;
+     } else if (avctx->pix_fmt == AV_PIX_FMT_P010LE) {
+         /* Two bytes a sample: the NV12 layout at twice the width in bytes. */
+-        if (size < (size_t)s->width * s->height * 3) {
+-            av_log(avctx, AV_LOG_ERROR, "input buffer of %zu bytes is too small for P010\n", size);
+-            return;
+-        }
+-        dst_data[0] = dst;
+-        dst_data[1] = dst + s->width * s->height * 2;
+-
++        dst_offset[1] = luma_size * 2;
+         dst_linesize[0] = s->width * 2;
+         dst_linesize[1] = s->width * 2;
++        nb_planes = 2;
+     } else {
+         av_assert0(0);
+     }
+ 
++    if (!dst || dst_offset[nb_planes - 1] + (size_t)dst_linesize[nb_planes - 1] *
++                AV_CEIL_RSHIFT(avctx->height, 1) > size) {
++        av_log(avctx, AV_LOG_ERROR, "Input buffer of %zu bytes is too small\n", size);
++        return AVERROR_BUFFER_TOO_SMALL;
++    }
++    for (int i = 0; i < nb_planes; i++)
++        dst_data[i] = dst + dst_offset[i];
++
+     av_image_copy2(dst_data, dst_linesize, frame->data, frame->linesize,
+                    avctx->pix_fmt, avctx->width, avctx->height);
++
++    return 0;
+ }
+ 
+ 
+@@ -429,6 +433,7 @@ static av_cold int mediacodec_init(AVCodecContext *avctx)
+     if (ret < 0)
+         return ret;
+ 
++    s->kept_input_index = -1;
+     if (s->use_ndk_codec < 0)
+         s->use_ndk_codec = !av_jni_get_java_vm(avctx);
+ 
+@@ -482,6 +487,11 @@ static av_cold int mediacodec_init(AVCodecContext *avctx)
+     } else {
+         s->width = avctx->width;
+         s->height = avctx->height;
++        if (avctx->pix_fmt != AV_PIX_FMT_MEDIACODEC && s->width % 2) {
++            av_log(avctx, AV_LOG_ERROR, "Odd width %d is not supported\n", s->width);
++            ret = AVERROR_PATCHWELCOME;
++            goto bailout;
++        }
+         if (s->width % 16 || s->height % 16)
+             av_log(avctx, AV_LOG_WARNING,
+                     "Video size %dx%d isn't align to 16, it may have device compatibility issue\n",
+@@ -853,9 +863,14 @@ static int mediacodec_send(AVCodecContext *avctx,
+         return 0;
+     }
+ 
+-    ret = mediacodec_get_input_index(avctx, &index);
+-    if (ret < 0)
+-        return ret;
++    if (s->kept_input_index >= 0) {
++        index = s->kept_input_index;
++        s->kept_input_index = -1;
++    } else {
++        ret = mediacodec_get_input_index(avctx, &index);
++        if (ret < 0)
++            return ret;
++    }
+ 
+     if (ff_AMediaCodec_infoTryAgainLater(codec, index))
+         return AVERROR(EAGAIN);
+@@ -867,7 +882,11 @@ static int mediacodec_send(AVCodecContext *avctx,
+ 
+     if (frame) {
+         input_buf = ff_AMediaCodec_getInputBuffer(codec, index, &input_size);
+-        copy_frame_to_buffer(avctx, frame, input_buf, input_size);
++        ret = copy_frame_to_buffer(avctx, frame, input_buf, input_size);
++        if (ret < 0) {
++            s->kept_input_index = index;
++            return ret;
++        }
+ 
+         pts = av_rescale_q(frame->pts, avctx->time_base, AV_TIME_BASE_Q);
+     } else {
+@@ -1023,6 +1042,7 @@ static int mediacodec_generate_extradata(AVCodecContext *avctx)
+ bailout:
+     if (s->eof_sent) {
+         s->eof_sent = 0;
++        s->kept_input_index = -1;
+         ff_AMediaCodec_flush(s->codec);
+     }
+     av_bsf_flush(s->bsf);
+@@ -1058,6 +1078,7 @@ static av_cold void mediacodec_flush(AVCodecContext *avctx)
+     if (s->bsf)
+         av_bsf_flush(s->bsf);
+     av_frame_unref(s->frame);
++    s->kept_input_index = -1;
+     ff_AMediaCodec_flush(s->codec);
+ }
+ 
+diff --git a/libavcodec/v4l2_m2m.c b/libavcodec/v4l2_m2m.c
+index 07c75000..7a6ef3a5 100644
+--- a/libavcodec/v4l2_m2m.c
++++ b/libavcodec/v4l2_m2m.c
+@@ -281,6 +281,8 @@ av_cold int ff_v4l2_m2m_codec_end(V4L2m2mPriv *priv)
+ 
+     ff_v4l2_context_release(&s->output);
+ 
++    s->avctx = NULL;
++
+     s->self_ref = NULL;
+     av_refstruct_unref(&priv->context);
+ 
+diff --git a/libavcodec/v4l2_m2m_dec.c b/libavcodec/v4l2_m2m_dec.c
+index ba1fe769..36d9d6b6 100644
+--- a/libavcodec/v4l2_m2m_dec.c
++++ b/libavcodec/v4l2_m2m_dec.c
+@@ -92,6 +92,14 @@ static int v4l2_try_start(AVCodecContext *avctx)
+         }
+     }
+ 
++    if (V4L2_TYPE_IS_MULTIPLANAR(capture->type)) {
++        capture->width  = FFMIN(capture->width,  capture->format.fmt.pix_mp.width);
++        capture->height = FFMIN(capture->height, capture->format.fmt.pix_mp.height);
++    } else {
++        capture->width  = FFMIN(capture->width,  capture->format.fmt.pix.width);
++        capture->height = FFMIN(capture->height, capture->format.fmt.pix.height);
++    }
++
+     /* 5. start the capture process */
+     ret = ff_v4l2_context_set_status(capture, VIDIOC_STREAMON);
+     if (ret) {
+diff --git a/libavcodec/vaapi_decode.c b/libavcodec/vaapi_decode.c
+index e7f5545d..c3d5c89c 100644
+--- a/libavcodec/vaapi_decode.c
++++ b/libavcodec/vaapi_decode.c
+@@ -231,6 +231,7 @@ int ff_vaapi_decode_issue(AVCodecContext *avctx,
+         AV_VAAPI_DRIVER_QUIRK_RENDER_PARAM_BUFFERS)
+         ff_vaapi_decode_destroy_buffers(avctx, ctx->hwctx->display, pic);
+ 
++    ctx->last_surface = pic->output_surface;
+     err = 0;
+     goto exit;
+ 
+@@ -710,6 +711,7 @@ int ff_vaapi_decode_init(AVCodecContext *avctx)
+ 
+     ctx->va_config  = VA_INVALID_ID;
+     ctx->va_context = VA_INVALID_ID;
++    ctx->last_surface = VA_INVALID_ID;
+ 
+     err = ff_decode_get_hw_frames_ctx(avctx, AV_HWDEVICE_TYPE_VAAPI);
+     if (err < 0)
+@@ -754,6 +756,8 @@ int ff_vaapi_decode_uninit(AVCodecContext *avctx)
+     VAStatus vas;
+ 
+     if (ctx->va_context != VA_INVALID_ID) {
++        if (ctx->last_surface != VA_INVALID_ID)
++            vaSyncSurface(ctx->hwctx->display, ctx->last_surface);
+         vas = vaDestroyContext(ctx->hwctx->display, ctx->va_context);
+         if (vas != VA_STATUS_SUCCESS) {
+             av_log(avctx, AV_LOG_ERROR, "Failed to destroy decode "
+diff --git a/libavcodec/vaapi_decode.h b/libavcodec/vaapi_decode.h
+index 2c696c78..1aea7b0f 100644
+--- a/libavcodec/vaapi_decode.h
++++ b/libavcodec/vaapi_decode.h
+@@ -48,6 +48,7 @@ typedef struct VAAPIDecodePicture {
+ typedef struct VAAPIDecodeContext {
+     VAConfigID            va_config;
+     VAContextID           va_context;
++    VASurfaceID           last_surface;
+ 
+     AVHWDeviceContext    *device;
+     AVVAAPIDeviceContext *hwctx;

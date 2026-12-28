@@ -1,0 +1,238 @@
+Carry upstream's memory fixes for the picture decoders.
+
+FFmpeg repaired these faults in the decoders of still pictures, such as PNG, TIFF, WebP, JPEG and EXR after the tag that the build pins.
+Damaged or hostile media could read or write outside a buffer, use freed or uninitialised memory, read a NULL pointer, end the process
+with an assertion or a division by zero, or take memory without a bound. A few of the commits only prepare the ones behind them.
+
+Each commit is in FFmpeg's own repository, https://github.com/FFmpeg/FFmpeg, under the licence of the files it changes, and the
+copyright stays with its author. They are taken as they are, without their changes to tests and documentation, unless a note says
+otherwise. Delete this patch when the pin moves to a release that has them all:
+
+60bc31fcf654 avcodec/jpeglsdec: decode line interleaved scans with more than 8 bits (Martin Mirchev)
+efdf1824ddb6 avcodec/mjpegdec: reject scans with more components than the frame (Michael Niedermayer)
+3bd5a77d897f avcodec/jpeg2000dec: refuse code-blocks whose length does not fit in 16 bits (Michael Niedermayer)
+c67c882e186b avcodec/mjpegdec: do not continue a hwaccel picture in the next packet (Michael Niedermayer)
+0ad3a4087f76 avcodec/webp: use the reduced width to find the top right pixel (Michael Niedermayer)
+f68bc24cbd9c avcodec/psd: allocate the frame with ff_thread_get_buffer() (Michael Niedermayer)
+07e25da0d9d7 avcodec/sunrast: assert the bound that ff_set_dimensions() ensures (Michael Niedermayer)
+95321b6882aa avcodec/dpx: negotiate the format again after get_format() refused it (Michael Niedermayer)
+7b90f83d8729 avcodec/exr: reject blocks larger than INT_MAX (Michael Niedermayer)
+8f3920c9ceed avcodec/jpegxl_parser: check the frame end before converting it to int (Michael Niedermayer)
+354488d0b93f avcodec/jpegxl_parser: clamp the LZ77 distance before it can wrap to 0 (Michael Niedermayer)
+d96e3b722ec3 avcodec/jpegxl_parser: reject a LZ77 copy length that wraps (Michael Niedermayer)
+783de61f8b7f avcodec/pngdec: do not let the SIMD paeth prediction write past a 2 pixel wide rgb48 row (Michael Niedermayer)
+
+Applied by BuildFFmpegTask before configure, after 0050.
+
+diff --git a/libavcodec/dpx.c b/libavcodec/dpx.c
+index 5bbcda47..7bed60fb 100644
+--- a/libavcodec/dpx.c
++++ b/libavcodec/dpx.c
+@@ -755,8 +755,10 @@ static int decode_frame(AVCodecContext *avctx, AVFrame *p,
+         dpx->pix_fmt = pix_fmt;
+ 
+         ret = get_pixel_format(avctx, pix_fmt);
+-        if (ret < 0)
++        if (ret < 0) {
++            dpx->pix_fmt = AV_PIX_FMT_NONE;
+             return ret;
++        }
+ 
+         avctx->pix_fmt = ret;
+     }
+diff --git a/libavcodec/exr.c b/libavcodec/exr.c
+index a61ba3b5..d969313b 100644
+--- a/libavcodec/exr.c
++++ b/libavcodec/exr.c
+@@ -1367,7 +1367,8 @@ static int decode_block(AVCodecContext *avctx, void *tdata,
+         axmax = FFMAX(0, (avctx->width - (s->xmax + 1))) * step;
+     }
+ 
+-    if (avctx->max_pixels && uncompressed_size > avctx->max_pixels * 16LL)
++    if (uncompressed_size > INT_MAX ||
++        avctx->max_pixels && uncompressed_size > avctx->max_pixels * 16LL)
+         return AVERROR_INVALIDDATA;
+ 
+     if (data_size < uncompressed_size || s->is_tile) { /* td->tmp is use for tile reorganization */
+diff --git a/libavcodec/jpeg2000dec.c b/libavcodec/jpeg2000dec.c
+index 7acb1171..05c2b19d 100644
+--- a/libavcodec/jpeg2000dec.c
++++ b/libavcodec/jpeg2000dec.c
+@@ -1510,6 +1510,11 @@ static int jpeg2000_decode_packet(Jpeg2000DecoderContext *s, Jpeg2000Tile *tile,
+             if (!cblk->nb_terminationsinc && !cblk->lengthinc)
+                 continue;
+             for (cwsno = 0; cwsno < cblk->nb_lengthinc; cwsno ++) {
++                if (cblk->length + cblk->lengthinc[cwsno] + 2 * !!cblk->nb_terminationsinc > UINT16_MAX) {
++                    avpriv_request_sample(s->avctx,
++                                          "Block with total length beyond 16 bits");
++                    return AVERROR_PATCHWELCOME;
++                }
+                 if (cblk->data_allocated < cblk->length + cblk->lengthinc[cwsno] + 4) {
+                     size_t new_size = FFMAX(2*cblk->data_allocated, cblk->length + cblk->lengthinc[cwsno] + 4);
+                     void *new = av_realloc(cblk->data, new_size);
+diff --git a/libavcodec/jpeglsdec.c b/libavcodec/jpeglsdec.c
+index 7633bcce..0ab73eb3 100644
+--- a/libavcodec/jpeglsdec.c
++++ b/libavcodec/jpeglsdec.c
+@@ -480,11 +480,18 @@ int ff_jpegls_decode_picture(MJpegDecodeContext *s)
+                 last = zero;
+             }
+             for (j = 0; j < stride; j++) {
+-                ret = ls_decode_line(state, s, last + j, cur + j,
+-                               Rc[j], width, stride, j, 8);
++                if (s->bits <= 8) {
++                    ret = ls_decode_line(state, s, last + j, cur + j,
++                                         Rc[j], width, stride, j, 8);
++                    Rc[j] = last[j];
++                } else {
++                    /* only single component scans can have more than 8 bits */
++                    ret = ls_decode_line(state, s, last, cur,
++                                         Rc[j], width, stride, j, 16);
++                    Rc[j] = *((uint16_t *)last);
++                }
+                 if (ret < 0)
+                     break;
+-                Rc[j] = last[j];
+             }
+             if (ret < 0)
+                 break;
+diff --git a/libavcodec/jpegxl_parser.c b/libavcodec/jpegxl_parser.c
+index 73097efc..eaa79fc3 100644
+--- a/libavcodec/jpegxl_parser.c
++++ b/libavcodec/jpegxl_parser.c
+@@ -359,6 +359,8 @@ static int decode_hybrid_varlen_uint(GetBitContext *gb, JXLEntropyDecoder *dec,
+         if (ret < 0)
+             return ret;
+         dec->num_to_copy += bundle->lz77_min_length;
++        if (dec->num_to_copy < bundle->lz77_min_length)
++            return AVERROR_INVALIDDATA;
+         if (bundle->use_prefix_code)
+             token = read_prefix_symbol(gb, lz77dist);
+         else
+@@ -366,8 +368,7 @@ static int decode_hybrid_varlen_uint(GetBitContext *gb, JXLEntropyDecoder *dec,
+         ret = read_hybrid_uint(gb, &lz77dist->config, token, &distance);
+         if (ret < 0)
+             return ret;
+-        distance++;
+-        distance = FFMIN3(distance, dec->num_decoded, 1 << 20);
++        distance = FFMIN3(distance + UINT64_C(1), dec->num_decoded, 1 << 20);
+         dec->copy_pos = dec->num_decoded - distance;
+         return decode_hybrid_varlen_uint(gb, dec, bundle, context, hybrid_uint);
+     }
+@@ -1491,7 +1492,8 @@ static int jpegxl_parse(AVCodecParserContext *s, AVCodecContext *avctx,
+                         const uint8_t *buf, int buf_size)
+ {
+     JXLParseContext *ctx = s->priv_data;
+-    int next = END_NOT_FOUND, ret;
++    int64_t next = END_NOT_FOUND;
++    int ret;
+     const uint8_t *pbuf = ctx->pc.buffer;
+     int pindex = ctx->pc.index;
+ 
+diff --git a/libavcodec/mjpegdec.c b/libavcodec/mjpegdec.c
+index caa6b9d1..1530230c 100644
+--- a/libavcodec/mjpegdec.c
++++ b/libavcodec/mjpegdec.c
+@@ -1704,6 +1704,11 @@ int ff_mjpeg_decode_sos(MJpegDecodeContext *s)
+                                       s->nb_components_sos);
+         return AVERROR_PATCHWELCOME;
+     }
++    if (s->nb_components_sos > s->nb_components) {
++        av_log(s->avctx, AV_LOG_ERROR, "decode_sos: %d components in a frame of %d\n",
++               s->nb_components_sos, s->nb_components);
++        return AVERROR_INVALIDDATA;
++    }
+     if (len != 4 + 2 * s->nb_components_sos) {
+         av_log(s->avctx, AV_LOG_ERROR, "decode_sos: len(%d) mismatch %d components\n", len, s->nb_components_sos);
+         return AVERROR_INVALIDDATA;
+@@ -2444,6 +2449,8 @@ int ff_mjpeg_decode_frame_from_buf(AVCodecContext *avctx, AVFrame *frame,
+     s->buf_size = buf_size;
+     s->raw_image_buffer      = NULL;
+     s->raw_image_buffer_size = 0;
++    if (avctx->hwaccel)
++        s->got_picture = 0;
+ 
+     av_exif_free(&s->exif_metadata);
+     av_freep(&s->stereo3d);
+diff --git a/libavcodec/pngdec.c b/libavcodec/pngdec.c
+index 58c688e5..42e87992 100644
+--- a/libavcodec/pngdec.c
++++ b/libavcodec/pngdec.c
+@@ -305,7 +305,7 @@ void ff_png_filter_row(PNGDSPContext *dsp, uint8_t *dst, int filter_type,
+              * the last pixel with bpp=3 */
+             int w = (bpp & 3) ? size - 3 : size;
+ 
+-            if (w > i) {
++            if (i + FFALIGN(bpp, 4) <= size) {
+                 dsp->add_paeth_prediction(dst + i, src + i, last + i, size - i, bpp);
+                 i = w;
+             }
+diff --git a/libavcodec/psd.c b/libavcodec/psd.c
+index 0bf3868e..6d32b8a3 100644
+--- a/libavcodec/psd.c
++++ b/libavcodec/psd.c
+@@ -23,6 +23,7 @@
+ #include "bytestream.h"
+ #include "codec_internal.h"
+ #include "decode.h"
++#include "thread.h"
+ 
+ enum PsdCompr {
+     PSD_RAW,
+@@ -469,7 +470,7 @@ static int decode_frame(AVCodecContext *avctx, AVFrame *picture,
+         ptr_data = s->gb.buffer;
+     }
+ 
+-    if ((ret = ff_get_buffer(avctx, picture, 0)) < 0) {
++    if ((ret = ff_thread_get_buffer(avctx, picture, 0)) < 0) {
+         av_freep(&s->tmp);
+         return ret;
+     }
+diff --git a/libavcodec/sunrast.c b/libavcodec/sunrast.c
+index fcab3de3..f10cabfa 100644
+--- a/libavcodec/sunrast.c
++++ b/libavcodec/sunrast.c
+@@ -117,9 +117,9 @@ static int sunrast_decode_frame(AVCodecContext *avctx, AVFrame *p,
+     alen = len + (len & 1);
+ 
+     // ensured by ff_set_dimensions()
+-    av_assert0(h  <= INT32_MAX / (3 * len));
++    av_assert0(h  <= UINT32_MAX / (3 * len));
+ 
+-    // maplength is limited to 768 and the right term is limited to INT32_MAX / 256 so the add needs no check
++    // maplength is limited to 768 and the right term is limited to UINT32_MAX / 256 so the add needs no check
+     if (buf_end - buf < (uint64_t)maplength + (len * h) * 3 / 256)
+         return AVERROR_INVALIDDATA;
+ 
+diff --git a/libavcodec/webp.c b/libavcodec/webp.c
+index 59b78d06..c55dffa5 100644
+--- a/libavcodec/webp.c
++++ b/libavcodec/webp.c
+@@ -907,7 +907,8 @@ static const inv_predict_func inverse_predict[14] = {
+     inv_predict_12, inv_predict_13,
+ };
+ 
+-static void inverse_prediction(AVFrame *frame, enum PredictionMode m, int x, int y)
++static void inverse_prediction(AVFrame *frame, enum PredictionMode m, int x, int y,
++                               int width)
+ {
+     uint8_t *dec, *p_l, *p_tl, *p_t, *p_tr;
+     uint8_t p[4];
+@@ -916,7 +917,7 @@ static void inverse_prediction(AVFrame *frame, enum PredictionMode m, int x, int
+     p_l  = GET_PIXEL(frame, x - 1, y);
+     p_tl = GET_PIXEL(frame, x - 1, y - 1);
+     p_t  = GET_PIXEL(frame, x,     y - 1);
+-    if (x == frame->width - 1)
++    if (x == width - 1)
+         p_tr = GET_PIXEL(frame, 0, y);
+     else
+         p_tr = GET_PIXEL(frame, x + 1, y - 1);
+@@ -954,7 +955,7 @@ static int apply_predictor_transform(WebPContext *s)
+                        "invalid predictor mode: %d\n", m);
+                 return AVERROR_INVALIDDATA;
+             }
+-            inverse_prediction(img->frame, m, x, y);
++            inverse_prediction(img->frame, m, x, y, s->reduced_width);
+         }
+     }
+     return 0;

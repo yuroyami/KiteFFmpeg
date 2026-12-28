@@ -1,0 +1,268 @@
+Carry upstream's memory fixes for the HEVC decoder.
+
+FFmpeg repaired these faults in the HEVC decoder and its parser after the tag that the build pins.
+Damaged or hostile media could read or write outside a buffer, use freed or uninitialised memory, read a NULL pointer, end the process
+with an assertion or a division by zero, or take memory without a bound. A few of the commits only prepare the ones behind them.
+
+Each commit is in FFmpeg's own repository, https://github.com/FFmpeg/FFmpeg, under the licence of the files it changes, and the
+copyright stays with its author. They are taken as they are, without their changes to tests and documentation, unless a note says
+otherwise. Delete this patch when the pin moves to a release that has them all:
+
+51516e94c908 avcodec/hevc/cabac: read bypass runs longer than CABAC_BITS bin by bin (Michael Niedermayer)
+73970fb0c1d3 avcodec/hevc/hevcdec: start the QP predictor of an independent slice segment at the slice QP (Michael Niedermayer)
+             [changed for n9.1, where the field stands in the local context itself]
+fac0a695b7d2 avcodec/hevc/ps: reject layer_id_in_nuh[1] equal to 0 (Michael Niedermayer)
+112acb4294eb avcodec/hevc/mvs: index the motion field of the collocated picture with the layout of its own SPS (Michael Niedermayer)
+9c8c780eb5fb avcodec/hevc/hevcdec: wait for the parameter sets of all layers before finishing the frame thread setup (Michael Niedermayer)
+4c15c95b08a8 avcodec/hevc/hevcdec: factor skipping of invalid NAL units out (Michael Niedermayer)
+757f1a2d870a avcodec/hevc/hevcdec: decode late prefix SEI before finishing the frame thread setup (Michael Niedermayer)
+15fe51ed1f53 avcodec/hevc/hevcdec: reset finish_setup_nal_idx for each packet (Michael Niedermayer)
+668fbd92aed8 avcodec/hevc/hevcdec: keep the active layers when the requested views are not in the VPS (Michael Niedermayer)
+c4bc823b7b3f avcodec/hevc/refs: keep the luma buffer of an alpha layer frame when it holds other planes (Michael Niedermayer)
+
+Applied by BuildFFmpegTask before configure, after 0047.
+
+diff --git a/libavcodec/hevc/cabac.c b/libavcodec/hevc/cabac.c
+index 57f43be0..04b7cf14 100644
+--- a/libavcodec/hevc/cabac.c
++++ b/libavcodec/hevc/cabac.c
+@@ -957,7 +957,7 @@ static int cabac_bypass_bits(CABACContext *c, int n)
+             bytestream += CABAC_BITS / 8;
+     }
+ 
+-    if (x < r << n) {
++    if (n <= CABAC_BITS && x < r << n) {
+         c->low = x % r;
+         c->bytestream = bytestream;
+         return x / r;
+diff --git a/libavcodec/hevc/hevcdec.c b/libavcodec/hevc/hevcdec.c
+index 95932563..fda1a795 100644
+--- a/libavcodec/hevc/hevcdec.c
++++ b/libavcodec/hevc/hevcdec.c
+@@ -521,12 +521,11 @@ static int setup_multilayer(HEVCContext *s, const HEVCVPS *vps)
+     unsigned layers_active_output;
+     int nb_decode_layers;
+ 
+-    s->layers_active_output = 1;
+-    s->layers_active_decode = 1;
+-
+     if (ff_hevc_is_alpha_video(s)) {
+         const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(s->avctx->pix_fmt);
+ 
++        s->layers_active_output = 1;
++        s->layers_active_decode = 1;
+         if (!(desc->flags & AV_PIX_FMT_FLAG_ALPHA))
+             return 0;
+ 
+@@ -3230,6 +3229,8 @@ static int decode_slice_data(HEVCContext *s, const HEVCLayerContext *l,
+     }
+ 
+     s->local_ctx[0].first_qp_group = !s->sh.dependent_slice_segment_flag;
++    if (!s->sh.dependent_slice_segment_flag)
++        s->local_ctx[0].qPy_pred = s->sh.slice_qp;
+ 
+     if (!pps->cu_qp_delta_enabled_flag)
+         s->local_ctx[0].qp_y = s->sh.slice_qp;
+@@ -3357,10 +3358,6 @@ static int find_finish_setup_nal(const HEVCContext *s)
+         const int  layer_id = nal->nuh_layer_id;
+         GetBitContext    gb = nal->gb;
+ 
+-        if (layer_id > HEVC_MAX_NUH_LAYER_ID || s->vps->layer_idx[layer_id] < 0 ||
+-            !(s->layers_active_decode & (1 << s->vps->layer_idx[layer_id])))
+-            continue;
+-
+         switch (nal->type) {
+         case HEVC_NAL_TRAIL_R:
+         case HEVC_NAL_TRAIL_N:
+@@ -3378,6 +3375,9 @@ static int find_finish_setup_nal(const HEVCContext *s)
+         case HEVC_NAL_RADL_R:
+         case HEVC_NAL_RASL_N:
+         case HEVC_NAL_RASL_R:
++            if (layer_id > HEVC_MAX_NUH_LAYER_ID || s->vps->layer_idx[layer_id] < 0 ||
++                !(s->layers_active_decode & (1 << s->vps->layer_idx[layer_id])))
++                continue;
+             if (!get_bits1(&gb)) // first_slice_segment_in_pic_flag
+                 continue;
+             av_fallthrough;
+@@ -3392,6 +3392,17 @@ static int find_finish_setup_nal(const HEVCContext *s)
+     return nal_idx;
+ }
+ 
++static int skip_invalid_nal(const HEVCContext *s, enum HEVCNALUnitType type, int ret)
++{
++    if (ret == AVERROR_INVALIDDATA &&
++        !(s->avctx->err_recognition & AV_EF_EXPLODE)) {
++        av_log(s->avctx, AV_LOG_WARNING,
++               "Skipping invalid undecodable NALU: %d\n", type);
++        return 0;
++    }
++    return ret;
++}
++
+ static int hevc_frame_start(HEVCContext *s, HEVCLayerContext *l,
+                             unsigned nal_idx)
+ {
+@@ -3596,8 +3607,24 @@ static int hevc_frame_start(HEVCContext *s, HEVCLayerContext *l,
+     if (l == &s->layers[0])
+         s->finish_setup_nal_idx = find_finish_setup_nal(s);
+ 
+-    if (nal_idx >= s->finish_setup_nal_idx)
++    if (nal_idx >= s->finish_setup_nal_idx &&
++        (s->avctx->active_thread_type & FF_THREAD_FRAME)) {
++        for (unsigned i = nal_idx + 1; i < s->pkt.nb_nals; i++) {
++            GetBitContext gb;
++
++            if (s->pkt.nals[i].type != HEVC_NAL_SEI_PREFIX)
++                continue;
++            gb = s->pkt.nals[i].gb;
++            ret = ff_hevc_decode_nal_sei(&gb, s->avctx, &s->sei, &s->ps,
++                                         HEVC_NAL_SEI_PREFIX);
++            s->late_sei_error = skip_invalid_nal(s, HEVC_NAL_SEI_PREFIX, ret);
++            if (s->late_sei_error < 0) {
++                s->late_sei_error_nal_idx = i;
++                break;
++            }
++        }
+         ff_thread_finish_setup(s->avctx);
++    }
+ 
+     return 0;
+ 
+@@ -3843,6 +3870,14 @@ static int decode_nal_unit(HEVCContext *s, unsigned nal_idx)
+             goto fail;
+         break;
+     case HEVC_NAL_SEI_PREFIX:
++        if (!ff_thread_can_start_frame(s->avctx)) {
++            if (nal_idx == s->late_sei_error_nal_idx) {
++                ret = s->late_sei_error;
++                goto fail;
++            }
++            break;
++        }
++        av_fallthrough;
+     case HEVC_NAL_SEI_SUFFIX:
+         ret = ff_hevc_decode_nal_sei(&gb, s->avctx, &s->sei, &s->ps, s->nal_unit_type);
+         if (ret < 0)
+@@ -3882,13 +3917,7 @@ static int decode_nal_unit(HEVCContext *s, unsigned nal_idx)
+ 
+     return 0;
+ fail:
+-    if (ret == AVERROR_INVALIDDATA &&
+-        !(s->avctx->err_recognition & AV_EF_EXPLODE)) {
+-        av_log(s->avctx, AV_LOG_WARNING,
+-               "Skipping invalid undecodable NALU: %d\n", s->nal_unit_type);
+-        return 0;
+-    }
+-    return ret;
++    return skip_invalid_nal(s, s->nal_unit_type, ret);
+ }
+ 
+ static void decode_reset_recovery_point(HEVCContext *s)
+@@ -3941,9 +3970,11 @@ static int decode_nal_units(HEVCContext *s, const uint8_t *buf, int length)
+     int flags = (H2645_FLAG_IS_NALFF * !!s->is_nalff) | H2645_FLAG_SMALL_PADDING;
+ 
+     s->cur_frame = s->collocated_ref = NULL;
++    s->late_sei_error_nal_idx = UINT_MAX;
+     s->last_eos = s->eos;
+     s->eos = 0;
+     s->slice_initialized = 0;
++    s->finish_setup_nal_idx = UINT_MAX;
+     if (s->last_eos)
+         decode_reset_recovery_point(s);
+ 
+diff --git a/libavcodec/hevc/hevcdec.h b/libavcodec/hevc/hevcdec.h
+index 703b8df1..d984e465 100644
+--- a/libavcodec/hevc/hevcdec.h
++++ b/libavcodec/hevc/hevcdec.h
+@@ -564,6 +564,9 @@ typedef struct HEVCContext {
+     // ff_thread_finish_setup()
+     unsigned finish_setup_nal_idx;
+ 
++    int late_sei_error;
++    unsigned late_sei_error_nal_idx;
++
+     int is_nalff;           ///< this flag is != 0 if bitstream is encapsulated
+                             ///< as a format defined in 14496-15
+     int apply_defdispwin;
+diff --git a/libavcodec/hevc/mvs.c b/libavcodec/hevc/mvs.c
+index 937c7cf7..7648d5bc 100644
+--- a/libavcodec/hevc/mvs.c
++++ b/libavcodec/hevc/mvs.c
+@@ -224,7 +224,7 @@ static int temporal_luma_motion_vector(const HEVCContext *s, const HEVCSPS *sps,
+     const MvField *tab_mvf;
+     MvField temp_col;
+     int x, y, x_pu, y_pu;
+-    int min_pu_width = sps->min_pu_width;
++    int min_pu_width, log2_min_pu_size;
+     int availableFlagLXCol = 0;
+     int colPic;
+ 
+@@ -237,6 +237,8 @@ static int temporal_luma_motion_vector(const HEVCContext *s, const HEVCSPS *sps,
+ 
+     tab_mvf = ref->tab_mvf;
+     colPic  = ref->poc;
++    min_pu_width     = ref->pps->sps->min_pu_width;
++    log2_min_pu_size = ref->pps->sps->log2_min_pu_size;
+ 
+     //bottom right collocated motion vector
+     x = x0 + nPbW;
+@@ -250,8 +252,8 @@ static int temporal_luma_motion_vector(const HEVCContext *s, const HEVCSPS *sps,
+         y                 &= ~15;
+         if (s->avctx->active_thread_type == FF_THREAD_FRAME)
+             ff_progress_frame_await(&ref->tf, y);
+-        x_pu               = x >> sps->log2_min_pu_size;
+-        y_pu               = y >> sps->log2_min_pu_size;
++        x_pu               = x >> log2_min_pu_size;
++        y_pu               = y >> log2_min_pu_size;
+         temp_col           = TAB_MVF(x_pu, y_pu);
+         availableFlagLXCol = DERIVE_TEMPORAL_COLOCATED_MVS;
+     }
+@@ -264,8 +266,8 @@ static int temporal_luma_motion_vector(const HEVCContext *s, const HEVCSPS *sps,
+         y                 &= ~15;
+         if (s->avctx->active_thread_type == FF_THREAD_FRAME)
+             ff_progress_frame_await(&ref->tf, y);
+-        x_pu               = x >> sps->log2_min_pu_size;
+-        y_pu               = y >> sps->log2_min_pu_size;
++        x_pu               = x >> log2_min_pu_size;
++        y_pu               = y >> log2_min_pu_size;
+         temp_col           = TAB_MVF(x_pu, y_pu);
+         availableFlagLXCol = DERIVE_TEMPORAL_COLOCATED_MVS;
+     }
+diff --git a/libavcodec/hevc/ps.c b/libavcodec/hevc/ps.c
+index 33414583..9acfff92 100644
+--- a/libavcodec/hevc/ps.c
++++ b/libavcodec/hevc/ps.c
+@@ -579,7 +579,7 @@ static int decode_vps_ext(GetBitContext *gb, AVCodecContext *avctx, HEVCVPS *vps
+ 
+     if (get_bits1(gb)) { /* vps_nuh_layer_id_present_flag */
+         int layer_id_in_nuh = get_bits(gb, 6);
+-        if (layer_id_in_nuh >= FF_ARRAY_ELEMS(vps->layer_idx)) {
++        if (!layer_id_in_nuh || layer_id_in_nuh >= FF_ARRAY_ELEMS(vps->layer_idx)) {
+             av_log(avctx, AV_LOG_ERROR, "Invalid layer_id_in_nuh[1]: %d\n",
+                    layer_id_in_nuh);
+             return AVERROR_INVALIDDATA;
+diff --git a/libavcodec/hevc/refs.c b/libavcodec/hevc/refs.c
+index 84418d21..53788e24 100644
+--- a/libavcodec/hevc/refs.c
++++ b/libavcodec/hevc/refs.c
+@@ -85,14 +85,15 @@ void ff_hevc_flush_dpb(HEVCContext *s)
+ static int replace_alpha_plane(AVFrame *alpha, AVFrame *base)
+ {
+     AVBufferRef *base_a = av_frame_get_plane_buffer(base, 3);
+-    uintptr_t data = (uintptr_t)alpha->data[0];
++    AVBufferRef *luma_only = av_frame_get_plane_buffer(alpha, 0);
+     int ret;
+ 
+-    for (int i = 0; i < FF_ARRAY_ELEMS(alpha->buf) && alpha->buf[i]; i++) {
+-        AVBufferRef *buf = alpha->buf[i];
+-        uintptr_t buf_begin = (uintptr_t)buf->data;
++    for (int i = 1; i < 4; i++)
++        if (av_frame_get_plane_buffer(alpha, i) == luma_only)
++            luma_only = NULL;
+ 
+-        if (data >=  buf_begin && data < buf_begin + buf->size) {
++    for (int i = 0; i < FF_ARRAY_ELEMS(alpha->buf); i++) {
++        if (alpha->buf[i] == luma_only) {
+             ret = av_buffer_replace(&alpha->buf[i], base_a);
+             if (ret < 0)
+                 return ret;

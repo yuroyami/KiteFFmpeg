@@ -1,0 +1,346 @@
+Carry upstream's memory fixes for the file and playlist readers and writers.
+
+FFmpeg repaired these faults in the readers and writers of MP4, HLS and the other formats after the tag that the build pins.
+Damaged or hostile media could read or write outside a buffer, use freed or uninitialised memory, read a NULL pointer, end the process
+with an assertion or a division by zero, or take memory without a bound. A few of the commits only prepare the ones behind them.
+
+Each commit is in FFmpeg's own repository, https://github.com/FFmpeg/FFmpeg, under the licence of the files it changes, and the
+copyright stays with its author. They are taken as they are, without their changes to tests and documentation, unless a note says
+otherwise. Delete this patch when the pin moves to a release that has them all:
+
+43e82f6e35ba avformat/hls: don't free an init section that is still listed (Kacper Michajłow)
+14633073af78 avformat/hls: don't read a playlist without segments (Kacper Michajłow)
+c82e6ea08994 avformat/scd: check the table and track header reads (Ilyas Mallah)
+d4f1093406ce avformat/mov: skip the open GOP key points when a trun filled the index (Michael Niedermayer)
+f08052536641 avformat/mov: check that the gain map MakerNote tags have a value (Michael Niedermayer)
+3d2d0fa82cd5 avformat/mov: free a metadata key that could not be read completely (Michael Niedermayer)
+69b719c99934 avformat/mov: remove the hvcE side data when it could not be read completely (Michael Niedermayer)
+c3fb0a1192c6 avformat/mov: read the iacb descriptors with ff_get_extradata() (Michael Niedermayer)
+73ed3b21afb2 avformat/mov: drop an ICC profile that could not be read completely (Michael Niedermayer)
+34a4c2873c96 avformat/mov: reject a second infe for an item that already has a stream (Michael Niedermayer)
+a37789be87fc avformat/mpegts: stop adding streams to a removed stream group (Michael Niedermayer)
+dacac7372c9b avformat/mpeg: do not take a vobsub read error as a byte count (Michael Niedermayer)
+6e03db0cafcf avformat/mpeg: do not read the time base of a missing stream in vobsub_read_seek() (Michael Niedermayer)
+9988b2f4bd4a avformat/gxf: ignore a media packet with truncated media header in gxf_resync_media() (Michael Niedermayer)
+5ece90295e65 avformat/concatdec: open the current file again on seek when it has no context (Michael Niedermayer)
+84b8ab1d87ba avformat/sbgdec: limit the nesting of blocks to 100 (Michael Niedermayer)
+150ca74f5132 avformat/wtvdec: reject a cpfilters media type within a cpfilters media type (Michael Niedermayer)
+17390c2aafca avformat/movenc: don't end a fragment's track before its written samples (Vincent Herbst)
+
+Applied by BuildFFmpegTask before configure, after 0056.
+
+diff --git a/libavformat/concatdec.c b/libavformat/concatdec.c
+index b2857b35..5f75a845 100644
+--- a/libavformat/concatdec.c
++++ b/libavformat/concatdec.c
+@@ -939,7 +939,7 @@ static int real_seek(AVFormatContext *avf, int stream,
+             left  = mid;
+     }
+ 
+-    if (cat->cur_file != &cat->files[left]) {
++    if (cat->cur_file != &cat->files[left] || !cur_avf) {
+         if ((ret = open_file(avf, left)) < 0)
+             return ret;
+     } else {
+diff --git a/libavformat/gxf.c b/libavformat/gxf.c
+index 80e3e388..245bb659 100644
+--- a/libavformat/gxf.c
++++ b/libavformat/gxf.c
+@@ -23,6 +23,7 @@
+ 
+ #include "libavutil/channel_layout.h"
+ #include "libavutil/common.h"
++#include "libavutil/intreadwrite.h"
+ #include "avformat.h"
+ #include "demux.h"
+ #include "internal.h"
+@@ -465,6 +466,7 @@ static int64_t gxf_resync_media(AVFormatContext *s, uint64_t max_interval, int t
+     int len;
+     AVIOContext *pb = s->pb;
+     GXFPktType type;
++    uint8_t media_header[6];
+     tmp = avio_rb32(pb);
+ start:
+     while (tmp)
+@@ -480,9 +482,10 @@ start:
+             goto out;
+         goto start;
+     }
+-    avio_r8(pb);
+-    cur_track = avio_r8(pb);
+-    cur_timestamp = avio_rb32(pb);
++    if (avio_read(pb, media_header, sizeof(media_header)) != sizeof(media_header))
++        goto out;
++    cur_track     = media_header[1];
++    cur_timestamp = AV_RB32(media_header + 2);
+     last_found_pos = avio_tell(pb) - 16 - 6;
+     if ((track >= 0 && track != cur_track) || (timestamp >= 0 && timestamp > cur_timestamp)) {
+         if (avio_seek(pb, last_pos, SEEK_SET) >= 0)
+diff --git a/libavformat/hls.c b/libavformat/hls.c
+index 72cadd69..ccbcfcfd 100644
+--- a/libavformat/hls.c
++++ b/libavformat/hls.c
+@@ -1451,13 +1451,11 @@ static int parse_playlist(HLSContext *c, const char *url,
+             if (key_type != KEY_NONE) {
+                 ff_make_absolute_url(tmp_str, sizeof(tmp_str), url, key);
+                 if (!tmp_str[0]) {
+-                    av_free(cur_init_section);
+                     ret = AVERROR_INVALIDDATA;
+                     goto fail;
+                 }
+                 cur_init_section->key = av_strdup(tmp_str);
+                 if (!cur_init_section->key) {
+-                    av_free(cur_init_section);
+                     ret = AVERROR(ENOMEM);
+                     goto fail;
+                 }
+@@ -3049,10 +3047,10 @@ static int hls_read_header(AVFormatContext *s)
+         }
+     }
+ 
+-    for (i = 0; i < c->n_variants; i++) {
+-        if (c->variants[i]->playlists[0]->n_segments == 0) {
+-            av_log(s, AV_LOG_WARNING, "Empty segment [%s]\n", c->variants[i]->playlists[0]->url);
+-            c->variants[i]->playlists[0]->broken = 1;
++    for (i = 0; i < c->n_playlists; i++) {
++        if (c->playlists[i]->n_segments == 0) {
++            av_log(s, AV_LOG_WARNING, "Empty segment [%s]\n", c->playlists[i]->url);
++            c->playlists[i]->broken = 1;
+         }
+     }
+ 
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+index 7dba5862..12af7d62 100644
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -958,14 +958,10 @@ static int mov_read_iacb(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+         return AVERROR(ENOMEM);
+     iamf = &sc->iamf->iamf;
+ 
+-    ret = ff_alloc_extradata(st->codecpar, descriptors_size);
++    ret = ff_get_extradata(c->fc, st->codecpar, pb, descriptors_size);
+     if (ret < 0)
+         return ret;
+ 
+-    ret = avio_read(pb, st->codecpar->extradata, descriptors_size);
+-    if (ret != descriptors_size)
+-        return ret < 0 ? ret : AVERROR_INVALIDDATA;
+-
+     ffio_init_read_context(&b, st->codecpar->extradata, descriptors_size);
+     descriptor_pb = &b.pub;
+ 
+@@ -2299,8 +2295,17 @@ static int mov_read_colr(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+             c->heif_icc_profile_items++;
+         }
+         ret = ffio_read_size(pb, icc_profile, atom.size - 4);
+-        if (ret < 0)
++        if (ret < 0) {
++            if (st) {
++                av_packet_side_data_remove(st->codecpar->coded_side_data,
++                                           &st->codecpar->nb_coded_side_data,
++                                           AV_PKT_DATA_ICC_PROFILE);
++            } else {
++                av_freep(&item->icc_profile);
++                item->icc_profile_size = 0;
++            }
+             return ret;
++        }
+     } else if (st) {
+         color_primaries = avio_rb16(pb);
+         color_trc = avio_rb16(pb);
+@@ -4890,7 +4895,8 @@ static int build_open_gop_key_points(AVStream *st)
+     uint32_t cra_index;
+     MOVStreamContext *sc = st->priv_data;
+ 
+-    if (st->codecpar->codec_id != AV_CODEC_ID_HEVC || !sc->sync_group_count)
++    if (st->codecpar->codec_id != AV_CODEC_ID_HEVC || !sc->sync_group_count ||
++        sc->tts_count)
+         return 0;
+ 
+     /* Build an unrolled index of the samples */
+@@ -5822,8 +5828,10 @@ static int mov_read_keys(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+         if (!c->meta_keys[i])
+             return AVERROR(ENOMEM);
+         int ret = ffio_read_size(pb, c->meta_keys[i], key_size);
+-        if (ret < 0)
++        if (ret < 0) {
++            av_freep(&c->meta_keys[i]);
+             return ret;
++        }
+         c->meta_keys[i][key_size] = 0;
+     }
+ 
+@@ -9258,8 +9266,12 @@ static int mov_read_hvce(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+         return AVERROR(ENOMEM);
+ 
+     ret = ffio_read_size(pb, sd->data, atom.size);
+-    if (ret < 0)
++    if (ret < 0) {
++        av_packet_side_data_remove(st->codecpar->coded_side_data,
++                                   &st->codecpar->nb_coded_side_data,
++                                   AV_PKT_DATA_HEVC_CONF);
+         return ret;
++    }
+ 
+     return 0;
+ }
+@@ -9729,7 +9741,7 @@ static int mov_read_infe(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+         av_bprint_finalize(&item_name, NULL);
+         return AVERROR(ENOMEM);
+     }
+-    if (i == c->nb_heif_item) {
++    if (i == c->nb_heif_item || item->st) {
+         av_bprint_finalize(&item_name, NULL);
+         return AVERROR_INVALIDDATA;
+     }
+@@ -11962,8 +11974,8 @@ static int mov_parse_heif_layered_video_auxl_gmap(AVFormatContext *s,
+         av_exif_get_entry(s, &entry->value.ifd, 0x30, 0, &maker48);
+     }
+     if ((!maker33 && !maker48) ||
+-        (maker33 && maker33->type != AV_TIFF_SRATIONAL) ||
+-        (maker48 && maker48->type != AV_TIFF_SRATIONAL))
++        (maker33 && (maker33->type != AV_TIFF_SRATIONAL || !maker33->count)) ||
++        (maker48 && (maker48->type != AV_TIFF_SRATIONAL || !maker48->count)))
+         return 0;
+ 
+     if (maker33)
+diff --git a/libavformat/movenc.c b/libavformat/movenc.c
+index 0b6df1f4..e9d71eb4 100644
+--- a/libavformat/movenc.c
++++ b/libavformat/movenc.c
+@@ -6878,6 +6878,10 @@ static int mov_flush_fragment(AVFormatContext *s, int force)
+                 dts = pkt->dts + offset;
+                 if (track->dts_shift != AV_NOPTS_VALUE)
+                     dts += track->dts_shift;
++                /* check_pkt() may have moved the written samples past this
++                 * packet; it cannot end the track before them. */
++                if (track->entry && dts < track->cluster[track->entry - 1].dts)
++                    continue;
+                 track->track_duration = dts - track->start_dts;
+                 if (pts != AV_NOPTS_VALUE)
+                     track->end_pts = pts;
+diff --git a/libavformat/mpeg.c b/libavformat/mpeg.c
+index b70865b5..e02649d2 100644
+--- a/libavformat/mpeg.c
++++ b/libavformat/mpeg.c
+@@ -1057,7 +1057,7 @@ static int vobsub_read_packet(AVFormatContext *s, AVPacket *pkt)
+ 
+         n = avio_read(pb, pkt->data + (pkt->size - to_read), to_read);
+         if (n < to_read)
+-            pkt->size -= to_read - n;
++            av_shrink_packet(pkt, pkt->size - to_read + FFMAX(n, 0));
+     } while (total_read < psize);
+ 
+     return 0;
+@@ -1071,7 +1071,7 @@ static int vobsub_read_seek(AVFormatContext *s, int stream_index,
+     /* Rescale requested timestamps based on the first stream (timebase is the
+      * same for all subtitles stream within a .idx/.sub). Rescaling is done just
+      * like in avformat_seek_file(). */
+-    if (stream_index == -1 && s->nb_streams != 1) {
++    if (stream_index == -1 && s->nb_streams > 1) {
+         int i, ret = 0;
+         AVRational time_base = s->streams[0]->time_base;
+         ts = av_rescale_q(ts, AV_TIME_BASE_Q, time_base);
+@@ -1090,7 +1090,7 @@ static int vobsub_read_seek(AVFormatContext *s, int stream_index,
+         return ret;
+     }
+ 
+-    if (stream_index == -1) // only 1 stream
++    if (stream_index == -1) // at most 1 stream
+         stream_index = 0;
+     return ff_subtitles_queue_seek(&vobsub->q[stream_index], s, stream_index,
+                                    min_ts, ts, max_ts, flags);
+diff --git a/libavformat/mpegts.c b/libavformat/mpegts.c
+index a15a256a..c5dab387 100644
+--- a/libavformat/mpegts.c
++++ b/libavformat/mpegts.c
+@@ -2749,7 +2749,7 @@ static void create_stream_groups(MpegTSContext *ts, struct Program *prg)
+             int ret = avformat_stream_group_add_stream(stg, grp->streams[j]);
+             if (ret < 0) {
+                 ff_remove_stream_group(ts->stream, stg);
+-                continue;
++                break;
+             }
+             switch (grp->type) {
+             case AV_STREAM_GROUP_PARAMS_LCEVC:
+diff --git a/libavformat/sbgdec.c b/libavformat/sbgdec.c
+index 93003bca..53bfe8d3 100644
+--- a/libavformat/sbgdec.c
++++ b/libavformat/sbgdec.c
+@@ -946,7 +946,7 @@ static int expand_timestamps(void *log, struct sbg_script *s)
+ 
+ static int expand_tseq(void *log, struct sbg_script *s, int *nb_ev_max,
+                        int64_t max_events, int64_t t0,
+-                       struct sbg_script_tseq *tseq)
++                       struct sbg_script_tseq *tseq, int depth)
+ {
+     int i, r;
+     struct sbg_script_definition *def;
+@@ -958,6 +958,10 @@ static int expand_tseq(void *log, struct sbg_script *s, int *nb_ev_max,
+                tseq->name_len, tseq->name);
+         return AVERROR(EINVAL);
+     }
++    if (depth > 100) {
++        av_log(log, AV_LOG_ERROR, "Blocks nested too deeply\n");
++        return AVERROR_INVALIDDATA;
++    }
+     if (t0 + (uint64_t)tseq->ts.t != av_sat_add64(t0, tseq->ts.t))
+         return AVERROR(EINVAL);
+ 
+@@ -976,7 +980,7 @@ static int expand_tseq(void *log, struct sbg_script *s, int *nb_ev_max,
+     if (def->type == 'B') {
+         be = s->block_tseq + def->elements;
+         for (i = 0; i < def->nb_elements; i++) {
+-            r = expand_tseq(log, s, nb_ev_max, max_events, t0, &be[i]);
++            r = expand_tseq(log, s, nb_ev_max, max_events, t0, &be[i], depth + 1);
+             if (r < 0)
+                 return r;
+         }
+@@ -1006,7 +1010,7 @@ static int expand_script(void *log, struct sbg_script *s, int64_t max_events)
+     if (r < 0)
+         return r;
+     for (i = 0; i < s->nb_tseq; i++) {
+-        r = expand_tseq(log, s, &nb_events_max, max_events, 0, &s->tseq[i]);
++        r = expand_tseq(log, s, &nb_events_max, max_events, 0, &s->tseq[i], 0);
+         if (r < 0)
+             return r;
+     }
+diff --git a/libavformat/scd.c b/libavformat/scd.c
+index 6c0c4148..65b6f258 100644
+--- a/libavformat/scd.c
++++ b/libavformat/scd.c
+@@ -101,9 +101,9 @@ static int scd_read_table(AVFormatContext *s, SCDOffsetTable *table)
+         return ret;
+ 
+     if ((table->entries = av_calloc(table->count, sizeof(uint32_t))) == NULL)
+-        return ret;
++        return AVERROR(ENOMEM);
+ 
+-    if ((ret = avio_read(s->pb, (unsigned char*)table->entries, table->count * sizeof(uint32_t))) < 0)
++    if ((ret = ffio_read_size(s->pb, (unsigned char*)table->entries, table->count * sizeof(uint32_t))) < 0)
+         return ret;
+ 
+     for (size_t i = 0; i < table->count; i++)
+@@ -169,7 +169,7 @@ static int scd_read_track(AVFormatContext *s, SCDTrackHeader *track, int index)
+     if ((ret = avio_seek(s->pb, hoffset, SEEK_SET)) < 0)
+         return ret;
+ 
+-    if ((ret = avio_read(s->pb, buf, SCD_TRACK_HEADER_SIZE)) < 0)
++    if ((ret = ffio_read_size(s->pb, buf, SCD_TRACK_HEADER_SIZE)) < 0)
+         return ret;
+ 
+     track->length       = AV_RB32(buf +  0);
+diff --git a/libavformat/wtvdec.c b/libavformat/wtvdec.c
+index e11b0093..7ee85e88 100644
+--- a/libavformat/wtvdec.c
++++ b/libavformat/wtvdec.c
+@@ -638,6 +638,9 @@ static AVStream * parse_media_type(AVFormatContext *s, AVStream *st, int sid,
+         ff_get_guid(pb, &actual_formattype);
+         if (avio_feof(pb))
+             return NULL;
++        if (!ff_guidcmp(actual_subtype, ff_mediasubtype_cpfilters_processed) &&
++            !ff_guidcmp(actual_formattype, ff_format_cpfilters_processed))
++            return NULL;
+         avio_seek(pb, -size, SEEK_CUR);
+ 
+         st = parse_media_type(s, st, sid, mediatype, actual_subtype, actual_formattype, size - 32);
