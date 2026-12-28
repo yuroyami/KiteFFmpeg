@@ -150,6 +150,9 @@ public actual class MediaSink internal constructor(
      */
     internal var waitsForPictures = false
 
+    /** Whether covers are all that goes in. No reader opens a Matroska file of attachments alone, so they stay tracks there. */
+    internal var holdsCoversAlone = false
+
     /**
      * Notes a frame that the encoder of [lane] took, and decides the origin once every audio and
      * video stream has shown its earliest time. [shownMicros] is [OutputOrigin.NOTHING] for a frame
@@ -515,7 +518,7 @@ public actual class MediaSink internal constructor(
 
     /** The file that [stream] is when it is a cover and the output holds covers as files, or null. */
     private fun coverFileOf(stream: StreamInfo, from: SourceStream): Pair<CoverImage, ByteArray>? {
-        if (!stream.disposition.attachedPicture || stream.disposition.timedThumbnails || coverFormOf(muxer.name, options) != CoverForm.Attachment) return null
+        if (holdsCoversAlone || !stream.disposition.attachedPicture || stream.disposition.timedThumbnails || coverFormOf(muxer.name, options) != CoverForm.Attachment) return null
         val bytes = from.coverBytes() ?: return null
         return CoverImage.of(bytes)?.let { it to bytes }
     }
@@ -525,7 +528,8 @@ public actual class MediaSink internal constructor(
         val name = stream.metadata["filename"]?.takeIf(String::isNotBlank) ?: image.fileName
         return configureNewStream(DeclaredStream("the cover picture", MediaType.Attachment, codec = null)) { output ->
             check0(output.describeAttachment(name, image.mimeType, bytes), "cover picture")
-            stream.metadata["title"]?.let { check0(output.setTag("title", it), "the title of the cover picture") }
+            // An ID3 tag says in the comment whether the picture is the front or the back. Matroska gives it back in capitals.
+            for ((tag, value) in stream.metadata) if (tag.lowercase() in COVER_TAGS) check0(output.setTag(tag, value), "the $tag of the cover picture")
             copyOf(source, stream, from, output, origin.addLane(awaited = false), placedMicros(source), joined = false, before = null, isAttached = true)
         }
     }
@@ -1614,6 +1618,9 @@ private val FRAGMENT_LIMITS = setOf("frag_duration", "frag_size")
 
 /** The muxers beside those of MP4 that take the headers which a packet states. FFmpeg puts them into the stream for the ones with start codes. */
 private val KEEP_NEW_HEADERS = setOf("mpegts", "h264", "hevc", "nut")
+
+/** What an attached cover keeps of the tags of its stream. Its name goes into the file by itself. */
+private val COVER_TAGS = setOf("title", "comment")
 
 /** FFmpeg's muxers that write the MP4 and MOV family. */
 private val MOV_FAMILY = setOf("mp4", "mov", "ipod", "3gp", "3g2", "psp", "f4v", "ismv")

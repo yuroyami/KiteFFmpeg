@@ -155,6 +155,19 @@ internal class SplitSinkContractTest {
         runBlocking { Remuxer.join(row.files.map { RemuxInput(it) }, MediaOutput.path(path("mp4"))) }
     }
 
+    /** A camera without permission gives no picture. The sound of such a recording then went into one file for ever. */
+    @Test
+    fun aRecordingWhosePicturesNeverCameIsSplitByItsSound(): Unit = runBlocking {
+        val row = Row("mkv")
+        SplitSink.open(everyMicros = 2_000_000L, onFileFinished = row.told::add, output = row::output).use { sink ->
+            val video = sink.addVideoEncoder(picture)
+            val audio = sink.addAudioEncoder(sound)
+            video.finish()
+            for (number in 0 until 250) audio.encode(heard(number))
+        }
+        assertEquals(listOf(0L, 2L, 4L, 6L, 8L), row.told.map { (it.startMicros + 30_000) / 1_000_000 }, "${row.told}")
+    }
+
     @Test
     fun aSizeAndACallEndAFile() {
         val bySize = Row("mkv")

@@ -299,6 +299,7 @@ public actual object Remuxer {
                 sink.carryTimecode(source, startsInside = startMicros > 0, metadata, source.cutLengthMicros(startMicros, endMicros))
                 // Placed when the header is written, against the origin the copied media takes.
                 sink.setSourceChapters(SourceChapters.of(source, startMicros, endMicros))
+                sink.holdsCoversAlone = selected.all { it.disposition.attachedPicture }
                 val copies = selected.associate { it.index to sink.addCopyStream(source, it) }
                 if (startMicros > 0) copies.values.forEach(CopyStream::startsAtCut)
                 if (startMicros > 0 || endMicros != Long.MAX_VALUE) copies.values.forEach(CopyStream::holdsAPart)

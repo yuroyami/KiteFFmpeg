@@ -160,7 +160,8 @@ public class SplitSink private constructor(
     internal fun forgetKeyframe(track: SplitTrack): Unit = synchronized(lock) { track.askedMicros = null }
 
     /** What a track that is longer than the pictures keeps in their last file, so that no file holds a few packets of sound. */
-    private val restMicros: Long get() = if (tracks.any { it.isPicture } && lead?.isPicture == false) REST_MICROS else 0L
+    private val restMicros: Long
+        get() = if (lead?.isPicture == false && tracks.any { it.isPicture && it.reached != Long.MIN_VALUE }) REST_MICROS else 0L
 
     private fun isDue(file: OpenFile, micros: Long): Boolean {
         val from = file.leadMicros ?: return false

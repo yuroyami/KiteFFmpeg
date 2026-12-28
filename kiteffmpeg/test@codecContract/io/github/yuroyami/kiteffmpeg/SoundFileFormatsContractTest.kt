@@ -79,7 +79,6 @@ class SoundFileFormatsContractTest : ContractFiles() {
         }
     }
 
-    /** The bytes of a sample turn around on the way, and its value stays. */
     /** Copies `cafenc.c` refuses at the header, which was also the first that a caller heard of it. */
     @Test
     fun aCafTakesNoAacAndNoOpus() {
@@ -108,6 +107,7 @@ class SoundFileFormatsContractTest : ContractFiles() {
         assertTrue("4 GB" in told.error.message, told.error.message)
     }
 
+    /** The bytes of a sample turn around on the way, and its value stays. */
     @Test
     fun soundWithoutLossStaysTheSame() {
         val film = film()

@@ -62,6 +62,7 @@ internal suspend fun remuxInputs(
         sink.setMetadata(carriedFileTags(sources[0].metadata, metadata, encoded = emptySet(), isCut = inputs[0].endMicros != Long.MAX_VALUE))
         sink.setSourceChapters(SourceChapters.of(chaptered.source, chaptered.startMicros, chaptered.endMicros))
         reading.forEach { sink.carryTimecode(it.source, startsInside = it.startMicros > 0, metadata, it.source.cutLengthMicros(it.startMicros, it.endMicros), merged.indexOf(it)) }
+        sink.holdsCoversAlone = reading.all { input -> input.tracks.all { it.stream.disposition.attachedPicture } }
         val report = RemuxReport(sources)
         val conversions = ArrayList<Pair<MergedInput, SubtitleConversion>>()
         val written = ArrayList<Pair<RemuxTrack, CopyStream>>()

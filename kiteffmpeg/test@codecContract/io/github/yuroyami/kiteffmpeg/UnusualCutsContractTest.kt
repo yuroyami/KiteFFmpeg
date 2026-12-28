@@ -39,6 +39,28 @@ class UnusualCutsContractTest : ContractFiles() {
         }
     }
 
+    /** A Matroska file of an attachment alone opens in no reader, so a cover that goes in alone is a film of one picture. */
+    @Test
+    fun aCoverThatIsCopiedAloneGivesAFileThatOpens() {
+        val cover = generated("png", "-f", "lavfi", "-i", "color=red:s=32x32", "-frames:v", "1")
+        val song = generated("m4a", "-f", "lavfi", "-i", "sine=440:r=48000:d=2", "-i", cover, "-map", "0", "-map", "1", "-c:a", "aac", "-c:v", "copy", "-disposition:v", "attached_pic")
+        val picture = MediaSource.open(song).use { source -> source.streams.single { it.type == MediaType.Video }.index }
+        val alone = contractOutput("mkv").also { runBlocking { Remuxer.remux(song, it, streamIndices = listOf(picture)) } }
+        val merged = contractOutput("mkv").also { runBlocking { Remuxer.remux(listOf(RemuxInput(song, streamIndices = listOf(picture))), MediaOutput.path(it)) } }
+        for (file in listOf(alone, merged)) MediaSource.open(file).use { assertEquals(listOf(MediaType.Video), it.streams.map { stream -> stream.type }) }
+    }
+
+    /** An ID3 tag says whether a picture is the front or the back of the record. */
+    @Test
+    fun aCoverStaysTheFrontThroughMatroska() {
+        val cover = generated("png", "-f", "lavfi", "-i", "color=red:s=32x32", "-frames:v", "1")
+        val song = generated("mp3", "-f", "lavfi", "-i", "sine=440:r=48000:d=2", "-i", cover, "-map", "0", "-map", "1", "-c:a", "libmp3lame", "-c:v", "copy", "-metadata:s:v", "comment=Cover (front)")
+        val last = listOf("mka", "mkv", "mp3").fold(song) { file, extension ->
+            contractOutput(extension).also { runBlocking { Remuxer.remux(file, it) } }
+        }
+        assertEquals("Cover (front)", MediaSource.open(last).use { source -> source.streams.single { it.type == MediaType.Video }.metadata["comment"] })
+    }
+
     /** A cover was copied into Matroska as a film of one picture, and every cut of that file began at its keyframe, at 0. */
     @Test
     fun aCopiedCoverLeadsNoCutOfAMatroskaFile() {
