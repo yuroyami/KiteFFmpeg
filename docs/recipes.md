@@ -686,7 +686,7 @@ when its process dies. One copy gives it an ordinary index, without encoding any
 Remuxer.remux("recording.mov", "repaired.mp4")
 ```
 
-A recording that ends inside the header of its last fragment does not open. It does with `DemuxFlag.IgnoreIndex` in the options of the input, which reads the file from its start.
+A recording that ends inside a fragment gives everything that the file still holds of it. One that ends inside the header of a fragment ends with the fragment before it.
 
 An MP4 that was written without either layout has no index at that point, and nothing here can repair it. See
 [A recording that survives a crash](encoding-muxing.md#a-recording-that-survives-a-crash).

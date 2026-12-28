@@ -1,0 +1,26 @@
+Open a fragmented MP4 that ends inside the header of its last fragment.
+
+A recording that was cut off can end inside a `moof`. Its `trun` then names more samples than the rest of the file can hold, and the
+open failed. The samples of that fragment lie behind the end of the file, so the list of fragments now ends before it. A file whose
+only fragment is cut still fails.
+
+Applied by BuildFFmpegTask before configure, after 0071.
+
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+index 12af7d62..c29e12d0 100644
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -10607,6 +10607,13 @@ static int mov_read_default(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+         a.size -= 8;
+         if (a.size < 0)
+             break;
++        /* A recording that was cut off can end inside a moof. The samples of that fragment lie
++         * behind the end of the file, so the list of fragments ends before it. */
++        if (a.type == MKTAG('m','o','o','f') && atom.type == MKTAG('r','o','o','t') &&
++            a.size > atom.size - total_size && c->frag_index.nb_items > 0) {
++            av_log(c->fc, AV_LOG_WARNING, "The file ends inside a moof, which is left out\n");
++            break;
++        }
+         a.size = FFMIN(a.size, atom.size - total_size);
+ 
+         for (i = 0; mov_default_parse_table[i].type; i++)

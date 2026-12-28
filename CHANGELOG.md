@@ -387,6 +387,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   packet is damaged, or more than ten in a row, still fails.
 - An encrypted MP4 of pictures with more than 40 slices or tiles fails with an error. The file had a wrong size for the encryption data of
   such a picture before, so a player could not decrypt it.
+- A recording that ends inside the header of its last fragment opens, without that fragment. It needed `DemuxFlag.IgnoreIndex` before.
 
 ### Security
 

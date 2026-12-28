@@ -176,6 +176,7 @@ gets these:
 | `0069` | Reads a picture that is opened by its path again after a seek, where the next read found nothing |
 | `0070` | Goes on behind a damaged packet that a bitstream filter refuses, and fails at the first packet of a stream or after ten in a row |
 | `0071` | Refuses to encrypt a picture of more than 40 slices or tiles in an MP4, whose size in `saiz` wrapped |
+| `0072` | Opens a fragmented MP4 that ends inside the header of its last fragment, without that fragment |
 
 ## Apple targets
 

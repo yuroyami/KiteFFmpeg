@@ -367,6 +367,74 @@ static void case_a_picture_of_too_many_slices_is_not_encrypted(void)
     }
 }
 
+/* Six seconds of pictures and sound in fragments of three seconds, whose headers come first. In every fragment the
+   pictures stand before the sound. */
+static void write_recording(memory *film)
+{
+    AVFormatContext *out = open_writer("mp4", film);
+    AVDictionary *options = NULL;
+    add_stream(out, AVMEDIA_TYPE_VIDEO, AV_CODEC_ID_MJPEG, NULL, 0);
+    add_stream(out, AVMEDIA_TYPE_AUDIO, AV_CODEC_ID_AAC, AAC_HEADERS, 2)->codecpar->frame_size = 1024;
+    av_dict_set(&options, "movflags", "+empty_moov", 0);
+    av_dict_set(&options, "frag_duration", "3000000", 0);
+    KC_CHECK(avformat_write_header(out, &options) >= 0);
+    av_dict_free(&options);
+    for (int i = 0; i < 282; i++) {
+        const AVRational rate = { 1, 48000 };
+        if (i < 150) write_packet(out, 0, 0xFF, av_rescale_q(i * 1920, rate, out->streams[0]->time_base),
+                                 (int)av_rescale_q(1920, rate, out->streams[0]->time_base));
+        write_packet(out, 1, 0, av_rescale_q(i * 1024, rate, out->streams[1]->time_base), 1024);
+    }
+    end_writer(out);
+}
+
+/* The place behind the last box of that name, and its size in *size. */
+static int last_box(const memory *m, const char *name, int *size)
+{
+    int at = m->size - 4;
+    while (at > 4 && memcmp(m->bytes + at, name, 4)) at--;
+    KC_CHECK(at > 4);
+    *size = (int)AV_RB32(m->bytes + at - 4) - 8;
+    return at + 4;
+}
+
+/* Reads the whole recording and then only its first `cut` bytes, which must give each packet that is complete in them. */
+static void read_cut_recording(memory *film, int cut)
+{
+    int expected[2] = { 0 }, read[2] = { 0 };
+    const int whole = film->size;
+    AVPacket *p = av_packet_alloc();
+    KC_NOT_NULL(p);
+    for (int pass = 0; pass < 2; pass++) {
+        if (pass) film->size = cut;
+        AVFormatContext *in = open_memory(film);
+        for (; av_read_frame(in, p) >= 0; av_packet_unref(p)) {
+            if (pass) read[p->stream_index] += !(p->flags & AV_PKT_FLAG_CORRUPT);
+            else expected[p->stream_index] += p->pos + p->size <= cut;
+        }
+        close_memory(&in);
+    }
+    film->size = whole;
+    kc_detail("%d of %d bytes hold %d pictures and %d sounds", cut, whole, expected[0], expected[1]);
+    KC_EQ_INT(read[0], expected[0]);
+    KC_EQ_INT(read[1], expected[1]);
+    av_packet_free(&p);
+}
+
+static void case_a_recording_cut_inside_a_fragment_header_opens(void)
+{
+    memory film;
+    int size;
+    if (!linked_tree_carries("0072-")) return;
+    write_recording(&film);
+    const int at = last_box(&film, "moof", &size);
+    for (int part = 0; part < 100; part += 9) {
+        kc_case("a recording that ends at %d %% of its last fragment header", part);
+        read_cut_recording(&film, at + size * part / 100);
+    }
+    av_free(film.bytes);
+}
+
 /* ---- Matroska ---- */
 
 static void case_a_turned_picture_states_the_type_of_its_projection(void)
@@ -561,6 +629,7 @@ int main(void)
     case_the_manifest_of_a_smooth_stream_leaves_the_chapters_out();
     case_a_damaged_packet_does_not_end_a_copy();
     case_a_picture_of_too_many_slices_is_not_encrypted();
+    case_a_recording_cut_inside_a_fragment_header_opens();
     case_a_turned_picture_states_the_type_of_its_projection();
     case_the_first_page_of_vorbis_has_its_time_behind_a_seek();
     case_primaries_without_a_meaning_are_not_converted();
