@@ -119,7 +119,8 @@ public object KiteFFmpegWeb {
      * Fetches and instantiates the codec module at [url] itself.
      *
      * A relative address resolves against the page, wherever the script of the application is, and in
-     * a worker against the worker's own script. Node resolves it against the module that holds this
+     * a worker against the worker's own script. A worker that was made from a blob or a `data:` address has no folder of its
+     * own, so give it the full address, such as `new URL("kite.mjs", document.baseURI)` on the page. Node resolves it against the module that holds this
      * code. Under a bundler that rewrites the import use [attach]. A call after the
      * module is loaded does nothing, for any [url]. A call while the first one still loads waits for that same module. A call that stops waiting, because its coroutine was cancelled, leaves the load
      * running for the others, and a load that fails is forgotten, so the next call sends a new
