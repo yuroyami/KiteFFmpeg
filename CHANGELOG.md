@@ -396,6 +396,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - FFmpeg carries 25 fixes of endless or very long loops and of threads that wait for each other, in the readers of MP4, HTTP, NUT, WTV,
   RealRTSP and Musepack and in the decoders of HEVC, VP8, H.264, PNG, MJPEG-B, ADX, JPEG-LS and more. The AAC encoder never came
   back when it was asked for 1000 bits a second. The patch `0077` names each fix and its author.
+- A transcode of slides that change every few seconds, beside sound, keeps its first slide in an MP4. It was lost, and all the others
+  showed one slide too early.
 
 ### Security
 

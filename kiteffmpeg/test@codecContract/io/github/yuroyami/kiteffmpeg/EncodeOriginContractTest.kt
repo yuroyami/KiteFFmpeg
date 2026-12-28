@@ -62,6 +62,17 @@ internal class EncodeOriginContractTest {
         assertEquals(List(65) { 400_000 + it * 40_000L }, TranscodeFixtures.decodedFrameTimes(output))
     }
 
+    /** The first of slides that change every 5 s comes out of its encoder behind 20 s of sound, and none may be lost. */
+    @Test
+    fun aTranscodeKeepsTheFirstOfSlowSlides() {
+        val input = path("mkv")
+        val slides = listOf("-f", "lavfi", "-i", "testsrc2=s=64x64:r=1/5:d=60", "-itsoffset", "0.007", "-f", "lavfi", "-i", "sine=r=48000:d=60")
+        MediaOracle.generate(slides + listOf("-c:v", "libvpx", "-c:a", "libvorbis"), input)
+        val output = path("mp4")
+        runBlocking { Transcoder.transcode(input, output, spec = VideoEncoderSpec(CodecId.Mpeg4), audioSpec = AudioEncoderSpec(CodecId.Aac)) }
+        assertEquals(List(12) { it * 5_000_000L }, TranscodeFixtures.decodedFrameTimes(output))
+    }
+
     /** What two drives at the same time do when the later stream wins the race. */
     @Test
     fun aSinkWaitsForTheFirstFrameOfEachEncoder() {

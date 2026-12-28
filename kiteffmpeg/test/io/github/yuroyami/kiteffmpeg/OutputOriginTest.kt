@@ -92,6 +92,20 @@ internal class OutputOriginTest {
         assertEquals(OutputOrigin.HOLD_LIMIT, released().size)
     }
 
+    /** The sound beside slides that change slowly has far more packets than the limit before the first slide is encoded. */
+    @Test
+    fun packetsWithATimeAreHeldPastTheLimitUntilTheyAreLarge() {
+        fun held(bytes: Int): Int {
+            val origin = OutputOrigin<String> { }
+            origin.addLane(awaited = true, patienceMicros = Long.MAX_VALUE)
+            val sound = origin.addLane(awaited = true)
+            return (1..5_000).first { origin.hold(sound, "A$it", it * 21_333L, it * 21_333L, bytes) || it == 5_000 }
+        }
+        assertEquals(5_000, held(bytes = 300))
+        assertEquals(OutputOrigin.HOLD_LIMIT, held(bytes = 1_000_000))
+        assertEquals(2048, held(bytes = 32 * 1024))
+    }
+
     /** An encoded frame takes part through its own time, which wins when it is earlier. */
     @Test
     fun anEncodedFrameDecidesWhenItShowsFirst() {

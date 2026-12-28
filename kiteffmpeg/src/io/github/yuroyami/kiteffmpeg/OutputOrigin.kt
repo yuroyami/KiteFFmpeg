@@ -43,6 +43,10 @@ internal class OutputOrigin<P : Any>(private val free: (P) -> Unit) {
     private val lanes = ArrayList<Lane>()
     private var held = ArrayList<Held<P>>()
 
+    /** The size of the held packets, and how many of them are of a stream that has shown no time. */
+    private var heldBytes = 0L
+    private var untimed = 0
+
     /** The earliest and the latest decode time the held packets carry, in microseconds. */
     private var decodedFrom = Long.MAX_VALUE
     private var decodedTo = Long.MIN_VALUE
@@ -69,14 +73,17 @@ internal class OutputOrigin<P : Any>(private val free: (P) -> Unit) {
 
     /**
      * Holds [packet] of [lane], which shows from [shownMicros], or [NOTHING] when it shows nothing,
-     * and decodes at [decodedMicros], or [NOTHING] when no time says. Returns true when the origin
-     * can now be settled. Only before [isSettled]; afterwards a packet is written at once.
+     * and decodes at [decodedMicros], or [NOTHING] when no time says. It has [bytes]. Returns true when the
+     * origin can now be settled. Only before [isSettled]; afterwards a packet is written at once.
      */
-    fun hold(lane: Int, packet: P, shownMicros: Long, decodedMicros: Long): Boolean {
+    fun hold(lane: Int, packet: P, shownMicros: Long, decodedMicros: Long, bytes: Int = 0): Boolean {
         check(!isSettled) { "the origin is settled, so packets are written rather than held" }
         val stream = lanes[lane]
         held += Held(lane, packet)
+        heldBytes += bytes
         note(stream, shownMicros, decodedMicros)
+        // The packets of an encoder come without one here, because its frames have told theirs.
+        if (decodedMicros == NOTHING && stream.earliest == Long.MAX_VALUE) untimed++
         return isReady()
     }
 
@@ -102,8 +109,9 @@ internal class OutputOrigin<P : Any>(private val free: (P) -> Unit) {
     }
 
     private fun isReady(): Boolean {
-        // Packets that carry no time at all bound the wait by their number instead.
-        if (held.size >= HOLD_LIMIT) return true
+        // Packets that carry no time at all bound the wait by their number instead. The others can wait long beside slides
+        // that change every few seconds, whose encoder gives the first one late.
+        if (untimed >= HOLD_LIMIT || held.size >= HOLD_LIMIT && heldBytes >= HOLD_BYTES) return true
         val earliest = earliest()
         val waiting = lanes.filter { it.awaited && !it.settled }
         if (waiting.isEmpty() && (earliest != Long.MAX_VALUE || lanes.any { it.awaited })) return true
@@ -171,5 +179,8 @@ internal class OutputOrigin<P : Any>(private val free: (P) -> Unit) {
 
         /** How many packets are held at most, for packets that carry no time to measure that second by. */
         const val HOLD_LIMIT: Int = 1024
+
+        /** How many bytes the held packets can have once there are more than [HOLD_LIMIT] of them. */
+        const val HOLD_BYTES: Long = 64L * 1024 * 1024
     }
 }

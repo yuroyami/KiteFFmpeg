@@ -242,7 +242,7 @@ public actual class MediaSink internal constructor(
      * it once every audio and video stream has shown its earliest time. Under [muxLock].
      */
     internal fun holdPacket(writer: HeldPacketWriter, lane: Int, packet: PacketHandle, shownMicros: Long, decodedMicros: Long) {
-        if (origin.hold(lane, HeldPacket(writer, packet), shownMicros, decodedMicros)) settleOrigin()
+        if (origin.hold(lane, HeldPacket(writer, packet), shownMicros, decodedMicros, packet.size)) settleOrigin()
     }
 
     /**
