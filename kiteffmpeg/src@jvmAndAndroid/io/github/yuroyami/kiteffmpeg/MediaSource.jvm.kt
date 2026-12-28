@@ -269,7 +269,7 @@ public actual class MediaSource internal constructor(
         fillsTimes: Boolean = false,
         /** Where the frames that the caller needs end, from the start of the content. A packet from there on may lack its key. */
         neededUntil: Long = Long.MAX_VALUE,
-        onDecoding: (Int) -> Unit = {},
+        onDecoding: (PacketHandle, StreamInfo) -> Unit = { _, _ -> },
     ) {
         val all = decode + copy
         require(all.isNotEmpty()) { "Need at least one stream to demux" }
@@ -360,7 +360,7 @@ public actual class MediaSource internal constructor(
         frame: Frame,
         clock: ContinuousClock?,
         ahead: WaitingPackets,
-        onDecoding: (Int) -> Unit,
+        onDecoding: (PacketHandle, StreamInfo) -> Unit,
         onFrame: suspend (Frame) -> Unit,
         onPacket: suspend (PacketHandle, StreamInfo) -> Unit,
     ) {
@@ -401,7 +401,7 @@ public actual class MediaSource internal constructor(
                 if (copyInfo != null) onPacket(handle, copyInfo)
                 if (decoder != null) {
                     (clock ?: mender.clock)?.let { if (it.misplaces(decoder.stream, handle.pts, handle.dts)) handle.pts = FrameInfo.NOPTS }
-                    onDecoding(index)
+                    onDecoding(handle, decoder.stream)
                     val damaged = handle.isDamaged
                     if (damaged) noteCorruptData { damagedPacket(index) }
                     val start = decoder.clearStart

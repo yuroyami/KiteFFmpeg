@@ -19,7 +19,7 @@ internal typealias MediaRead = suspend (
     decode: List<StreamInfo>,
     copy: List<StreamInfo>,
     how: DecodeOptions,
-    onDecoding: (Int) -> Unit,
+    onDecoding: (PacketHandle, StreamInfo) -> Unit,
     onFrame: suspend (Frame) -> Unit,
     onPacket: suspend (PacketHandle, StreamInfo) -> Unit,
 ) -> Unit
@@ -35,7 +35,7 @@ internal class SharedRead(private val source: MediaSource, private val endMicros
         val decode: List<StreamInfo>,
         val copy: List<StreamInfo>,
         val how: DecodeOptions,
-        val onDecoding: (Int) -> Unit,
+        val onDecoding: (PacketHandle, StreamInfo) -> Unit,
     ) {
         val steps = Channel<Step>(Channel.RENDEZVOUS)
 
@@ -103,7 +103,7 @@ internal class SharedRead(private val source: MediaSource, private val endMicros
         copy = shares.flatMap { it.copy }.distinctBy { it.index },
         how = shares.first().how,
         neededUntil = endMicros,
-        onDecoding = { index -> shares.forEach { if (it.decodes(index)) it.onDecoding(index) } },
+        onDecoding = { packet, stream -> shares.forEach { if (it.decodes(stream.index)) it.onDecoding(packet, stream) } },
         onFrame = { received ->
             inMemory(received) { frame ->
                 frame.use { hand(shares.filter { it.decodes(frame.info.streamIndex) }) { Step(frame.copy(), null, null) } }

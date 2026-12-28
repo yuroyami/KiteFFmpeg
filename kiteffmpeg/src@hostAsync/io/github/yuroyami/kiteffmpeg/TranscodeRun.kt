@@ -371,7 +371,7 @@ private class TranscodeRun(
             /* copy = */ (listOfNotNull(streams.video) + streams.audio + streams.subtitles + streams.copied)
                 .filter { it.index in outputs.copies || it.index in outputs.subtitleConversions },
             /* how = */ DecodeOptions(request.videoDecoding, threadCount = request.threadCount, hardwareDevice = request.hardwareDevice),
-            /* onDecoding = */ { sent += it },
+            /* onDecoding = */ ::noteSent,
             /* onFrame = */ { received ->
                 val info = received.info
                 decoded += info.streamIndex
@@ -425,7 +425,17 @@ private class TranscodeRun(
         else rescaleQ(info.duration, info.timeBase, Rational.Microseconds)
 
     /**
-     * Fails when an encoded stream had packets and not one frame came out of them. Its damage was
+     * Notes that [packet] goes to the decoder of [stream]. One from before the cut says nothing of what the cut holds: the last
+     * pictures of a clip can lie at the end of a longer song, where a seek lands among them and behind their keyframe.
+     */
+    private fun noteSent(packet: PacketHandle, stream: StreamInfo) {
+        val isBefore = startMicros > 0L && packet.pts != FrameInfo.NOPTS &&
+            source.toRelativeMicros(packet.pts, stream.timeBase) + packet.lastsMicros(stream) <= startMicros
+        if (!isBefore) sent += stream.index
+    }
+
+    /**
+     * Fails when an encoded stream had packets in the cut and not one frame came out of them. Its damage was
      * skipped as the caller asked, but an output without the stream is not what anybody asked for,
      * and FFmpeg's command line fails there too (#372).
      */

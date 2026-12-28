@@ -11,7 +11,7 @@ internal actual suspend fun MediaSource.demux(
     copy: List<StreamInfo>,
     how: DecodeOptions,
     neededUntil: Long,
-    onDecoding: (Int) -> Unit,
+    onDecoding: (PacketHandle, StreamInfo) -> Unit,
     onFrame: suspend (Frame) -> Unit,
     onPacket: suspend (PacketHandle, StreamInfo) -> Unit,
 ): Unit = demuxRouted(decode, copy, onFrame, onPacket, how, mendsClock = true, fillsTimes = copy.copiesPictures, neededUntil = neededUntil, onDecoding = onDecoding)

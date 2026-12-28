@@ -34,11 +34,16 @@ class SoundAheadContractTest {
         behindTheirSound(path("mkv").also { TranscodeFixtures.writeVideo(it, Rational(25, 1), List(8) { slide -> slide * 5_000_000L }, oneKeyframe) }, 60)
     }
 
-    /** A film of these pictures and forty seconds of sound. Each picture comes [seconds] after the sound of its time, and the muxer waits for ten of them. */
-    private fun behindTheirSound(film: String, seconds: Int): String {
+    /** Five seconds of pictures with one keyframe, the last forty of them behind forty seconds of sound, as `ffmpeg -i clip -i song out.ts` leaves them. */
+    private val clip: String by lazy {
+        behindTheirSound(generated("-f", "lavfi", "-i", "testsrc2=s=64x64:r=25:d=5", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "250"), 60, "ts", fromPicture = 85)
+    }
+
+    /** A film of these pictures and forty seconds of sound. Each picture from number [fromPicture] on comes [seconds] after the sound of its time, and the muxer waits for ten of them. */
+    private fun behindTheirSound(film: String, seconds: Int, extension: String = "mkv", fromPicture: Int = 0): String {
         val pictures = MediaSource.open(film)
         val sounds = MediaSource.open(generated("-f", "lavfi", "-i", "sine=r=48000:d=40", "-c:a", "aac"))
-        return path("mkv").also { output ->
+        return path(extension).also { output ->
             MediaSink.open(output).use { sink ->
                 val video = checkNotNull(pictures.primaryVideo)
                 val audio = checkNotNull(sounds.primaryAudio)
@@ -47,13 +52,15 @@ class SoundAheadContractTest {
                 pictures.openPacketReader(listOf(video)).use { pictureReader ->
                     sounds.openPacketReader(listOf(audio)).use { soundReader ->
                         var next = pictureReader.read()
+                        var written = 0
                         while (true) {
                             val sound = soundReader.read() ?: break
                             val at = checkNotNull(sound.ptsMicros)
                             sound.use(soundCopy::write)
                             while (true) {
-                                val picture = next?.takeIf { checkNotNull(it.ptsMicros) + seconds * 1_000_000L <= at } ?: break
+                                val picture = next?.takeIf { checkNotNull(it.ptsMicros) + (if (written < fromPicture) 0L else seconds * 1_000_000L) <= at } ?: break
                                 picture.use(pictureCopy::write)
+                                written++
                                 next = pictureReader.read()
                             }
                         }
@@ -186,5 +193,14 @@ class SoundAheadContractTest {
         assertWhole(written("mp4") { Remuxer.join(parts, it) }, 10, "a join")
         val options = TranscodeOptions(VideoEncoderSpec(CodecId.Mpeg4), audioSpec = AudioEncoderSpec(CodecId.Aac), startMicros = 13_000_000L, endMicros = 18_000_000L)
         assertWhole(written("mp4") { Transcoder.transcode(MediaInput.path(song), it, options) }, 5, "an encode")
+    }
+
+    @Test
+    fun aTranscodedCutBehindThePicturesOfATransportStreamHasItsSound() {
+        val options = TranscodeOptions(TranscodeFixtures.videoSpec(Rational(25, 1)), audioSpec = AudioEncoderSpec(CodecId.Aac), startMicros = 32_000_000L, endMicros = 38_000_000L)
+
+        // The seek lands among the pictures at the end of the file, behind their only keyframe, so none of them decodes.
+        val output = written("mp4") { Transcoder.transcode(MediaInput.path(clip), it, options) }
+        assertHeard(output, 0, 6, "a cut behind the pictures")
     }
 }
