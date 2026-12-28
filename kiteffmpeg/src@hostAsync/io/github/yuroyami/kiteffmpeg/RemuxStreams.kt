@@ -51,7 +51,9 @@ internal fun MediaSource.repeatsChapters(stream: StreamInfo): Boolean =
 
 /** True for the data track that states the timecode of the pictures. Its one packet names the first picture of the whole file. */
 internal fun MediaSource.repeatsTimecode(stream: StreamInfo): Boolean =
-    stream.type == MediaType.Data && stream.metadata.timecodeText != null && startTimecode != null
+    stream.isTimecode && startTimecode != null
+
+private val StreamInfo.isTimecode: Boolean get() = type == MediaType.Data && metadata.timecodeText != null
 
 /** Whether a track of one packet, as one of timecodes is, lasts longer than FFmpeg can write into a MOV. */
 private val StreamInfo.outgrowsMov: Boolean
@@ -66,8 +68,6 @@ internal fun List<LeftOutStream>.withTimecodes(timecodes: Set<LeftOutStream>): L
     if (timecodes.isEmpty()) this
     else (filterNot { one -> timecodes.any { it.stream == one.stream && it.input == one.input } } + timecodes).sortedWith(compareBy({ it.input }, { it.stream.index }))
 
-/** One stream of the output: [stream] of input number [input], which is [source]. */
-internal class RemuxTrack(
 /** These and those streams of [copies], each with the number of its input, of which nothing came out because no keyframe was read. */
 internal fun List<LeftOutStream>.withPicturesWithoutKeyframe(copies: List<Triple<StreamInfo, Int, CopyStream>>): List<LeftOutStream> {
     val empty = copies.filter { (_, _, copy) -> copy.lacksKeyframe }.map { (stream, input, _) ->
@@ -76,6 +76,8 @@ internal fun List<LeftOutStream>.withPicturesWithoutKeyframe(copies: List<Triple
     return if (empty.isEmpty()) this else (this + empty).sortedWith(compareBy({ it.input }, { it.stream.index }))
 }
 
+/** One stream of the output: [stream] of input number [input], which is [source]. */
+internal class RemuxTrack(
     val input: Int,
     private val choice: RemuxChoice,
     val stream: StreamInfo,
@@ -297,7 +299,9 @@ private class HeaderTrial(
                 } else {
                     emptyMap()
                 }
-                return HeaderTrial(blurayForm + withoutSecondPass(output.options)) { name }
+                // The one packet of such a track lasts as long as the film it is from, and AVI would state that length.
+                val timecodes = { track: StreamInfo, _: CodecId -> if (name == "avi" && track.isTimecode) "an AVI has no place for a track of timecodes" else null }
+                return HeaderTrial(blurayForm + withoutSecondPass(output.options), timecodes) { name }
             } finally {
                 muxer.free()
             }

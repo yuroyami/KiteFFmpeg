@@ -63,4 +63,16 @@ class UnusualCutsContractTest : ContractFiles() {
             assertTrue(readPackets(output, MediaType.Audio).size > 900)
         }
     }
+
+    /** The timecode of a MOV is one packet that lasts as long as the film, and AVI stated that length for every cut. */
+    @Test
+    fun aCutIntoAnAviStatesItsOwnLength() {
+        val input = generated("mov", *filmed, *encoded, "-timecode", "10:00:00:00", "-video_track_timescale", "25")
+        val output = contractOutput("avi")
+        val told = mutableListOf<LeftOutStream>()
+        runBlocking { Remuxer.remux(input, output, endMicros = 8_000_000L, onStreamLeftOut = told::add) }
+        val length = MediaSource.open(output).use { checkNotNull(it.durationMicros) }
+        assertTrue(length in 7_900_000L..8_100_000L, "$length us")
+        assertEquals(listOf(MediaType.Data), told.map { it.stream.type })
+    }
 }
