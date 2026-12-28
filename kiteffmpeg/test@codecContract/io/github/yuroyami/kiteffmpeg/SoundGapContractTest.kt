@@ -20,14 +20,21 @@ class SoundGapContractTest {
         paths.clear()
     }
 
-    private val sound = arrayOf("-f", "lavfi", "-i", "sine=r=48000:d=8", "-af", "aselect='lt(t,1)+gte(t,6)'", "-c:a", "aac")
+    /** Three seconds of sound, of which the last two come five seconds late. The `aselect` of FFmpeg 8.0.1 drops nothing. */
+    private val sound = arrayOf("-f", "lavfi", "-i", "sine=r=48000:d=3", "-af", "asetpts='PTS+if(gte(T,1),5/TB,0)'", "-c:a", "aac")
 
     /** Eight seconds with a keyframe each second, and no sound from 1 to 6 s. */
     private val film: String by lazy {
-        generated("mp4", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=8", *sound, "-c:v", "libx264", "-g", "25", "-sc_threshold", "0", "-pix_fmt", "yuv420p")
+        withGap("mp4", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=8", *sound, "-c:v", "libx264", "-g", "25", "-sc_threshold", "0", "-pix_fmt", "yuv420p")
     }
 
     private fun generated(extension: String, vararg arguments: String): String = path(extension).also { MediaOracle.generate(listOf(*arguments), it) }
+
+    /** The film of another version of `ffmpeg` can lack the gap, and a test of it would then say something else. */
+    private fun withGap(extension: String, vararg arguments: String): String = generated(extension, *arguments).also { file ->
+        val gaps = times(file, MediaType.Audio).zipWithNext().filter { (a, b) -> b - a > 0.1 }
+        assertTrue(gaps.size == 1 && abs(gaps[0].second - gaps[0].first - 5.0) < 0.1, "ffmpeg made a film with these gaps in its sound: $gaps")
+    }
 
     private fun written(extension: String, copy: suspend (MediaOutput) -> Unit): String = path(extension).also { runBlocking { copy(MediaOutput.path(it)) } }
 
@@ -75,7 +82,7 @@ class SoundGapContractTest {
     /** Nothing but the packet before the gap can say that it is there. It started the output earlier than the cut. */
     @Test
     fun soundAloneKeepsItsGap() {
-        val song = generated("m4a", *sound)
+        val song = withGap("m4a", *sound)
         fun part(start: Long, end: Long) = RemuxInput(MediaInput.path(song), startMicros = start * 1_000_000L, endMicros = end * 1_000_000L)
         for (extension in listOf("m4a", "mka")) {
             for ((start, end) in listOf(0L to 3L, 4L to 7L, 2L to 5L)) {
@@ -93,7 +100,9 @@ class SoundGapContractTest {
     @Test
     fun aLongPacketOfSoundIsNoGap() {
         for ((extension, codec) in listOf("tta" to "tta", "wv" to "wavpack")) {
-            val song = generated(extension, "-f", "lavfi", "-i", "sine=r=48000:d=4", "-c:a", codec)
+            // Without a size, newer versions of ffmpeg write short packets of WavPack.
+            val song = generated(extension, "-f", "lavfi", "-i", "sine=r=48000:d=4", "-c:a", codec, "-frame_size", "48000")
+            assertEquals(4, times(song, MediaType.Audio).size, "the packets of $codec that ffmpeg made")
             val cut = written("mkv") { Remuxer.remux(RemuxInput(MediaInput.path(song), startMicros = 900_000L, endMicros = 3_000_000L), it) }
             assertEquals(3, times(cut, MediaType.Audio).size, codec)
         }
