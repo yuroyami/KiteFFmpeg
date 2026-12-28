@@ -19,7 +19,7 @@ internal fun chainsOf(graph: String): List<ChainText> {
     var inputCount = 0
     var hasFilter = false
     fun end() {
-        if (text.isNotBlank()) chains += ChainText(text.toString().trim(), labels, inputCount)
+        if (text.isNotBlank()) chains += ChainText(text.toString().trimStart().let { it.take(endOf(it, "")) }, labels, inputCount)
         text.clear()
         labels = mutableListOf()
         inputCount = 0
@@ -43,16 +43,27 @@ internal fun relabelled(graph: String, name: (String) -> String?): String = buil
     eachPiece(graph) { piece, isLabel -> append(if (isLabel) name(piece.substring(1, piece.length - 1))?.let { "[$it]" } ?: piece else piece) }
 }
 
+/** Where [text] ends without the space and the [marks] behind it. A backslash makes such a character a part of the last value. */
+private fun endOf(text: String, marks: String): Int {
+    var end = text.length
+    while (end > 0 && (text[end - 1] in " \n\t\r" || text[end - 1] in marks) && !isEscaped(text, end - 1)) end--
+    return end
+}
+
+/** Whether a backslash makes the character of [text] at [index] a plain one. Two of them are a backslash themselves. */
+private fun isEscaped(text: String, index: Int): Boolean {
+    var first = index
+    while (first > 0 && text[first - 1] == '\\') first--
+    return (index - first) % 2 == 1
+}
+
 /** [filter] with [stage] behind it. A text that names its output is read from that name on, and one can end in a `,` or a `;`. */
 internal fun chained(filter: String?, stage: String?): String? {
-    var end = filter?.length ?: 0
-    // A backslash makes a comma a part of the last value.
-    while (end > 0 && (filter!![end - 1].isWhitespace() || filter[end - 1] in ",;") && filter.getOrNull(end - 2) != '\\') end--
-    val text = filter?.take(end)?.ifEmpty { null } ?: return stage
+    val text = filter?.take(endOf(filter, ",;"))?.ifEmpty { null } ?: return stage
     if (stage == null) return text
     // The new end is the output now, so the old one gives its name up. It can stand in any chain.
     if (chainsOf(text).any { "out" in it.labels }) return relabelled(text) { if (it == "out") "filtered" else null } + ";[filtered]$stage"
-    if (!text.endsWith(']')) return "$text,$stage"
+    if (!text.endsWith(']') || isEscaped(text, text.lastIndex)) return "$text,$stage"
     return "$text;${text.substring(text.lastIndexOf('['))}$stage"
 }
 

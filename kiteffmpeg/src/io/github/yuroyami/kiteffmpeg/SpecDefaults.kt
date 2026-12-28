@@ -63,8 +63,22 @@ internal fun fitInside(width: Int, height: Int, limit: VideoSize): VideoSize {
 
 /** [filter] with [stage] after it. A graph that names its output is read from that name on. */
 internal fun chained(filter: String?, stage: String): String {
-    val graph = filter?.trimEnd() ?: return stage
-    return if (graph.endsWith(']')) "$graph;${graph.substring(graph.lastIndexOf('['))}$stage" else "$graph,$stage"
+    val graph = filter?.let(::withoutSpaceBehind) ?: return stage
+    return if (graph.endsWith(']') && !isEscaped(graph, graph.lastIndex)) "$graph;${graph.substring(graph.lastIndexOf('['))}$stage" else "$graph,$stage"
+}
+
+/** [filter] without the space at its end that FFmpeg cuts off. A space behind a backslash is a part of the last value. */
+internal fun withoutSpaceBehind(filter: String): String {
+    var end = filter.length
+    while (end > 0 && filter[end - 1] in " \n\t\r" && !isEscaped(filter, end - 1)) end--
+    return filter.substring(0, end)
+}
+
+/** Whether a backslash makes the character of [filter] at [index] a plain one. Two of them are a backslash themselves. */
+internal fun isEscaped(filter: String, index: Int): Boolean {
+    var first = index
+    while (first > 0 && filter[first - 1] == '\\') first--
+    return (index - first) % 2 == 1
 }
 
 /** What an audio encoder takes, in its own order. An empty list says that it names nothing, so anything may do. */

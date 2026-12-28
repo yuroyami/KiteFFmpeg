@@ -75,8 +75,8 @@ internal fun staysStored(videoFilter: String?): Boolean = videoFilter?.endsWith(
 internal const val STAYS_STORED: String = "null@stored"
 
 /** [filter] with [stage] in front of it. A graph that names its input gets the result under another name. */
-private fun behind(stage: String, filter: String?): String {
-    val graph = filter?.trim()?.takeIf { it.isNotEmpty() } ?: return stage
+internal fun behind(stage: String, filter: String?): String {
+    val graph = filter?.trimStart()?.let(::withoutSpaceBehind)?.takeIf { it.isNotEmpty() } ?: return stage
     return if (INPUT_LABEL in graph) "$INPUT_LABEL$stage[upright];${graph.replace(INPUT_LABEL, "[upright]")}" else "$stage,$graph"
 }
 

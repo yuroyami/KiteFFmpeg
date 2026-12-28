@@ -14,7 +14,16 @@ import kotlin.test.assertTrue
 internal class FilterValueContractTest {
     /** None of the values is a colour, so `pad` says in its refusal which text it got. A filter stands on each side of it. */
     private fun assertStaysOneValue(value: String) {
-        val filter = "null,pad=16:16:0:0:${escapeFilterValue(value)},null"
+        val step = "pad=16:16:0:0:${escapeFilterValue(value)}"
+        assertReads("null,$step,null", value)
+        // The library puts stages of its own around the filter of the caller.
+        assertReads(chained(step, "scale=8:8"), value)
+        assertReads(chained("$step \t\n", "scale=8:8"), value)
+        assertReads(behind("hflip", step), value)
+        assertReads(turnedBehind("[in]split[a][b];[b]palettegen[p];[a]$step[c];[c][p]paletteuse", "hflip"), value)
+    }
+
+    private fun assertReads(filter: String, value: String) {
         val failure = assertFailsWith<FFmpegException>("FFmpeg took $filter") { video(filter) }
         val expected = "Unable to parse \"color\" option value \"$value\" as color"
         assertTrue(failure.logged.any { it.message == expected }, "$filter gave ${failure.logged.map { it.message }}")
@@ -27,7 +36,7 @@ internal class FilterValueContractTest {
     @Test
     fun aValueReachesTheFilterAsItIs() {
         val values = listOf(
-            "plain", "0x11FF2", "12:30", "C:\\dir", "it's", "a,b", "a;b", "[a]", "a=b", "two words", " spaces ", "  ", "\ttab\n\t", "\\", "\\\\", "'", "''",
+            "plain", "0x11FF2", "12:30", "C:\\dir", "it's", "a,b", "a;b", "[a]", "a]", "[a", "[c]paletteuse", "a\\]", "a=b", "two words", " spaces ", "  ", "\ttab\n\t", "\\", "\\\\", "'", "''",
             "end\\", "end\\ ", "end'", "blac'k,hflip", "blac\\'k,hflip", "'\\'',hflip", "%{pts}", "caf\u00e9 \u65e5\u672c", "$",
         )
         values.forEach(::assertStaysOneValue)

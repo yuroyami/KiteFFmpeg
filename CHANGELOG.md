@@ -428,8 +428,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A text in a typed filter step stays one value. A quote in it ended the value, so the rest was read as more filters, and `curves` and
   `loudnorm` can write a file. An app was affected when it passed text from outside to `Pad`, `DrawBox`, `Rotate`, `Fade`, `SetPts`,
   `Pan`, `AudioFormat`, `Format` or `escapeFilterValue`. The text that `compile()` gives has backslashes and no quotes now, and
-  a `:`, an apostrophe or a space at an end reaches the filter as it is. A colour with other characters than letters, digits, `#`, `@` and
-  `.` throws `IllegalArgumentException`.
+  a `:`, an apostrophe or a space at an end reaches the filter as it is, also where the library adds a stage of its own for `maxSize` or
+  the orientation. A colour with other characters than letters, digits, `#`, `@` and `.` throws `IllegalArgumentException`.
 - The web modules have a C stack of 1 MB. The modules `kite` and `kite-full` had 64 KB, and a crafted 10-bit or 12-bit HEVC picture with
   film grain took 69 KB, so the decode wrote over other data of the module. Each instance takes 1 MB more memory.
 - On a desktop JVM, the library loads from an absolute folder of `java.library.path` only. The default path of macOS and Windows ends

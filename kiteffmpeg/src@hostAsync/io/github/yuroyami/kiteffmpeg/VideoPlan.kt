@@ -76,15 +76,15 @@ internal fun VideoPlan.turnedUpright(stream: StreamInfo): VideoPlan {
 }
 
 /** [filter] with [turn] after it. FFmpeg turns no picture with a palette, so one that gets its own is turned before that. */
-private fun turnedBehind(filter: String?, turn: String): String {
+internal fun turnedBehind(filter: String?, turn: String): String {
     val pictures = filter?.let(PALETTE_USE::find)?.groups?.get(1) ?: return chained(filter?.ifBlank { null }, turn)
     // In front of the chain with the palette. An output without a name is read from the last chain alone.
-    val chain = filter.lastIndexOf(';', pictures.range.first) + 1
+    val chain = (pictures.range.first downTo 0).firstOrNull { filter[it] == ';' && !isEscaped(filter, it) }?.plus(1) ?: 0
     return filter.replaceRange(pictures.range, "[upright]").replaceRange(chain, chain, "${pictures.value}$turn[upright];")
 }
 
-/** The label of the pictures that `paletteuse` reads. The label of the palette can follow it. */
-private val PALETTE_USE = Regex("""(\[[^\[\]]+])\s*(?:\[[^\[\]]+]\s*)?paletteuse\b""")
+/** The label of the pictures that `paletteuse` reads. The label of the palette can follow it. A bracket behind a backslash is text. */
+private val PALETTE_USE = Regex("""(\[[^\[\]\\]+])\s*(?:\[[^\[\]\\]+]\s*)?paletteuse\b""")
 
 /**
  * The rate FFmpeg takes for [stream], or else its average, or else 25, as for a stream of raw pictures.
