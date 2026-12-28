@@ -68,8 +68,8 @@ jobs:
   macos-arm64:
     name: macOS arm64 (vendored LGPL FFmpeg, the ratchets)
     runs-on: macos-latest
-    # Sized for a cold-cache build of the vendored tree from source. Matches the vendored-lgpl job.
-    timeout-minutes: 90
+    # A cold-cache build of the vendored tree from source, and room for a slow machine. Matches vendored-lgpl.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
       # This job saves the toolchain cache of its machine type, in its last step.
@@ -851,7 +851,7 @@ jobs:
   vendored-lgpl:
     name: macOS arm64 (vendored LGPL FFmpeg, the shipped profile)
     runs-on: macos-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/toolchain-cache
