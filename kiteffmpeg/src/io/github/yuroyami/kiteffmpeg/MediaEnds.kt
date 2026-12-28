@@ -88,7 +88,7 @@ internal class OutputEnd(
 }
 
 internal fun inputAt(path: String, options: Map<String, String>, interrupt: OpenInterrupt = OpenInterrupt()): InputEnd =
-    InputEnd(withoutPassword(path), path, interrupt) { interrupt -> MediaSource.open(path, options, interrupt) }
+    InputEnd(addressForMessage(path), path, interrupt) { interrupt -> MediaSource.open(path, options, interrupt) }
 
 internal fun inputFrom(
     source: () -> MediaByteSource,
@@ -97,7 +97,7 @@ internal fun inputFrom(
     mimeType: String? = null,
     nestedOpener: MediaByteOpener? = null,
     interrupt: OpenInterrupt = OpenInterrupt(),
-): InputEnd = InputEnd(url ?: "the caller's byte source", null, interrupt) { interrupt ->
+): InputEnd = InputEnd(url?.let { addressForMessage(it, isPath = false) } ?: "the caller's byte source", null, interrupt) { interrupt ->
     MediaSource.open(source(), options, interrupt, url, mimeType, nestedOpener)
 }
 

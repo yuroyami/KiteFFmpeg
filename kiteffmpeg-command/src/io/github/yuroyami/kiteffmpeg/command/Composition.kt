@@ -402,7 +402,7 @@ internal class Composition(
     }
 
     private fun shaperOf(run: Run, index: Int, stream: StreamInfo, first: FrameInfo?): Shaper {
-        val name = "stream ${stream.index} of ${run.pads[index].input.address}"
+        val name = "stream ${stream.index} of ${addressForMessage(run.pads[index].input.address)}"
         return if (run.track is AudioTrack) {
             SoundShaper(name, AudioInput.of(stream).let { if (first == null) it else it.like(first) })
         } else {

@@ -9,3 +9,16 @@ public class CommandException internal constructor(
 
 internal fun refuse(option: String?, reason: String): Nothing =
     throw CommandException(option, if (option == null) reason else "$option: $reason")
+
+/**
+ * [address] as a message names it: without the login, and without all that comes after the first `?` or `#`, which can hold a
+ * signature. A path without `://` stays as it is. KiteFFmpeg does the same in its own messages, with a function that no other
+ * module sees.
+ */
+internal fun addressForMessage(address: String): String {
+    if ("://" !in address || address.startsWith("file:")) return address
+    val end = address.indexOfAny(charArrayOf('?', '#'))
+    return LOGIN.replace(if (end < 0) address else address.substring(0, end), "$1")
+}
+
+private val LOGIN = Regex("(:/+)[^/]*@")

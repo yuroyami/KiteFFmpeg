@@ -217,21 +217,50 @@ class ErrorsTest {
             "https://u:p@ss@h/a@b?c" to "https://h/a@b",
             "\"rtsp://u:p@cam:554/s?x\"." to "\"rtsp://cam:554/s\".",
             "(http://h/a?b=c), then http://u@h/d?e." to "(http://h/a), then http://h/d.",
+            // Only a plain space ends an address without quotes.
+            "open https://h/a\u2028b?token=c failed" to "open https://h/a\u2028b failed",
             // A quote and a space can be part of a quoted address.
             "open 'http://h/a?b='c d' failed" to "open 'http://h/a' failed",
             "open 'http://h/a?b=c d' and 'http://h/e?f'" to "open 'http://h/a' and 'http://h/e'",
             "open 'http://h/a?b=c d" to "open 'http://h/a",
+            "open 'https://h/GetFile('/x')/\$value?access_token=s3cret' of playlist 0" to "open 'https://h/GetFile('/x')/\$value' of playlist 0",
+            "'https://h/a, 'b'?c' and\nthe 'next' line" to "'https://h/a, 'b'' and\nthe 'next' line",
+            "'http://h/a?b=c d\nthe 'next' line" to "'http://h/a\nthe 'next' line",
+            "'http://proxy/https://u:p@h/a?b=c' end" to "'http://proxy/https://h/a' end",
             // An address in the path of another one.
             "http://proxy/https://u:p@h/a?b=c end" to "http://proxy/https://h/a end",
             "crypto+https://u:p@h/a?b" to "crypto+https://h/a",
         )) assertEquals(safe, withoutAddressSecrets(text), text)
     }
 
+    /** The name of an input or an output in our own messages. */
+    @Test
+    fun aMessageNamesAnAddressWithoutItsSecretsAndAFileAsItIs() {
+        for ((address, safe) in listOf(
+            "https://user:hunter2@media.example/film.mkv?X-Amz-Signature=s3cret" to "https://media.example/film.mkv",
+            "https://media.example/a b?token=s3cret now" to "https://media.example/a b",
+            "https://media.example/#token=s3cret" to "https://media.example/",
+            "https://user:p@ss@media.example" to "https://media.example",
+            "https://media.example/user@home/a" to "https://media.example/user@home/a",
+            "crypto+https://u:p@h/https://v:q@i/a?b" to "crypto+https://h/https://i/a",
+            "concat:https://u:p@h/a|https://v:q@h/b?c" to "concat:https://h/a|https://h/b",
+            "https:/u:p@h/a?token=s3cret" to "https:/h/a",
+            "/films/what? #1 a@b.mkv" to "/films/what? #1 a@b.mkv",
+            "C:\\films\\what#1.mkv" to "C:\\films\\what#1.mkv",
+            "file:///films/what?.mkv" to "file:///films/what?.mkv",
+            "pipe:0" to "pipe:0",
+        )) assertEquals(safe, addressForMessage(address), address)
+        assertEquals("film.m3u8", inputFrom({ error("not opened") }, url = "film.m3u8?token=s3cret").name)
+        assertEquals("/films/what?.mkv", inputAt("/films/what?.mkv", emptyMap()).name)
+    }
+
     /** The text comes from the media, so its length has to cost linear time. */
     @Test
     fun aLongHostileLineIsCutInOnePass() {
-        for (piece in listOf("'x://", "://", "x://a@", "'", "?", "x://a?'")) {
+        for (piece in listOf("'x://", "://", "x://a@", "'", "?", "x://a?'", "'x://a\n", "'x://a://", "'x://a' ")) {
             val _ = withoutAddressSecrets(piece.repeat(400_000 / piece.length))
+            val _ = withoutAddressSecrets("a@" + piece.repeat(400_000 / piece.length))
+            val _ = withoutAddressSecrets("'x://" + piece.repeat(400_000 / piece.length))
         }
     }
 }

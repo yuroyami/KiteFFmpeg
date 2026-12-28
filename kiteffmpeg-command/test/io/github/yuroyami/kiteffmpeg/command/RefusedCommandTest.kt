@@ -28,6 +28,16 @@ class RefusedCommandTest {
         }
     }
 
+    /** The output can be the address of a server, with a login and a signature. */
+    @Test
+    fun aRefusalShowsNoSecretOfAnAddress() {
+        val address = "https://user:hunter2@host.example/out.zzz?sig=s3cret"
+        for (command in listOf("-i in.mp4 $address", "-i in.mp4 -an -vn -sn $address")) {
+            val message = refused(command).message.orEmpty()
+            assertTrue("https://host.example/out.zzz" in message && "hunter2" !in message && "s3cret" !in message, message)
+        }
+    }
+
     /** The usual pixel format would drop what the archive is for. */
     @Test
     fun ffv1NeedsAPixelFormat() = assertEquals("-c:v", refused("-i in.mov -an -c:v ffv1 out.mkv").option)

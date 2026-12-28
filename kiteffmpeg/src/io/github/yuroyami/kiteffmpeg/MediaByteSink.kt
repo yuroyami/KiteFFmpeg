@@ -83,9 +83,10 @@ private const val AVERROR_INVALIDDATA = -1094995529
  */
 internal fun outputAllocFailure(failure: FFmpegException, format: String?, path: String?): FFmpegException {
     if (failure.code != AVERROR_EINVAL) return failure
+    val file = path?.let(::addressForMessage).orEmpty().substringAfterLast('/')
     val what = when {
         format != null -> "the output format \"$format\""
-        path != null && '.' in path.substringAfterLast('/') -> "the extension \".${path.substringAfterLast('.')}\""
+        '.' in file -> "the extension \".${file.substringAfterLast('.')}\""
         else -> "an output with no format and no extension"
     }
     return retyped(failure, FFmpegError.MuxerNotFound(failure.code, "This build has no muxer for $what. It writes ${FFmpeg.components(FFmpegComponent.Muxers).joinToString()}"))
@@ -156,14 +157,6 @@ private fun lacksDescription(line: String): Boolean =
 
 /** Whether [path] is the address of an RTSP server. */
 internal fun isRtsp(path: String): Boolean = path.startsWith("rtsp://", ignoreCase = true) || path.startsWith("rtsps://", ignoreCase = true)
-
-/** [address] without the user and the password that it can carry, for a message. */
-internal fun withoutPassword(address: String): String {
-    val start = address.indexOf("://").let { if (it < 0) return address else it + 3 }
-    val end = address.indexOfAny(charArrayOf('/', '?', '#'), start).let { if (it < 0) address.length else it }
-    val at = address.lastIndexOf('@', end - 1)
-    return if (at < start) address else address.substring(0, start) + address.substring(at + 1)
-}
 
 /**
  * Whether [line] is a muxer refusing a stream's codec: the generic "codec not currently supported

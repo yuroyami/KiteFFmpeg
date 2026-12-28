@@ -523,9 +523,9 @@ public class FFmpegException : RuntimeException {
  * message of an exception to its log and to a crash service, and these parts can hold a password or a
  * signature. The host and the path stay, because they say what failed.
  *
- * [text] can come from the media, so this is one pass over it. An address in quotes ends at a quote that
- * punctuation, a space or the end of the text follows, or with the text. Any other one ends at a space,
- * without the punctuation before it.
+ * [text] can come from the media, so this is one pass over it. An address can hold a quote, so one in quotes ends
+ * at the last quote before the next address or the end of the line, and what stands in between can get lost with
+ * its query. Any other one ends at a space, without the punctuation before it.
  */
 internal fun withoutAddressSecrets(text: String): String {
     var separator = text.indexOf("://")
@@ -535,13 +535,13 @@ internal fun withoutAddressSecrets(text: String): String {
     while (separator >= 0) {
         val host = separator + 3
         var scheme = separator
-        while (scheme > copied && (text[scheme - 1].isLetterOrDigit() || text[scheme - 1] in "+-.")) scheme--
+        while (scheme > copied && isInScheme(text[scheme - 1])) scheme--
         val quote = if (scheme > copied) text[scheme - 1].takeIf { it in "'\"" } else null
         var end = host
         if (quote != null) {
-            while (end < text.length && !(text[end] == quote && (end + 1 == text.length || text[end + 1] in " \t\n,.;:)]"))) end++
+            end = quotedEnd(text, quote, host)
         } else {
-            while (end < text.length && !text[end].isWhitespace()) end++
+            while (end < text.length && text[end] !in " \t\r\n") end++
             while (end > host && text[end - 1] in "'\",.;:)]>") end--
         }
         // The path of an address can hold another address, so each one before the query loses its login.
@@ -550,7 +550,8 @@ internal fun withoutAddressSecrets(text: String): String {
         while (true) {
             var authority = at
             while (authority < end && text[authority] !in "/?#") authority++
-            val login = text.lastIndexOf('@', authority - 1)
+            var login = authority - 1
+            while (login >= at && text[login] != '@') login--
             if (login >= at) at = login + 1
             var path = authority
             while (path < end && text[path] !in "?#" && !text.startsWith("://", path)) path++
@@ -564,6 +565,46 @@ internal fun withoutAddressSecrets(text: String): String {
     }
     return result.append(text, copied, text.length).toString()
 }
+
+/** Where the address in [quote]s ends whose host is at [host] of [text], or the end of the line when nothing closes it. */
+private fun quotedEnd(text: String, quote: Char, host: Int): Int {
+    var last = -1
+    var before = -1
+    for (at in host until text.length) {
+        val char = text[at]
+        when {
+            char == '\n' || char == '\r' -> return if (last < 0) at else last
+            char == quote -> {
+                before = last
+                last = at
+            }
+            last >= 0 && text.startsWith("://", at) -> {
+                // The quote that opens the next address does not close this one.
+                val opens = at - last in 2..MAX_SCHEME && (last + 1 until at).all { isInScheme(text[it]) }
+                if (!opens) return last
+                if (before >= 0) return before
+                last = -1
+            }
+        }
+    }
+    return if (last < 0) text.length else last
+}
+
+private const val MAX_SCHEME = 40
+
+private fun isInScheme(char: Char): Boolean = char.isLetterOrDigit() || char in "+-."
+
+/**
+ * [address], one whole address or path, as a message of ours names it: without the login, and without all that comes after
+ * the first `?` or `#`. The name of a file on this machine keeps both signs, and [isPath] is false where the text is no path.
+ */
+internal fun addressForMessage(address: String, isPath: Boolean = true): String {
+    if (isPath && (address.startsWith("file:") || "://" !in address && localFileOf(address) != null)) return address
+    val end = address.indexOfAny(charArrayOf('?', '#'))
+    return LOGIN.replace(if (end < 0) address else address.substring(0, end), "$1")
+}
+
+private val LOGIN = Regex("(:/+)[^/]*@")
 
 /**
  * Why a decoder could not be opened, in words the caller can act on.

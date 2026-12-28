@@ -140,7 +140,7 @@ public object KiteFFmpegWeb {
         val running = inFlight ?: startLoad(address)
         if (running.url != address) {
             throw IllegalStateException(
-                "a load of ${running.url} is still in flight, so $address was not fetched. The codec " +
+                "a load of ${addressForMessage(running.url)} is still in flight, so ${addressForMessage(address)} was not fetched. The codec " +
                     "module owns FFmpeg's global codec registry, so a page loads one: await the " +
                     "first load, or load the same address.",
             )
@@ -510,7 +510,7 @@ private suspend fun awaitModule(url: String, promise: Promise<JsAny>): JsAny =
             },
             onRejected = { error ->
                 if (continuation.isActive) {
-                    val failure = FFmpegException(FFmpegError.Io(0, "the codec module at $url did not load: $error"))
+                    val failure = FFmpegException(FFmpegError.Io(0, "the codec module at ${addressForMessage(url)} did not load: ${withoutAddressSecrets(error.toString())}"))
                     continuation.resumeWith(Result.failure(failure))
                 }
                 error

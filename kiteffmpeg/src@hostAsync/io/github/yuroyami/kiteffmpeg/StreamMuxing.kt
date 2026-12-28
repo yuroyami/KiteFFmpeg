@@ -27,7 +27,7 @@ internal fun SegmentedStream.muxerPath(folder: String?): String {
     val file = if (format == StreamFormat.Hls) "${name}_%v.m3u8" else mainFile
     if (folder == null) return file
     if (format == StreamFormat.Hls && '%' in folder) {
-        throw FFmpegException(FFmpegError.InvalidArgument(0, "FFmpeg reads a % in the folder of an HLS stream as a pattern, so choose another folder than ${withoutAddressSecrets(folder)}"))
+        throw FFmpegException(FFmpegError.InvalidArgument(0, "FFmpeg reads a % in the folder of an HLS stream as a pattern, so choose another folder than ${addressForMessage(folder)}"))
     }
     return forwardSlashes(streamPath(folder, this)).removeSuffix(mainFile) + file
 }

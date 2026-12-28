@@ -54,7 +54,7 @@ internal val SHAPING = setOf("framerate", "video_size", "pixel_format", "sample_
 private suspend fun InputLine.requireOptionsTaken() {
     if (options.keys.none { it in SHAPING }) return
     val unused = MediaSource.probeIn { MediaSource.probe(address, demuxOptions, it) }.unusedOpenOptions.firstOrNull { it in SHAPING } ?: return
-    refuse(words[unused] ?: "-$unused", "the format of $address does not take it")
+    refuse(words[unused] ?: "-$unused", "the format of ${addressForMessage(address)} does not take it")
 }
 
 private suspend fun CommandJob.Transcode.options(): TranscodeOptions {
@@ -105,12 +105,12 @@ private suspend fun InputPart.pickedStreams(): List<StreamInfo>? {
     val streams = MediaSource.probeIn { MediaSource.probe(line.address, line.demuxOptions, it) }.streams
     return picks.flatMap { pick ->
         val found = pick.of(streams)
-        if (found.isEmpty() && !pick.isOptional) refuse("-map", "${line.address} has no such stream: ${pick.text}")
+        if (found.isEmpty() && !pick.isOptional) refuse("-map", "${addressForMessage(line.address)} has no such stream: ${pick.text}")
         if (pick is PartPick.Named && pick.forOne != null && found.groupBy { it.type }.any { it.value.size > 1 }) {
-            refuse(pick.forOne, "${line.address} has several such streams. Name each in a -map of its own")
+            refuse(pick.forOne, "${addressForMessage(line.address)} has several such streams. Name each in a -map of its own")
         }
         found
-    }.distinctBy { it.index }.ifEmpty { refuse(null, "${line.address} has no stream that the output takes") }
+    }.distinctBy { it.index }.ifEmpty { refuse(null, "${addressForMessage(line.address)} has no stream that the output takes") }
 }
 
 private fun PartPick.of(streams: List<StreamInfo>): List<StreamInfo> = when (this) {

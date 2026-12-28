@@ -17,7 +17,7 @@ public actual object TagEditor {
 
     @Throws(FFmpegException::class, CancellationException::class)
     public actual suspend fun write(path: String, changes: TagUpdate, inPlace: Boolean, dispatcher: CoroutineDispatcher?): TagWrite {
-        val file = localFileOf(path) ?: throw refusedTags("Tags can be changed in a file on this machine only, and ${withoutAddressSecrets(path)} is none")
+        val file = localFileOf(path) ?: throw refusedTags("Tags can be changed in a file on this machine only, and ${addressForMessage(path)} is none")
         lateinit var done: TagWrite
         runTranscode<Nothing>(dispatcher ?: blockingDispatcher, onProgress = null) {
             val context = currentCoroutineContext()
