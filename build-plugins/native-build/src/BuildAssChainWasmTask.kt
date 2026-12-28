@@ -81,7 +81,8 @@ open class BuildAssChainWasmTask : BuildStep() {
                 "ass-chain wasm",
                 build,
                 listOf(
-                    source.resolve("configure").absolutePath,
+                    // A relative path, because assert keeps the name of each source in the archive.
+                    source.resolve("configure").relativeTo(build).path,
                     "--prefix=${install.absolutePath}",
                 ) + LIBASS_OPTIONS,
                 toolchain,
