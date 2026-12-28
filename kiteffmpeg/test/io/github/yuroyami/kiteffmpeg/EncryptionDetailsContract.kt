@@ -5,8 +5,10 @@ import io.github.yuroyami.kiteffmpeg.dsl.EncryptionKey
 import kotlin.io.encoding.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** The encryption of streams and packets (#538). */
 @OptIn(KiteFFmpegLowLevelApi::class)
@@ -52,6 +54,43 @@ abstract class EncryptionDetailsContract : BackendContract() {
             assertEquals(listOf<PacketEncryption?>(null, null, null), source.encryptions(source.streams[0]))
         }
         MediaSource.open(SyncBytes(ClosedCaptionFixtures.CAPTIONED)).use { assertNull(it.protectionOf(it.streams[0])) }
+    }
+
+    /** The decoder still holds the last clear pictures when the first packet comes that needs the key. */
+    @Test
+    fun theClearStartOfAFilmDecodesWithoutTheKey() = contract {
+        MediaSource.open(SyncBytes(CLEAR_START)).use { source ->
+            val video = source.streams.single()
+            suspend fun picture(at: Long, pick: FramePick): Long? = source.extractFrame(at, video, pick).use { it.ptsMicros }
+            for (at in 0L until 240_000L step 40_000L) {
+                assertEquals<Long?>(at, picture(at, FramePick.AtOrAfter))
+                assertEquals<Long?>(at, picture(at + 39_000L, FramePick.Shown))
+            }
+            for (pick in FramePick.entries) {
+                val refusal = assertFailsWith<FFmpegException>("$pick") { source.extractFrame(240_000L, video, pick).close() }
+                assertTrue("decryptionKeys" in refusal.error.message, "$pick: ${refusal.error.message}")
+            }
+            source.seekMicros(0L)
+            val times = mutableListOf<Long>()
+            val refusal = assertFailsWith<FFmpegException> { source.decodedFrames(video).collect { frame -> frame.use { times += checkNotNull(it.ptsMicros) } } }
+            assertTrue("decryptionKeys" in refusal.error.message, refusal.error.message)
+            assertEquals(List(6) { it * 40_000L }, times)
+        }
+    }
+
+    /** The decoder has the picture at 200 ms, but nobody can tell what shows before it. */
+    @Test
+    fun aClearPictureDoesNotHideAMissingOneBeforeIt() = contract {
+        MediaSource.open(SyncBytes(CLEAR_BEHIND_A_LOCKED_PICTURE)).use { source ->
+            val video = source.streams.single()
+            suspend fun picture(at: Long, pick: FramePick): Long? = source.extractFrame(at, video, pick).use { it.ptsMicros }
+            assertEquals<Long?>(120_000L, picture(120_000L, FramePick.AtOrAfter))
+            assertEquals<Long?>(120_000L, picture(159_000L, FramePick.Shown))
+            for ((at, pick) in listOf(121_000L to FramePick.AtOrAfter, 160_000L to FramePick.AtOrAfter, 160_000L to FramePick.Shown)) {
+                val refusal = assertFailsWith<FFmpegException>("$pick at $at") { source.extractFrame(at, video, pick).close() }
+                assertTrue("decryptionKeys" in refusal.error.message, "$pick at $at: ${refusal.error.message}")
+            }
+        }
     }
 
     /** The first entry of the table can be clear, and Apple and Audible name their own kinds. */

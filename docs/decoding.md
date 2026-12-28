@@ -161,6 +161,9 @@ val several = DemuxOptions(
 The schemes `cenc`, `cens`, `cbc1` and `cbcs` decrypt. A wrong key gives damaged pictures and no error, because nothing in
 the file says that a key is wrong. The key shows in no message and no `toString`. There is no way here to ask a licence server.
 
+A film can start with a clear part, so that it plays before its key comes. Without a key you get the frames of that part. The
+first frame after it fails with an `FFmpegException` whose message names `decryptionKeys`.
+
 Without a key the packets come as they are, and you can hand them to a component of the system that decrypts them, such as
 Android's `MediaCrypto`. `protectionOf` says what the file tells every protection system, and `encryption` how each packet
 is encrypted:

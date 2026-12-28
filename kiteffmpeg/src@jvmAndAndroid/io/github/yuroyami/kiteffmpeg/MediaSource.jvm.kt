@@ -266,6 +266,8 @@ public actual class MediaSource internal constructor(
         mendsClock: Boolean = false,
         /** Whether FFmpeg works out the presentation times that the container leaves out (#396). */
         fillsTimes: Boolean = false,
+        /** Where the frames that the caller needs end, from the start of the content. A packet from there on may lack its key. */
+        neededUntil: Long = Long.MAX_VALUE,
         onDecoding: (Int) -> Unit = {},
     ) {
         val all = decode + copy
@@ -282,6 +284,7 @@ public actual class MediaSource internal constructor(
             decode.forEach { stream ->
                 decoders += DecoderState.open(context, stream, how.forOne(stream, decode), maxPicturePixels).also {
                     it.clock = cursor.clockFor(stream, startTimeMicros)
+                    it.clearStart = ClearStart(neededUntil)
                 }
             }
             val frame = FrameOps.acquire()
@@ -361,10 +364,18 @@ public actual class MediaSource internal constructor(
                     onDecoding(index)
                     val damaged = handle.isDamaged
                     if (damaged) noteCorruptData { damagedPacket(index) }
-                    sendAndDrain(decoder, packet, damaged, frame, onFrame)
+                    val start = decoder.clearStart
+                    if (start.refusal == null) sendAndDrain(decoder, packet, damaged, frame, onFrame)
                     // A cover picture is one packet, and the PNG decoder gives it only at the end (#588).
                     if (decoder.stream.disposition.attachedPicture) sendAndDrain(decoder, 0L, false, frame, onFrame)
                     decoder.reportRoute()
+                    if (start.refusal != null) {
+                        start.leaveOut(this, handle, decoder.stream)
+                        if (start.missed != null) break
+                        // Nothing before the end is missing, so the caller can have the frames that the decoder still holds.
+                        if (start.isOver) sendAndDrain(decoder, 0L, false, frame, onFrame)
+                        if (copyByIndex.isEmpty() && decoders.all { it.clearStart.isOver }) break
+                    }
                 }
             } catch (stop: StopDemux) {
                 if (!stop.drainsDecoders) throw stop
@@ -373,14 +384,16 @@ public actual class MediaSource internal constructor(
                 if (waited == null) Internals.packetUnref(packet) else waited.free()
             }
         }
+        val missed = decoders.firstNotNullOfOrNull { it.clearStart.missed }
         decoders.forEach {
             try {
                 sendAndDrain(it, 0L, false, frame, onFrame)
             } catch (stop: StopDemux) {
-                if (stopped == null) throw stop
+                if (stopped == null && missed == null) throw stop
             }
             it.reportRoute()
         }
+        missed?.let { throw it }
     }
 
     /**
@@ -402,6 +415,10 @@ public actual class MediaSource internal constructor(
                     return
                 }
                 Internals.errorEagain -> drain(decoder, frame, onFrame)
+                FFmpegError.KC_STILL_ENCRYPTED -> {
+                    decoder.clearStart.refusal = FFmpegException(avError(rc))
+                    return
+                }
                 else -> {
                     if (!Internals.codecCtxIsDamage(decoder.context, rc)) throw FFmpegException(avError(rc))
                     if (!counted) noteCorruptData { damagedData(avError(rc)) }
@@ -841,6 +858,9 @@ public actual class MediaSource internal constructor(
 private class DecoderState(val stream: StreamInfo, var context: Long, private val report: RouteReport? = null) {
     /** What dates the frames that state no time, or null when nothing does. */
     var clock: UntimedClock? = null
+
+    /** What is missing of this stream when a packet of it needs a key that nobody gave. */
+    lateinit var clearStart: ClearStart
 
     /** Logs which decoder of the AV1 route runs, once it is known (#288). */
     fun reportRoute() {

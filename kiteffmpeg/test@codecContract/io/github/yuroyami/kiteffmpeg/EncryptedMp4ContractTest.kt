@@ -283,18 +283,23 @@ class EncryptedMp4ContractTest {
     }
 
     /**
-     * A copy of the encrypted [film] in which the packets up to [micros] are readable as a whole, and the first [head] bytes of each
-     * picture after them. The film still says that they are encrypted.
+     * A copy of the encrypted [film] in which the first 100 bytes of each picture are readable, as a service leaves the headers of
+     * its slices. The packets before [clearUntil] are clear as a whole, so that the film plays before its key comes.
      */
-    private fun partlyOpen(film: String, micros: Long, head: Int): String {
+    private fun asOfAService(film: String, clearUntil: Long = 0L): String {
         val bytes = readContractBytes(film)
+        // What the file lists of a picture: 8 bytes, the count of its parts, and for each part how many bytes are clear (2) and encrypted (4).
+        var list = bytes.indices.first { it + 8 <= bytes.size && bytes[it + 7].toInt() == 2 && bytes.decodeToString(it, it + 4) == "senc" } + 12
         MediaSource.open(film, DemuxOptions(decryptionKeys = listOf(key))).use { source ->
             source.openPacketReader(source.streams).use { reader ->
-                generateSequence(reader::read).forEach { packet ->
-                    packet.use {
-                        val isOpen = checkNotNull(it.ptsMicros) < micros
-                        val length = if (isOpen) it.sizeBytes else if (source.streams[it.streamIndex].type == MediaType.Video) minOf(head, it.sizeBytes) else 0
-                        it.copyInto(bytes, it.bytePosition.toInt(), length = length)
+                for (packet in generateSequence(reader::read)) packet.use {
+                    val isPicture = source.streams[it.streamIndex].type == MediaType.Video
+                    val isClear = checkNotNull(it.ptsMicros) < clearUntil
+                    it.copyInto(bytes, it.bytePosition.toInt(), length = if (isClear) it.sizeBytes else if (isPicture) minOf(100, it.sizeBytes) else 0)
+                    if (isPicture) {
+                        val parts = list + 10 until list + 10 + 6 * bytes[list + 9] step 6
+                        if (isClear) for (part in parts) bytes.fill(0, part + 2, part + 6)
+                        list = parts.last + 6
                     }
                 }
             }
@@ -302,12 +307,12 @@ class EncryptedMp4ContractTest {
         return path("mp4").also { writeContractBytes(it, bytes) }
     }
 
-    /** The programs that services use leave the headers of each slice clear, so a decoder refuses nothing and makes pictures of noise. */
+    /** With the headers of its slices a decoder refuses nothing and makes pictures of noise. */
     @Test
     fun aPictureWithClearHeadersStillNeedsTheKey() {
         for (codec in listOf("libx264", "libx265")) {
             val locked = path("mp4").also { runBlocking { Remuxer.remux(MediaInput.path(film(codec)), MediaOutput.path(it, encrypted)) } }
-            MediaSource.open(partlyOpen(locked, micros = 0L, head = 100)).use { source ->
+            MediaSource.open(asOfAService(locked)).use { source ->
                 runBlocking {
                     for (pick in FramePick.entries) {
                         val refusal = assertFailsWith<FFmpegException>("$codec, $pick") { source.extractFrame(0L, pick = pick).close() }
@@ -321,6 +326,47 @@ class EncryptedMp4ContractTest {
                 }
             }
         }
+    }
+
+    /** A part that ends with the clear start of a film needs no key, and one picture more does. */
+    @Test
+    fun aPartFromTheClearStartOfAFilmNeedsNoKey() {
+        val locked = path("mp4").also { runBlocking { Remuxer.remux(MediaInput.path(film()), MediaOutput.path(it, encrypted)) } }
+        val film = asOfAService(locked, clearUntil = 2_000_000L)
+        fun options(endMicros: Long) = TranscodeOptions(VideoEncoderSpec(CodecId.Mpeg4), audioSpec = AudioEncoderSpec(CodecId.PcmS16), endMicros = endMicros)
+        fun write(way: String, endMicros: Long): List<String> {
+            val outputs = List(if (way == "one") 1 else 2) { path("mkv") }
+            runBlocking {
+                if (way == "one") Transcoder.transcode(MediaInput.path(film), MediaOutput.path(outputs.single()), options(endMicros))
+                else Transcoder.transcodeAll(MediaInput.path(film), outputs.map { TranscodeTarget(MediaOutput.path(it), options(endMicros)) })
+            }
+            return outputs
+        }
+        for (way in listOf("one", "two of one read")) {
+            for (output in write(way, 2_000_000L)) MediaSource.open(output).use { source ->
+                assertEquals(50, packets(output, DemuxOptions()).getValue(MediaType.Video).size, way)
+                val ends = source.openPacketReader(source.streams).use { reader ->
+                    generateSequence(reader::read).map { packet -> packet.use { it.streamIndex to checkNotNull(it.ptsMicros) + checkNotNull(it.durationMicros) } }.toList()
+                }.groupBy({ it.first }, { it.second }).mapValues { it.value.max() }
+                assertEquals(2, ends.size, way)
+                assertTrue(ends.values.all { it in 1_990_000L..2_010_000L }, "$way: $ends")
+            }
+            val refusal = assertFailsWith<FFmpegException>(way) { write(way, 2_040_000L) }
+            assertTrue("decryptionKeys" in refusal.error.message, "$way: ${refusal.error.message}")
+        }
+    }
+
+    /** The picture behind the end comes before a missing one of the part, and the read must not stop there. */
+    @Test
+    fun aPartThatLacksAPictureIsRefused() {
+        val film = path("mp4").also { writeContractBytes(it, CLEAR_BEHIND_A_LOCKED_PICTURE) }
+        fun write(endMicros: Long): Int = path("mkv").let { output ->
+            runBlocking { Transcoder.transcode(MediaInput.path(film), MediaOutput.path(output), TranscodeOptions(VideoEncoderSpec(CodecId.Mpeg4), endMicros = endMicros)) }
+            packets(output, DemuxOptions()).getValue(MediaType.Video).size
+        }
+        assertEquals(4, write(160_000L))
+        val refusal = assertFailsWith<FFmpegException> { write(200_000L) }
+        assertTrue("decryptionKeys" in refusal.error.message, refusal.error.message)
     }
 
     /** The last picture of a recording that was cut off ends in the middle, and FFmpeg does not encrypt a part of one. */

@@ -24,13 +24,13 @@ internal typealias MediaRead = suspend (
     onPacket: suspend (PacketHandle, StreamInfo) -> Unit,
 ) -> Unit
 
-/** The read of [source] that belongs to one run alone. */
-internal fun readOf(source: MediaSource): MediaRead = { decode, copy, how, onDecoding, onFrame, onPacket ->
-    source.demux(decode, copy, how, onDecoding, onFrame, onPacket)
+/** The read of [source] that belongs to one run alone, whose output ends at [endMicros]. */
+internal fun readOf(source: MediaSource, endMicros: Long): MediaRead = { decode, copy, how, onDecoding, onFrame, onPacket ->
+    source.demux(decode, copy, how, endMicros, onDecoding, onFrame, onPacket)
 }
 
-/** One read of [source] for several runs. */
-internal class SharedRead(private val source: MediaSource) {
+/** One read of [source] for several runs, whose outputs all end at [endMicros]. */
+internal class SharedRead(private val source: MediaSource, private val endMicros: Long) {
     private class Share(
         val decode: List<StreamInfo>,
         val copy: List<StreamInfo>,
@@ -102,6 +102,7 @@ internal class SharedRead(private val source: MediaSource) {
         decode = shares.flatMap { it.decode }.distinctBy { it.index },
         copy = shares.flatMap { it.copy }.distinctBy { it.index },
         how = shares.first().how,
+        neededUntil = endMicros,
         onDecoding = { index -> shares.forEach { if (it.decodes(index)) it.onDecoding(index) } },
         onFrame = { received ->
             inMemory(received) { frame ->
@@ -299,7 +300,7 @@ private suspend fun transcodeShared(
     val wanted = requests.indices.mapNotNull { number -> chosen[number].first?.let { requests[number] to it } }
     if (wanted.isEmpty()) return@use chosen.map { it.second }
     val landed = seekToStart(source, input.name, wanted)
-    val read = SharedRead(source)
+    val read = SharedRead(source, requests.first().endMicros)
     var readFailure: Throwable? = null
     val outcomes = endingStreams(streamsShared) { coroutineScope {
         // One after the other up to the read, because each of them looks into the source.

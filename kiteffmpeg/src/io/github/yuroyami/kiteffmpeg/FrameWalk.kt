@@ -29,6 +29,7 @@ internal abstract class FrameWalk<P : Any, F : Any>(
     protected abstract suspend fun closeFrame(frame: F)
     protected abstract suspend fun copy(frame: F): F
     protected abstract fun packetMicros(packet: P): Long?
+    protected abstract fun decodeMicros(packet: P): Long?
     protected abstract fun isKeyPacket(packet: P): Boolean
     protected abstract fun frameMicros(frame: F): Long?
     protected abstract fun viewOf(frame: F): VideoView?
@@ -73,6 +74,11 @@ internal abstract class FrameWalk<P : Any, F : Any>(
     /** True once the reader reached the end and the drain signal went to the decoder. */
     private var draining = false
 
+    /** Why the walk goes no further: a picture that shows at [micros], and none before it, needs a key which nobody gave. */
+    private class Locked(val refusal: FFmpegException, val micros: Long?)
+
+    private var locked: Locked? = null
+
     private var skip = DecoderSkip.None
 
     /** The latest time that a packet sent without a skip shows at, up to the time that is asked for. */
@@ -105,8 +111,8 @@ internal abstract class FrameWalk<P : Any, F : Any>(
 
     private suspend fun shownAt(at: Long): F {
         shown?.let { now ->
-            val until = ahead?.micros
-            if (now.micros!! <= at && (if (until != null) until > at else ended)) return copy(now.frame)
+            val until = ahead?.micros ?: locked?.micros
+            if (now.micros!! <= at && (if (until != null) until > at else ended && locked == null)) return copy(now.frame)
         }
         val from = (ahead ?: shown)?.micros
         if (from != null && !draining && from <= at && at - from <= DECODE_ON_MICROS) {
@@ -264,6 +270,7 @@ internal abstract class FrameWalk<P : Any, F : Any>(
         if (fromStart && rewindToFirstByte() < 0) throw unseekableExtract(at)
         flush()
         draining = false
+        locked = null
         walked = 0
         clock = clock()
         certain = Long.MIN_VALUE
@@ -273,8 +280,19 @@ internal abstract class FrameWalk<P : Any, F : Any>(
     private suspend fun next(at: Long, pick: FramePick): Timed<F>? {
         while (true) {
             currentCoroutineContext().ensureActive()
-            receive()?.let { return timed(it) }
-            if (isDrained()) return null
+            val frame = receive()
+            if (frame != null) {
+                val next = timed(frame)
+                val until = locked?.micros
+                if (until == null || next.micros == null || next.micros < until) return next
+                closeFrame(frame)
+                continue
+            }
+            if (isDrained()) {
+                // The last frame before the locked picture is on the screen until that one shows.
+                locked?.let { if (pick != FramePick.Shown || shown == null || it.micros == null || it.micros <= at) throw it.refusal }
+                return null
+            }
             breathe()
             if (draining) {
                 send(null)
@@ -287,7 +305,29 @@ internal abstract class FrameWalk<P : Any, F : Any>(
             }
             held = packet
             skipUpTo(packet, at, pick)
-            if (send(packet)) dropPacket()
+            val isTaken = try {
+                send(packet)
+            } catch (refusal: FFmpegException) {
+                if (!refusal.needsKey) throw refusal
+                // The decoder still holds frames from before this packet, and the answer can be one of them.
+                locked = Locked(refusal, lockedFrom(packet))
+                draining = true
+                true
+            }
+            if (isTaken) dropPacket()
+        }
+    }
+
+    /** When the first picture shows that nobody can decode. One that comes behind [refused] in the file can show before it. */
+    private suspend fun lockedFrom(refused: P): Long? {
+        var first = packetMicros(refused) ?: return null
+        while (true) {
+            val packet = read() ?: return first
+            val shows = packetMicros(packet)
+            val decodes = decodeMicros(packet)
+            closePacket(packet)
+            if (decodes == null || decodes >= first) return first
+            if (shows != null) first = minOf(first, shows)
         }
     }
 

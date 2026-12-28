@@ -13,6 +13,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A picture of an encrypted MP4 that is read without its key is refused, also where the headers of its slices are clear, as most
   services write them. The decoder took such a picture and gave noise, for HEVC without a mark, so `extractFrame` answered it as a
   thumbnail. A file whose bytes were decrypted in place, and that still lists them as encrypted, is refused too.
+- The clear start of an encrypted film decodes to its last picture without the key. The decoder still held some pictures when the
+  first encrypted packet came, and they were lost with the refusal. `extractFrame` failed for them, and so did a transcode that ends
+  where the clear part does. 0.9.0 gave both.
 
 ## [0.10.0] - 2026-12-28
 

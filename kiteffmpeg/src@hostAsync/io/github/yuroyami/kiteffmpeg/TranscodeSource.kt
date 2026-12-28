@@ -20,11 +20,14 @@ internal actual fun outputAt(path: String, format: String?, options: Map<String,
  * are valid only during that callback. The decoders are flushed at the end of the container.
  * [how] says how the decoders of [decode] decode.
  * [onDecoding] gets the stream index of each packet that goes to a decoder.
+ * [neededUntil] is where the frames that the caller needs end, from the start of the content. The call fails when a packet
+ * before it needs a key that nobody gave.
  */
 internal expect suspend fun MediaSource.demux(
     decode: List<StreamInfo>,
     copy: List<StreamInfo>,
     how: DecodeOptions = DecodeOptions(),
+    neededUntil: Long = Long.MAX_VALUE,
     onDecoding: (Int) -> Unit = {},
     onFrame: suspend (Frame) -> Unit,
     onPacket: suspend (PacketHandle, StreamInfo) -> Unit,
@@ -48,6 +51,12 @@ internal expect fun MediaSource.seekOrRewindMicros(micros: Long, reference: Int 
 
 /** Has FFmpeg work out the presentation times that the container leaves out (#396), for every packet read from now on. */
 internal expect fun MediaSource.fillTimes()
+
+/** Notes [packet] of [stream], which the decoder does not get. */
+internal fun ClearStart.leaveOut(source: MediaSource, packet: PacketHandle, stream: StreamInfo) {
+    fun micros(at: Long): Long? = if (at == FrameInfo.NOPTS) null else source.toRelativeMicros(at, stream.timeBase)
+    leaveOut(shows = micros(packet.pts) ?: micros(packet.dts), decodes = micros(packet.dts))
+}
 
 /** [timestamp] in microseconds from the start of the content, which [MediaSource.startTimeMicros] names. */
 internal fun MediaSource.toRelativeMicros(timestamp: Long, timeBase: Rational): Long =

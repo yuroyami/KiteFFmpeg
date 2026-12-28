@@ -78,7 +78,7 @@ private suspend fun transcodeOnce(
             openTranscodeFrames(format, streams.video!!.video!!.width, streams.video.video!!.height)
         }
         try {
-            writeTranscode(input, source, output, request, streams, landed, device, pass, readOf(source), publish)
+            writeTranscode(input, source, output, request, streams, landed, device, pass, readOf(source, request.endMicros), publish)
         } finally {
             // After the sink's close, which drains the encoder of the frames it holds. The pool is
             // closed already when the encoder refused its frames.
@@ -183,7 +183,7 @@ internal suspend fun readClip(
         VideoFramePath.Memory, skipped = source::corruptDataSkipped, publish,
     )
     withPacket { packet ->
-        TranscodeRun(source, readOf(source), input.name, streams, request, plan, outputs, progress, currentCoroutineContext(), packet, packet, landed, tap).use { run ->
+        TranscodeRun(source, readOf(source, request.endMicros), input.name, streams, request, plan, outputs, progress, currentCoroutineContext(), packet, packet, landed, tap).use { run ->
             run.openGraphs()
             run.pump()
             run.finish()

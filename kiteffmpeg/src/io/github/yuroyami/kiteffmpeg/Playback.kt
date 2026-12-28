@@ -493,8 +493,9 @@ public expect class StreamDecoder : AutoCloseable {
      * second null packet is harmless and returns true, and a real packet is refused then.
      *
      * @return true when consumed; false when output must be drained before retrying the same packet
-     * @throws FFmpegException when [packet] belongs to another stream, or is damaged and the decoder
-     *         was opened with [CorruptData.Fail]
+     * @throws FFmpegException when [packet] belongs to another stream, needs a key that its input does not have, or is
+     *         damaged and the decoder was opened with [CorruptData.Fail]. After a packet without its key the decoder still
+     *         gives the frames from before it
      * @throws IllegalStateException when [packet] or the decoder is closed, or when [packet] is not null
      *         and the decoder was drained and not flushed since
      */

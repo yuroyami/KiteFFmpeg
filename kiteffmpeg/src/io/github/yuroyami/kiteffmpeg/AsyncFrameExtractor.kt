@@ -100,6 +100,7 @@ public class AsyncFrameExtractor internal constructor(
         override suspend fun closeFrame(frame: AsyncFrame) = frame.close()
         override suspend fun copy(frame: AsyncFrame): AsyncFrame = frame.copy()
         override fun packetMicros(packet: AsyncPacket): Long? = packet.ptsMicros?.let { it - startTimeMicros }
+        override fun decodeMicros(packet: AsyncPacket): Long? = packet.dtsMicros?.let { it - startTimeMicros }
         override fun isKeyPacket(packet: AsyncPacket): Boolean = packet.isKeyframe
         override fun viewOf(frame: AsyncFrame): VideoView? = frame.info.view
         override fun frameMicros(frame: AsyncFrame): Long? = frame.capturedPtsMicros?.let { it - startTimeMicros }

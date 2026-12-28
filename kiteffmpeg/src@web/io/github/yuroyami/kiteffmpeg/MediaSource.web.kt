@@ -457,6 +457,17 @@ public actual class MediaSource internal constructor(
             busySince = letEventsRun(busySince)
             return frame
         }
+        suspend fun drain(decoder: StreamDecoder) {
+            while (true) emitObserved(decoder.stream.index, decoder.receive()) ?: break
+        }
+        // Drain every decoder before finishing: frames can still be queued inside them.
+        suspend fun finish() = decoders.values.forEach { decoder ->
+            // The drain signal is an input like any other and can be refused. Sending it
+            // once and assuming it landed ended the stream while the decoder was still
+            // full, which on a buffered codec is its whole tail.
+            while (!decoder.send(null)) drain(decoder)
+            drain(decoder)
+        }
         var reader: PacketReader? = null
         try {
             // One try owning both, because openPacketReader takes the cursor lease and can throw.
@@ -469,32 +480,28 @@ public actual class MediaSource internal constructor(
                 busySince = letEventsRun(busySince)
                 val packet = live.read()
                 if (packet == null) {
-                    // Drain every decoder before finishing: frames can still be queued inside them.
-                    decoders.forEach { (streamIndex, decoder) ->
-                        // The drain signal is an input like any other and can be refused. Sending it
-                        // once and assuming it landed ended the stream while the decoder was still
-                        // full, which on a buffered codec is its whole tail.
-                        while (!decoder.send(null)) {
-                            while (true) emitObserved(streamIndex, decoder.receive()) ?: break
-                        }
-                        while (true) emitObserved(streamIndex, decoder.receive()) ?: break
-                    }
+                    finish()
                     countSkipped()
                     return@frameFlow
                 }
                 packet.use { p ->
                     val decoder = decoders[p.streamIndex]
                     if (decoder != null) {
-                        val streamIndex = p.streamIndex
                         mender.clock?.let { if (it.misplaces(decoder.stream, p.pts, p.dts)) ffkmp_packet_set_pts(module(), p.pointer, FrameInfo.NOPTS) }
                         // Send, drain, retry the SAME packet: false means the decoder did not take
                         // it, and the old code dropped it instead of offering it again. Every
                         // B-frame codec loses frames that way. FFmpeg guarantees a send is accepted
                         // once its output has been drained, which is what ends this loop.
-                        while (!decoder.send(p)) {
-                            while (true) emitObserved(streamIndex, decoder.receive()) ?: break
-                        }
-                        while (true) emitObserved(streamIndex, decoder.receive()) ?: break
+                        do {
+                            val isTaken = try {
+                                decoder.send(p)
+                            } catch (refusal: FFmpegException) {
+                                // The decoders still hold frames from before the first packet that needs a key.
+                                if (refusal.needsKey) finish()
+                                throw refusal
+                            }
+                            drain(decoder)
+                        } while (!isTaken)
                     }
                 }
                 // Live, per packet: a caller watching a long decode learns it is losing data while

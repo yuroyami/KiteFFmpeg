@@ -458,6 +458,8 @@ public actual class MediaSource internal constructor(
         mendsClock: Boolean = false,
         /** Whether FFmpeg works out the presentation times that the container leaves out (#396). */
         fillsTimes: Boolean = false,
+        /** Where the frames that the caller needs end, from the start of the content. A packet from there on may lack its key. */
+        neededUntil: Long = Long.MAX_VALUE,
         onDecoding: (Int) -> Unit = {},
     ) {
         val all = decode + copy
@@ -474,6 +476,7 @@ public actual class MediaSource internal constructor(
             decode.forEach { stream ->
                 decoders += DecoderState.open(ctx, stream, how.forOne(stream, decode), maxPicturePixels).also {
                     it.clock = cursor.clockFor(stream, startTimeMicros)
+                    it.clearStart = ClearStart(neededUntil)
                 }
             }
             // Frame first, packet second: if the second alloc throws, the frame remains visible
@@ -558,10 +561,18 @@ public actual class MediaSource internal constructor(
                     onDecoding(index)
                     val damaged = handle.isDamaged
                     if (damaged) noteCorruptData { damagedPacket(index) }
-                    sendAndDrain(decoder, packet, damaged, frame, onFrame)
+                    val start = decoder.clearStart
+                    if (start.refusal == null) sendAndDrain(decoder, packet, damaged, frame, onFrame)
                     // A cover picture is one packet, and the PNG decoder gives it only at the end (#588).
                     if (decoder.stream.disposition.attachedPicture) sendAndDrain(decoder, null, false, frame, onFrame)
                     decoder.reportRoute()
+                    if (start.refusal != null) {
+                        start.leaveOut(this, handle, decoder.stream)
+                        if (start.missed != null) break
+                        // Nothing before the end is missing, so the caller can have the frames that the decoder still holds.
+                        if (start.isOver) sendAndDrain(decoder, null, false, frame, onFrame)
+                        if (copyByIndex.isEmpty() && decoders.all { it.clearStart.isOver }) break
+                    }
                 }
             } catch (stop: StopDemux) {
                 if (!stop.drainsDecoders) throw stop
@@ -571,14 +582,16 @@ public actual class MediaSource internal constructor(
             }
         }
         // EOF on the container, or a stop that wants them. Flush each decoder's buffered frames.
+        val missed = decoders.firstNotNullOfOrNull { it.clearStart.missed }
         for (decoder in decoders) {
             try {
                 sendAndDrain(decoder, null, false, frame, onFrame)
             } catch (stop: StopDemux) {
-                if (stopped == null) throw stop
+                if (stopped == null && missed == null) throw stop
             }
             decoder.reportRoute()
         }
+        missed?.let { throw it }
     }
 
     /**
@@ -603,6 +616,10 @@ public actual class MediaSource internal constructor(
             when {
                 sendRc == 0 || sendRc == eof -> { drain(decoder, frame, onFrame); return }
                 sendRc == eagain -> drain(decoder, frame, onFrame)  // output full → drain, then resend
+                sendRc == FFmpegError.KC_STILL_ENCRYPTED -> {
+                    decoder.clearStart.refusal = FFmpegException(avError(sendRc))
+                    return
+                }
                 // A packet the decoder cannot use is not a reason to abandon the file. Every seek
                 // into a stream that carries its parameter sets in band (MPEG-TS above all) lands
                 // before the next SPS/PPS, so the first packets after it decode to nothing:
@@ -1115,6 +1132,9 @@ private class DecoderState(
 ) {
     /** What dates the frames that state no time, or null when nothing does. */
     var clock: UntimedClock? = null
+
+    /** What is missing of this stream when a packet of it needs a key that nobody gave. */
+    lateinit var clearStart: ClearStart
 
     fun free() = ffkmp_codecctx_free(codecCtx)
 

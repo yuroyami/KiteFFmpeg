@@ -320,6 +320,21 @@ abstract class AsyncRuntimeContract {
         for (frame in held) assertFailsWith<IllegalStateException>(name) { frame.copy() }
     }
 
+    /** The decoder still holds the last clear pictures when the first packet comes that needs the key. */
+    @Test
+    fun theClearStartOfAFilmDecodesWithoutTheKey() = eachRuntime { name, runtime ->
+        runtime.open(AsyncBytes(CLEAR_START)).useAsync { source ->
+            assertEquals(200_000L, source.extractFrame(200_000L).useAsync { it.capturedPtsMicros }, name)
+            source.seekMicros(0L)
+            val times = mutableListOf<Long>()
+            val refusal = assertFailsWith<FFmpegException>(name) {
+                source.decodedFrames(source.info.streams.single()).collect { frame -> frame.useAsync { times += checkNotNull(it.capturedPtsMicros) } }
+            }
+            assertTrue("decryptionKeys" in refusal.error.message, "$name: ${refusal.error.message}")
+            assertEquals(List(6) { it * 40_000L }, times, name)
+        }
+    }
+
     @Test
     fun delayedReadsGiveThePacketsOfTheSynchronousApi() = eachRuntime { name, runtime ->
         val expected = syncPacketFacts(clip)

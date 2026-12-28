@@ -316,25 +316,33 @@ public class AsyncMediaSource internal constructor(
                 collector.emit(frame)
             }
         }
+        suspend fun finish() {
+            for (decoder in decoders.values) {
+                // The drain signal can be refused like any packet.
+                while (!decoder.send(null)) deliver(decoder)
+                deliver(decoder)
+            }
+        }
         try {
             streams.forEach { decoders[it.index] = openDecoder { source.openDecoder(it, decode.forOne(it, streams), decode.threadCount, policy) } }
             val live = openPacketReader(streams).also { reader = it }
             while (true) {
                 val packet = live.read()
-                if (packet == null) {
-                    for (decoder in decoders.values) {
-                        // The drain signal can be refused like any packet.
-                        while (!decoder.send(null)) deliver(decoder)
-                        deliver(decoder)
-                    }
-                    return
-                }
+                if (packet == null) return finish()
                 packet.useAsync { held ->
                     val decoder = decoders[held.streamIndex]
                     if (decoder != null) {
                         // False means the decoder did not take it. Drain, then offer it again.
-                        while (!decoder.send(held)) deliver(decoder)
-                        deliver(decoder)
+                        do {
+                            val isTaken = try {
+                                decoder.send(held)
+                            } catch (refusal: FFmpegException) {
+                                // The decoders still hold frames from before the first packet that needs a key.
+                                if (refusal.needsKey) finish()
+                                throw refusal
+                            }
+                            deliver(decoder)
+                        } while (!isTaken)
                     }
                 }
                 countDamage()
