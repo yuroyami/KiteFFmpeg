@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A cut of HLS with fMP4 segments, or of a fragmented MP4 that comes through a pipe, keeps its sound to the end. Such a piece can hold
+  all its pictures and then its sound. The read stopped among the pictures, so the sound of the last piece was missing, up to some
+  seconds. A transcode and a join of such parts lost it too, and 0.9.0 has the same fault.
+
 ## [0.10.0] - 2026-12-28
 
 ### Added

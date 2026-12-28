@@ -311,7 +311,7 @@ private class TranscodeRun(
     private val trim = TrimWindow(startMicros, endMicros, source.startTimeMicros)
 
     /** Each stream stops at its own end (#233). */
-    private val cut = CutEnd.of(listOfNotNull(streams.video) + streams.audio, endMicros)
+    private val cut = CutEnd.of(source, listOfNotNull(streams.video) + streams.audio, endMicros)
     private var videoFramesIn = 0
 
     /** The picture on screen where the cut starts, for a video stream that is encoded again. */
@@ -373,6 +373,7 @@ private class TranscodeRun(
                 decoded += info.streamIndex
                 if (info.hasPts) {
                     progress.noteRead(info.streamIndex, trim.relativeMicros(info))
+                    cut.note(info.streamIndex, trim.relativeMicros(info))
                     selected.firstOrNull { it.index == info.streamIndex }?.let { reach.note(it, trim.relativeMicros(info), lengthOf(info)) }
                     // No other packet has to follow the copied pictures that are held, so the decoded sound lets them go too.
                     if (reach.isReached) untilReached?.open()
@@ -408,6 +409,7 @@ private class TranscodeRun(
 
     private fun take(packet: PacketHandle, info: StreamInfo, time: CopyTime) {
         progress.noteRead(info.index, time.decodes)
+        cut.note(info.index, time.decodes)
         soundSays.remind(packet, info)
         reach.note(info, time.shows, rescaleQ(packet.duration, info.timeBase, Rational.Microseconds))
         (fromFirstByte?.accept(packet, info, time) ?: untilReached?.accept(packet, info, time)) ?: copy(packet, info, time)

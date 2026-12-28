@@ -190,4 +190,27 @@ internal class CutEndContractTest {
         assertEquals(true, cut.passed(2, 10_050_000L), "both have passed")
         assertEquals(true, CutEnd(listOf(1, 2), 10_000_000L).passed(1, 11_100_000L), "a window past the end stops the read")
     }
+
+    /** In fragments of 6 s with the sound behind the pictures, the pictures run up to 6 s ahead. */
+    @Test
+    fun theReadGoesOnForAsLongAsAStreamLayBehind() {
+        val cut = CutEnd(listOf(1, 2), endMicros = 8_000_000L)
+        cut.note(1, 0L)
+        cut.note(1, 5_960_000L)
+        cut.note(2, 0L)
+        cut.note(2, 5_980_000L)
+        cut.note(1, 6_000_000L)
+        assertEquals(false, cut.passed(1, 11_960_000L), "the sound of the second fragment comes next")
+        assertEquals(false, cut.passed(1, 19_900_000L), "a fragment can be longer than the one before it")
+        assertEquals(true, cut.passed(1, 20_000_000L), "no sound comes any more")
+        // The order of a usual film changes nothing.
+        val even = CutEnd(listOf(1, 2), endMicros = 8_000_000L)
+        for (at in 0..7) for (stream in 1..2) even.note(stream, at * 1_000_000L + stream * 100_000L)
+        assertEquals(true, even.passed(1, 9_100_000L))
+        // Before a stream gave anything, nobody knows how far behind it lies.
+        val first = CutEnd(listOf(1, 2), endMicros = 2_000_000L, firstWindowMicros = 10_000_000L)
+        first.note(1, 0L)
+        assertEquals(false, first.passed(1, 5_960_000L))
+        assertEquals(true, first.passed(1, 12_100_000L))
+    }
 }

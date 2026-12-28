@@ -44,7 +44,7 @@ internal class InputCopy(
     private val afterWrite: () -> Unit,
 ) : AutoCloseable {
     // Each stream stops at its own end, and a cover picture or a sparse subtitle stream is not waited for (#233).
-    private val cut = CutEnd.of(selected, endMicros)
+    private val cut = CutEnd.of(source, selected, endMicros)
     private val picture = selected.leadingPicture?.index
     private val progress = InputProgress.of(source, selected, startMicros, endMicros)
     private val fromFirstByte = CopyFromFirstByte(selected.movingPictures.map { it.index }, startMicros) { packet, stream, time -> leadIn.accept(packet, stream, time) }
@@ -75,6 +75,7 @@ internal class InputCopy(
     /** Takes the next [packet], valid only during the call. Throws [StopDemux] when the rest of the input is past its end. */
     fun accept(packet: PacketHandle, stream: StreamInfo, time: CopyTime) {
         progress.read(stream.index, time.decodes)
+        cut.note(stream.index, time.decodes)
         soundSays.remind(packet, stream)
         if (stream.index !in begun) layouts.note(packet, stream)
         reach?.note(stream, time.shows, rescaleQ(packet.duration, stream.timeBase, Rational.Microseconds))

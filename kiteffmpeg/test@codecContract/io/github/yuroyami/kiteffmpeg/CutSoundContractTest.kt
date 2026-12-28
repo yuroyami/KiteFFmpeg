@@ -133,6 +133,40 @@ class CutSoundContractTest {
         }
     }
 
+    /**
+     * A fragment of an MP4 holds its pictures and then its sound, and a pipe and HLS give them in that order. The read of a cut
+     * ended among the pictures of the last fragment, and the sound behind them was missing.
+     */
+    @Test
+    fun aCutOfFragmentsKeepsTheSoundOfTheLastOne() {
+        val film = generated(
+            "mp4", "-f", "lavfi", "-i", "testsrc2=s=64x64:r=25:d=24", "-f", "lavfi", "-i", "sine=r=48000:d=24",
+            "-c:v", "mpeg4", "-g", "150", "-c:a", "aac", "-movflags", "frag_keyframe+empty_moov",
+        )
+        val bytes = readContractBytes(film)
+        val list = path("m3u8")
+        runBlocking { Remuxer.remux(MediaInput.path(film), MediaOutput.path(list, options = mapOf("hls_segment_type" to "fmp4", "hls_time" to "6"))) }
+        val stem = list.removeSuffix(".m3u8")
+        paths += listOf("${stem}_init.mp4") + List(4) { "${stem}_0000$it.m4s" }
+        for ((name, input) in listOf("a pipe" to MediaInput.bytes { Pipe(bytes) }, "HLS" to MediaInput.path(list))) {
+            for ((start, end) in listOf(0L to 8L, 0L to 2L, 7L to 8L, 13L to 19L)) {
+                val copied = path("mkv")
+                runBlocking { Remuxer.remux(listOf(RemuxInput(input, startMicros = start * 1_000_000, endMicros = end * 1_000_000)), MediaOutput.path(copied)) }
+                // The copy starts at a keyframe, and those are 6 s apart.
+                val fromKeyframe = (end - start / 6 * 6) * 1000
+                assertTrue(lengthOf(copied) in fromKeyframe - 50..fromKeyframe + 50, "$name, a copy of $start to $end s: ${lengthOf(copied)}")
+                val encoded = path("mkv")
+                val options = TranscodeOptions(
+                    spec = VideoEncoderSpec(CodecId.Mpeg4), audioSpec = AudioEncoderSpec(CodecId.Aac),
+                    startMicros = start * 1_000_000, endMicros = end * 1_000_000,
+                )
+                runBlocking { Transcoder.transcode(input, MediaOutput.path(encoded), options) }
+                val asked = (end - start) * 1000
+                assertTrue(lengthOf(encoded) in asked - 50..asked + 50, "$name, a transcode of $start to $end s: ${lengthOf(encoded)}")
+            }
+        }
+    }
+
     /** Matroska has one index entry for many packets of sound, and a seek goes to the entry. */
     @Test
     fun aJoinStartsEachClipOnTime() {
