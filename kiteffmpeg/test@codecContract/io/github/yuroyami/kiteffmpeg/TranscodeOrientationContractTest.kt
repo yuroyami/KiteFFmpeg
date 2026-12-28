@@ -394,4 +394,21 @@ class TranscodeOrientationContractTest {
         runBlocking { Transcoder.join(photos.values.map { RemuxInput(MediaInput.path(it)) }, MediaOutput.path(joined), JoinOptions(spec(CodecId.Mpeg4))) }
         assertEquals(upright, coloursOf(joined), "a join")
     }
+
+    /** A JPEG that is opened by its path stays open, and a seek left it at its end, so a photo gave no thumbnail. */
+    @Test
+    fun aPhotoGivesAFrameAgainAndAgain() {
+        // Large enough that FFmpeg does not read it as a stream of pictures.
+        val large = path("jpg").also {
+            MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc2=size=1920x1440:rate=1:duration=1", "-frames:v", "1", "-pix_fmt", "yuvj420p", "-q:v", "1"), it)
+        }
+        for ((file, size) in listOf(photo("transpose=cclock", 6) to (160 to 120), large to (1920 to 1440))) MediaSource.open(file).use { source ->
+            repeat(2) {
+                for (pick in FramePick.entries) {
+                    val info = runBlocking { source.extractFrame(0L, pick = pick) }.use { frame -> frame.info }
+                    assertEquals(size, info.width to info.height, "$pick, time $it")
+                }
+            }
+        }
+    }
 }

@@ -132,6 +132,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - A photo of a phone is upright in every output, in a join and in an `ffmpeg` command. Its turn stands in the EXIF data of the JPEG or
   the PNG, and `StreamInfo.rotationDegrees` was 0 for it, so a portrait photo lay on its side.
+- `MediaSource.extractFrame`, a `FrameExtractor` and a seek work on a JPEG that is opened by its path. They found no picture after the
+  seek, in most JPEGs.
 - A transcode of a portrait clip is upright in every output. Only an MP4, a MOV, a 3GP, an MKV, a WebM and a stream with segments of MP4
   can tell a player to turn the picture, so in the others, such as a GIF, an AVI, an MPEG-TS and an HLS stream with segments of MPEG-TS,
   the clip lay on its side, in 0.9.0 too. The picture itself is turned there now. The filter and the size in the spec still mean the

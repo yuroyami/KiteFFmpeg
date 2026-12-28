@@ -173,6 +173,7 @@ gets these:
 | `0066` | Builds a filter with thousands of inputs without going through all of them for each one |
 | `0067` | Refuses to convert colour primaries that have no meaning, where it read a null pointer |
 | `0068` | Gives a stream the orientation that its picture states, so a photo of a phone has the turn of its EXIF data |
+| `0069` | Reads a picture that is opened by its path again after a seek, where the next read found nothing |
 
 ## Apple targets
 
