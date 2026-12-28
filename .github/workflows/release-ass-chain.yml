@@ -16,9 +16,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Release tag to attach the chain zips to (chain-keyed, e.g. ass-chain-r3)."
+        description: "Release tag to attach the chain zips to (chain-keyed, e.g. ass-chain-r4)."
         required: true
-        default: "ass-chain-r3"
+        default: "ass-chain-r4"
 
 permissions:
   contents: read

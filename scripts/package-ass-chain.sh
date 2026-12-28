@@ -21,7 +21,7 @@
 # which can both be newer than the archives (#510).
 #
 # Attach the zips to the release named by kiteplayer-libass/build.gradle.kts (assChainReleaseTag),
-# for example:  gh release create ass-chain-r3 dist/ass-chain-*.zip dist/ass-chain-*.sha256
+# for example:  gh release create ass-chain-r4 dist/ass-chain-*.zip dist/ass-chain-*.sha256
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
