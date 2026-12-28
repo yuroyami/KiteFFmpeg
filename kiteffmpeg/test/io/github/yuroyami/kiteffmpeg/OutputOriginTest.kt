@@ -60,11 +60,26 @@ internal class OutputOriginTest {
         assertEquals(40_000L, origin.settle())
     }
 
+    /** The first subtitle of a film can come after minutes, and says nothing of where the film starts. */
     @Test
-    fun aSparseStreamAloneSettlesOnItsFirstTime() {
+    fun aSparseStreamAloneSettlesOnTheStartOfItsSource() {
         val subtitles = origin.addLane(awaited = false)
         assertTrue(origin.hold(subtitles, "cue", shownMicros = 7_000_000, decodedMicros = 7_000_000))
-        assertEquals(7_000_000L, origin.settle())
+        assertEquals(1_400_000L, origin.settle(start = 1_400_000))
+    }
+
+    @Test
+    fun aSparseStreamThatShowsBeforeTheStartSettlesOnItsFirstTime() {
+        val subtitles = origin.addLane(awaited = false)
+        assertTrue(origin.hold(subtitles, "cue", shownMicros = 1_100_000, decodedMicros = 1_100_000))
+        assertEquals(1_100_000L, origin.settle(start = 1_400_000))
+    }
+
+    @Test
+    fun theStartOfTheSourceMeansNothingToAPicture() {
+        val video = origin.addLane(awaited = true)
+        assertTrue(origin.hold(video, "I", shownMicros = 7_000_000, decodedMicros = 7_000_000))
+        assertEquals(7_000_000L, origin.settle(start = 1_400_000))
     }
 
     /** A stream with nothing near the start stops the wait a second of decode time past the earliest time found. */

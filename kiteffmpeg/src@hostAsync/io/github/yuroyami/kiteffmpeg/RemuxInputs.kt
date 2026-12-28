@@ -13,20 +13,29 @@ private class MergedInput(asked: RemuxInput, val source: MediaSource, val name: 
     var tracks: List<RemuxTrack> = emptyList()
     val streams: List<StreamInfo> get() = tracks.map { it.stream }
 
-    /**
-     * The content of a file starts at the first thing that it shows, except when that is a subtitle. A film
-     * can run for a minute before its first line, and the times of a subtitle file count from its start.
-     */
-    private val contentStart: Long =
-        if (source.streams.all { it.type == MediaType.Subtitle || it.type == MediaType.Attachment }) source.startTimeMicros else 0L
-
-    /** The cut, from the start of the content as FFmpeg reads it. It can lie before that. */
-    val startMicros: Long = asked.startMicros - contentStart
-    val endMicros: Long = if (asked.endMicros == Long.MAX_VALUE) Long.MAX_VALUE else asked.endMicros - contentStart
+    private val contentStart: Long = if (source.holdsSubtitlesAlone) source.startTimeMicros else 0L
 
     /** How far the common clock of the inputs is ahead of the start of this input's content. */
-    val aheadMicros: Long = asked.atMicros - startMicros
+    val aheadMicros: Long = asked.atMicros - (asked.startMicros - contentStart)
+
+    /**
+     * The cut, from the start of the content as FFmpeg reads it. It can lie before that. A file of subtitles that is moved back
+     * starts where the common clock does, because a line before that would delay the film.
+     */
+    val startMicros: Long = (asked.startMicros - contentStart).let { if (source.holdsSubtitlesAlone) maxOf(it, -aheadMicros) else it }
+    val endMicros: Long = if (asked.endMicros == Long.MAX_VALUE) Long.MAX_VALUE else asked.endMicros - contentStart
 }
+
+/**
+ * Whether this is a file of subtitles. The content of a file starts at the first thing that it shows, except when that is a
+ * subtitle. A film can run for a minute before its first line, and the times of a subtitle file count from its start.
+ */
+private val MediaSource.holdsSubtitlesAlone: Boolean
+    get() = streams.all { it.type == MediaType.Subtitle || it.type == MediaType.Attachment }
+
+/** Where a run that copies this source from [startMicros] on starts, on the clock of the source. */
+internal fun MediaSource.partStartMicros(startMicros: Long): Long =
+    if (startMicros <= 0 && holdsSubtitlesAlone) 0L else startTimeMicros + startMicros
 
 /** Copies what [inputs] choose from [sources] into [output], the earliest packet first. Answers the streams it left out. */
 internal suspend fun remuxInputs(
@@ -61,6 +70,7 @@ internal suspend fun remuxInputs(
     return output.open(interrupt).useForRun { sink ->
         sink.setMetadata(carriedFileTags(sources[0].metadata, metadata, encoded = emptySet(), isCut = inputs[0].endMicros != Long.MAX_VALUE))
         sink.setSourceChapters(SourceChapters.of(chaptered.source, chaptered.startMicros, chaptered.endMicros))
+        sink.partStartMicros = chaptered.source.startTimeMicros - chaptered.aheadMicros
         reading.forEach { sink.carryTimecode(it.source, startsInside = it.startMicros > 0, metadata, it.source.cutLengthMicros(it.startMicros, it.endMicros), merged.indexOf(it)) }
         sink.holdsCoversAlone = reading.all { input -> input.tracks.all { it.stream.disposition.attachedPicture } }
         val report = RemuxReport(sources)

@@ -46,6 +46,12 @@ public actual class MediaSink internal constructor(
      */
     private var firstSourceStart: Long? = null
 
+    /**
+     * Where the part that a run copies starts, on the clock of the first source. An output of subtitles alone starts there. Null
+     * is the start of that source.
+     */
+    internal var partStartMicros: Long? = null
+
     /** The copied streams, which can hold packets of their own until the close. */
     private val copies = mutableListOf<CopyStream>()
 
@@ -265,8 +271,13 @@ public actual class MediaSink internal constructor(
      * when it is not written yet, and then the packets held for the origin. Under [muxLock].
      */
     private fun settleOrigin(atMost: Long = Long.MAX_VALUE) {
-        if (!origin.isSettled) origin.settle(atMost, fallback = sourceChapters?.requestedOriginMicros ?: 0L)
+        decideOrigin(atMost)
         if (headerState == HeaderState.Written) releaseHeld() else ensureHeaderWritten()
+    }
+
+    private fun decideOrigin(atMost: Long = Long.MAX_VALUE) {
+        if (origin.isSettled) return
+        origin.settle(atMost, fallback = sourceChapters?.requestedOriginMicros ?: 0L, start = partStartMicros ?: firstSourceStart ?: 0L)
     }
 
     private fun releaseHeld() {
@@ -1248,9 +1259,7 @@ public actual class MediaSink internal constructor(
         // A source's chapters are placed against the origin, so a header that carries them decides
         // it now. With nothing shown yet that is the requested start, so whatever the output writes
         // later shares the chapters' origin.
-        if (!origin.isSettled && sourceChapters != null) {
-            origin.settle(fallback = sourceChapters?.requestedOriginMicros ?: 0L)
-        }
+        if (sourceChapters != null) decideOrigin()
         // Flip to Failed BEFORE attempting: if write_header throws, close() must
         // NOT call av_write_trailer on a context whose header never landed (undefined
         // behavior in FFmpeg). Only a successful write_header reaches Written.

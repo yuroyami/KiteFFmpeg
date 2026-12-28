@@ -22,7 +22,9 @@ public class RemuxInput(
     /**
      * Where [startMicros] of this input lies in the output, in microseconds, counted as the other inputs
      * count theirs: 2,000,000 lets a commentary start two seconds after a film at 0. The output still begins
-     * at the first thing that any stream shows. A [Remuxer.join] places its clips itself, and takes only 0.
+     * at the first thing that any stream shows, so for one input this moves only subtitles that are alone in the
+     * output. Of a file of subtitles that a negative value moves back, a line that has begun by 0 shows from there on, and
+     * one that is over by then is left out. A [Remuxer.join] places its clips itself, and takes only 0.
      */
     public val atMicros: Long = 0L,
     /**

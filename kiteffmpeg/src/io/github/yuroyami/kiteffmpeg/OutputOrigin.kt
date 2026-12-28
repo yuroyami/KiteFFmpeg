@@ -22,7 +22,8 @@ package io.github.yuroyami.kiteffmpeg
  * decode time past the earliest time found, for a stream with nothing near the start, or until the
  * close. Subtitle and data
  * streams are sparse, so they are not waited for, and they count only while no audio or video
- * stream has shown anything.
+ * stream has shown anything. An output of such streams alone starts where the copied part does: the
+ * first subtitle of a film can come after minutes, and one that moved to zero would not fit the film.
  *
  * Not thread safe: the sink calls it under its mux lock. [P] is a packet to write, and
  * [free] releases one that is never handed back.
@@ -129,11 +130,12 @@ internal class OutputOrigin<P : Any>(private val free: (P) -> Unit) {
 
     /**
      * Decides the origin: the earliest time shown so far, or [atMost] when that is earlier, or
-     * [fallback] when nothing has shown. Returns it.
+     * [fallback] when nothing has shown. An output without picture and sound starts at [start], or at what it shows
+     * before that. Returns it.
      */
-    fun settle(atMost: Long = Long.MAX_VALUE, fallback: Long = 0L): Long {
+    fun settle(atMost: Long = Long.MAX_VALUE, fallback: Long = 0L, start: Long = fallback): Long {
         check(!isSettled) { "the origin is already settled" }
-        val earliest = minOf(earliest(), atMost)
+        val earliest = minOf(earliest(), atMost, if (lanes.none { it.awaited }) start else Long.MAX_VALUE)
         micros = if (earliest == Long.MAX_VALUE) fallback else earliest
         return micros
     }

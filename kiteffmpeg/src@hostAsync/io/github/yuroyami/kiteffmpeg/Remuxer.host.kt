@@ -114,8 +114,8 @@ public actual object Remuxer {
         onStreamLeftOut: ((LeftOutStream) -> Unit)?,
         onProgress: ((RemuxProgress) -> Unit)?,
     ): Unit = when {
-        // A conversion and a filter are work of the call with several inputs. The rest copies one input as the path overload does.
-        input.subtitleCodec != null || input.subtitleCharacterSet != null || input.bitstreamFilters.isNotEmpty() ->
+        // A conversion, a filter and a place are work of the call with several inputs. The rest copies one input as the path overload does.
+        input.subtitleCodec != null || input.subtitleCharacterSet != null || input.bitstreamFilters.isNotEmpty() || input.atMicros != 0L ->
             remux(listOf(input), output, options, onStreamLeftOut, onProgress)
         else -> remuxEnds(
             input.input.end(OpenInterrupt()), output.end(), input.streamIndices, input.startMicros, input.endMicros,
@@ -299,6 +299,7 @@ public actual object Remuxer {
                 sink.carryTimecode(source, startsInside = startMicros > 0, metadata, source.cutLengthMicros(startMicros, endMicros))
                 // Placed when the header is written, against the origin the copied media takes.
                 sink.setSourceChapters(SourceChapters.of(source, startMicros, endMicros))
+                sink.partStartMicros = source.partStartMicros(startMicros)
                 sink.holdsCoversAlone = selected.all { it.disposition.attachedPicture }
                 val copies = selected.associate { it.index to sink.addCopyStream(source, it) }
                 if (startMicros > 0) copies.values.forEach(CopyStream::startsAtCut)

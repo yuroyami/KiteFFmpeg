@@ -221,11 +221,11 @@ internal class SeveralInputsContractTest {
 
     private val srt = "1\n00:00:00,500 --> 00:00:01,000\nfirst\n\n2\n00:00:01,200 --> 00:00:01,600\nsecond\n"
 
-    private fun subtitles(startMicros: Long = 0L, atMicros: Long = 0L) = RemuxInput(
+    private fun subtitles(startMicros: Long = 0L, atMicros: Long = 0L, codec: CodecId = CodecId.MovText) = RemuxInput(
         MediaInput.bytes { MediaByteSource.of(srt.encodeToByteArray()) },
         startMicros = startMicros,
         atMicros = atMicros,
-        subtitleCodec = CodecId.MovText,
+        subtitleCodec = codec,
     )
 
     @Test
@@ -291,6 +291,24 @@ internal class SeveralInputsContractTest {
         val late = path("mp4")
         runBlocking { Remuxer.remux(listOf(RemuxInput(film), subtitles(atMicros = 250_000L)), MediaOutput.path(late)) }
         assertEquals(listOf(750L to 1250L, 1450L to 1850L), cues(late))
+    }
+
+    /** In Matroska the film came later by as much as the first line lay before it, with nothing on the screen until then. */
+    @Test
+    fun linesThatMoveBeforeTheFilmStartWithIt() {
+        val film = clip("mp4", 50, 96_000)
+        for ((extension, codec) in listOf("mkv" to CodecId.SubRip, "mp4" to CodecId.MovText)) {
+            for ((atMicros, expected) in listOf(-700_000L to listOf(0L to 300L, 500L to 900L), -1_100_000L to listOf(100L to 500L))) {
+                val output = path(extension)
+                runBlocking { Remuxer.remux(listOf(RemuxInput(film), subtitles(atMicros = atMicros, codec = codec)), MediaOutput.path(output)) }
+                assertEquals(expected, cues(output), "$extension at $atMicros")
+                val (picture, base) = MediaSource.open(output).use { source ->
+                    val stream = source.streams.first { it.type == MediaType.Video }
+                    source.openPacketReader(listOf(stream)).use { reader -> checkNotNull(reader.read()).use { it.pts to stream.timeBase } }
+                }
+                assertTrue(rescaleQ(picture, base, Rational.Microseconds) < 40_000L, "$extension at $atMicros: the first picture shows at $picture of $base")
+            }
+        }
     }
 
     @Test

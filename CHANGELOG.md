@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The subtitles of a film keep their times in a file of their own, such as an `.srt`. The output started at the first line, so all of
+  them came too early by as long as the film runs before it. The same happened to an `.srt` that became a `.vtt`, and to the lines of
+  an app that writes them with `addPacketStream`. `atMicros` moves such a file now, and a line that it moves before the start of a
+  film no longer holds the film back in Matroska.
 - A picture of an encrypted MP4 that is read without its key is refused, also where the headers of its slices are clear, as most
   services write them. The decoder took such a picture and gave noise, for HEVC without a mark, so `extractFrame` answered it as a
   thumbnail. A file whose bytes were decrypted in place, and that still lists them as encrypted, is refused too.

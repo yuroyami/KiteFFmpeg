@@ -86,7 +86,8 @@ public class TranscodeOptions(
      * [MediaSource.startTimeMicros]). Re-encoded video keeps the frames that start at or after it, and
      * re-encoded audio keeps the samples from it on. Copied streams keep whole packets: copied video from the
      * keyframe at or before it, without the pictures that show before that keyframe, and copied audio and
-     * subtitles from the first packet at or after it. The output starts at zero where its media starts to show.
+     * subtitles from the first packet at or after it. The output starts at zero where its media starts to show, and
+     * one of subtitles alone at the trim start.
      */
     public val startMicros: Long = 0L,
     /**

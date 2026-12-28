@@ -51,7 +51,8 @@ public expect class MediaSink : AutoCloseable {
      * @param atMicros where the start of [source] lies in the output, in microseconds, counted from the
      *        start of the other sources: 2,000,000 lets it start two seconds later. Give the same value
      *        for each stream of one source, or its picture and its sound come apart. The output still
-     *        begins at the first thing that any stream shows, so with one source the value changes nothing.
+     *        begins at the first thing that any stream shows, so with one source the value moves only subtitles
+     *        that are alone in the output, which count from the start of the source.
      * @param containerId the number of the track in the output, as [VideoEncoderSpec.containerId]. The number
      *        that it had in [source] is [StreamInfo.containerId], and only a caller that passes it keeps it.
      * @param bitstreamFilters what to change in the compressed packets, one filter behind the other, such as a wrong
@@ -85,7 +86,8 @@ public expect class MediaSink : AutoCloseable {
      * the pictures of a platform encoder, or the sound of a call. [CopyStream.write] takes them as they are.
      *
      * Call this before any frame or packet is written. The times of the packets count on the clock that
-     * encoded frames count on, so all the streams of an output start together when their times do. A
+     * encoded frames count on, so all the streams of an output start together when their times do. The
+     * output starts at the first picture or sound. Subtitles that are alone in it keep the times they have. A
      * packet's times must fit [timeBase], and a packet with another time base is refused.
      *
      * The description says no more than the parameters do. What else [video] can hold, such as HDR metadata, a
@@ -340,7 +342,7 @@ public expect class CopyStream {
      * audio and video stream, copied or encoded, has shown where it starts, or a second of decode
      * time has gone by past the earliest start found, or the sink closes, and then writes them in
      * the order they came. Subtitle and data streams are not
-     * waited for.
+     * waited for, and an output that holds nothing else starts where their source does.
      *
      * @throws FFmpegException with [FFmpegError.InvalidArgument], which names both stream numbers,
      *         when [packet] belongs to another stream than the one this copies. Nothing is written,

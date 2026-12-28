@@ -126,6 +126,7 @@ internal suspend fun writeTranscode(
         sink.carryTimecode(source, startsInside = request.startMicros > 0, request.metadata, source.cutLengthMicros(request.startMicros, request.endMicros))
         // Placed when the header is written, against the origin the copied or encoded media takes.
         sink.setSourceChapters(SourceChapters.of(source, request.startMicros, request.endMicros))
+        sink.partStartMicros = source.partStartMicros(request.startMicros)
         TranscodeOutputs.open(sink, source, streams, request, video?.spec, audioSpecs, device, pass).use { outputs ->
             outputs.video?.core?.placeKeyframes(request.keyframesAtMicros)
             val framePath = if (outputs.device != null) VideoFramePath.Device else VideoFramePath.Memory

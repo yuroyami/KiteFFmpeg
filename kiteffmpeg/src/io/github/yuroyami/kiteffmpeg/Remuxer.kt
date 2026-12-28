@@ -86,7 +86,8 @@ public expect object Remuxer {
      * The output's timeline starts at zero where its media starts to show: the earliest picture,
      * and the first sound after the samples a stream hides at its start, such as an AAC encoder's
      * priming or what an MP4 edit list cuts, which is how FFmpeg reads where a stream starts. So a
-     * whole remux plays exactly as the input does.
+     * whole remux plays exactly as the input does. An output of subtitles alone starts where the copied
+     * part of the input does, however late the first of them shows, so an `.srt` fits its film.
      *
      * Each copied stream keeps its tags (language, title and the rest), its disposition flags and
      * its display matrix, and the output gets the input's chapters that overlap what it copies,
@@ -260,8 +261,8 @@ public expect object Remuxer {
     )
 
     /**
-     * [remux] of the part of one input that [input] names. [RemuxInput.atMicros] changes nothing here, because
-     * the output starts where its media starts to show.
+     * [remux] of the part of one input that [input] names. [RemuxInput.atMicros] moves subtitles that are alone in
+     * the output. It changes nothing else here, because the output starts where its media starts to show.
      *
      * @param onStreamLeftOut as in the path overload.
      * @param onProgress as in the path overload.
