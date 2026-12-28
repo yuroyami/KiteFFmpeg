@@ -3586,6 +3586,7 @@ public final class io/github/yuroyami/kiteffmpeg/TranscodeOutcome {
 	public fun <init> (Lio/github/yuroyami/kiteffmpeg/TranscodeTarget;Lio/github/yuroyami/kiteffmpeg/FFmpegException;)V
 	public final fun getFailure ()Lio/github/yuroyami/kiteffmpeg/FFmpegException;
 	public final fun getTarget ()Lio/github/yuroyami/kiteffmpeg/TranscodeTarget;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/TranscodeProgress {

@@ -14,7 +14,9 @@ public class TranscodeOutcome(
     public val target: TranscodeTarget,
     /** Why this output is not whole, or null when it is. */
     public val failure: FFmpegException?,
-)
+) {
+    override fun toString(): String = "TranscodeOutcome(failure=$failure)"
+}
 
 /** Progress snapshot delivered during [Transcoder.transcodeAll]. */
 public class TranscodeAllProgress(

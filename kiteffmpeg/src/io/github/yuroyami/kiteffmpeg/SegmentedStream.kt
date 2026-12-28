@@ -70,6 +70,8 @@ public class SegmentedStream @Throws(IllegalArgumentException::class) public con
 ) {
     init {
         require(segmentMicros in 100_000L..3_600_000_000L) { "a segment lasts from a tenth of a second to an hour, got $segmentMicros microseconds" }
+        // The dash muxer counts them in 31 bits.
+        require(format == StreamFormat.Hls || segmentMicros <= Int.MAX_VALUE) { "a segment of DASH lasts at most 35 minutes, got $segmentMicros microseconds" }
         require(format == StreamFormat.Hls || segmentType != SegmentType.MpegTs) { "DASH takes segments of fragmented MP4 only" }
         require(keptSegments == null || kind == StreamKind.Live) { "only a live stream drops segments, so keptSegments is for StreamKind.Live" }
         require(keptSegments == null || keptSegments in 1..100_000) { "a live stream keeps at least one segment, got $keptSegments" }

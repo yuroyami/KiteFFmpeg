@@ -571,6 +571,7 @@ class SegmentedStreamContractTest {
         assertFailsWith<IllegalArgumentException> { SegmentedStream(keptSegments = 3) }
         assertFailsWith<IllegalArgumentException> { SegmentedStream(name = "../main") }
         assertFailsWith<IllegalArgumentException> { SegmentedStream(segmentMicros = 0) }
+        assertFailsWith<IllegalArgumentException> { SegmentedStream(StreamFormat.Dash, segmentMicros = 2_147_483_648L) }
         assertFailsWith<FFmpegException> {
             runBlocking { Transcoder.transcodeToSize(MediaInput.path(input), output, 1_000_000, quality(160)) }
         }

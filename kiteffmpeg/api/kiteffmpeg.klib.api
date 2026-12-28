@@ -4392,6 +4392,8 @@ final class io.github.yuroyami.kiteffmpeg/TranscodeOutcome { // io.github.yuroya
         final fun <get-failure>(): io.github.yuroyami.kiteffmpeg/FFmpegException? // io.github.yuroyami.kiteffmpeg/TranscodeOutcome.failure.<get-failure>|<get-failure>(){}[0]
     final val target // io.github.yuroyami.kiteffmpeg/TranscodeOutcome.target|{}target[0]
         final fun <get-target>(): io.github.yuroyami.kiteffmpeg/TranscodeTarget // io.github.yuroyami.kiteffmpeg/TranscodeOutcome.target.<get-target>|<get-target>(){}[0]
+
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/TranscodeOutcome.toString|toString(){}[0]
 }
 
 final class io.github.yuroyami.kiteffmpeg/TranscodeProgress { // io.github.yuroyami.kiteffmpeg/TranscodeProgress|null[0]
