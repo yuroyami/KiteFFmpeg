@@ -196,6 +196,34 @@ internal class KeyframeSeekContractTest {
     @Test
     fun aCutOfMpegTsJustBeforeAKeyframeKeepsItsStart() = assertCutsKeepTheirStart("ts")
 
+    /**
+     * A second track of pictures starts a cluster of its own in Matroska, and with B-frames the sound, which starts before
+     * both, comes after it. A seek to the start that went by the sound missed the first keyframe of the first track.
+     */
+    @Test
+    fun aSeekToTheStartOfTwoTracksOfPicturesMissesNone() {
+        val input = path("mkv")
+        MediaOracle.generate(
+            listOf(
+                "-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=6", "-f", "lavfi", "-i", "sine=440:r=48000:d=6", "-map", "0", "-map", "0", "-map", "1",
+                "-c:v", "mpeg4", "-q:v", "2", "-bf", "2", "-g", "50", "-c:a", "aac",
+            ),
+            input,
+        )
+        MediaSource.open(input).use { source ->
+            source.openPacketReader(source.streams).use { reader ->
+                val whole = rest(reader, 0L)
+                reader.seek(0L, SeekDirection.Backward)
+                assertEquals(whole, rest(reader, 0L))
+            }
+        }
+        val output = path("mkv")
+        runBlocking {
+            Transcoder.transcode(MediaInput.path(input), MediaOutput.path(output), TranscodeOptions(spec = VideoEncoderSpec(codec = CodecId.Mpeg4), startMicros = 500_000L, endMicros = 2_500_000L))
+        }
+        assertEquals(50, decodedPictureCount(output))
+    }
+
     private companion object {
         const val FRAMES = 60
         const val GOP = 8

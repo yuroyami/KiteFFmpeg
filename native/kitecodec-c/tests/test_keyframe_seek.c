@@ -585,6 +585,81 @@ done:
     avcodec_free_context(&enc);
 }
 
+/* Writes two tracks of pictures and a sound as Matroska. The keyframe of the second track starts another cluster, and
+ * the sound, which begins before both, comes after it. Returns 0, or -1 when this FFmpeg cannot write it. */
+static int write_two_tracks(const char *path)
+{
+    static const struct { int stream, size, key; int64_t ms; } packets[] = {
+        { 0, 5000, 1, 80 }, { 1, 5000, 1, 80 }, { 2, 320, 1, 0 }, { 2, 320, 1, 20 }, { 0, 500, 0, 120 }, { 1, 500, 0, 120 },
+        { 2, 320, 1, 40 }, { 0, 500, 0, 160 }, { 1, 500, 0, 160 }, { 0, 5000, 1, 2080 }, { 1, 5000, 1, 2080 }, { 2, 320, 1, 2080 },
+    };
+    AVFormatContext *oc = NULL;
+    AVPacket *pkt = NULL;
+    int ok = -1;
+    if (avformat_alloc_output_context2(&oc, NULL, "matroska", path) < 0) return -1;
+    pkt = av_packet_alloc();
+    if (!pkt) goto done;
+    for (int i = 0; i < 3; i++) {
+        AVStream *st = avformat_new_stream(oc, NULL);
+        if (!st) goto done;
+        st->codecpar->codec_type = i < 2 ? AVMEDIA_TYPE_VIDEO : AVMEDIA_TYPE_AUDIO;
+        st->codecpar->codec_id = i < 2 ? AV_CODEC_ID_WMV2 : AV_CODEC_ID_PCM_S16LE;
+        st->codecpar->width = i < 2 ? 64 : 0;
+        st->codecpar->height = i < 2 ? 48 : 0;
+        if (i == 2) {
+            st->codecpar->sample_rate = 8000;
+            st->codecpar->bits_per_coded_sample = 16;
+            st->codecpar->block_align = 2;
+            av_channel_layout_default(&st->codecpar->ch_layout, 1);
+        }
+        st->time_base = (AVRational){ 1, 1000 };
+    }
+    if (avio_open(&oc->pb, path, AVIO_FLAG_WRITE) < 0) goto done;
+    if (avformat_write_header(oc, NULL) < 0) goto done;
+    for (size_t i = 0; i < sizeof packets / sizeof *packets; i++) {
+        if (av_new_packet(pkt, packets[i].size) < 0) goto done;
+        memset(pkt->data, 0, (size_t)pkt->size);
+        pkt->stream_index = packets[i].stream;
+        pkt->pts = pkt->dts = packets[i].ms;
+        pkt->flags = packets[i].key ? AV_PKT_FLAG_KEY : 0;
+        int written = av_write_frame(oc, pkt);
+        av_packet_unref(pkt);
+        if (written < 0) goto done;
+    }
+    if (av_write_trailer(oc) < 0) goto done;
+    ok = 0;
+done:
+    av_packet_free(&pkt);
+    if (oc && oc->pb) avio_closep(&oc->pb);
+    avformat_free_context(oc);
+    return ok;
+}
+
+/* The seek to the start went by the stream that starts first, and the first keyframe of another one can lie before it. */
+static void case_a_seek_to_the_start_misses_no_track(void)
+{
+    kc_case("a seek to the start of a Matroska file gives the first keyframe of every track");
+    KC_CHECKF(write_two_tracks(tiny_path) == 0, "this FFmpeg cannot write the Matroska fixture");
+    for (int stream = -1; stream < 3; stream++) {
+        kc_fmt_ctx *ctx = NULL;
+        KC_EQ_INT(open_fixture(tiny_path, &ctx), 0);
+        /* The second time the reader knows the index of the file. */
+        for (int again = 0; again < 2; again++) {
+            int first[3] = { -1, -1, -1 };
+            AVPacket *p = av_packet_alloc();
+            KC_EQ_INT(ffkmp_fmt_seek_micros(ctx, stream, 0) >= 0, 1);
+            for (int i = 0; i < 6 && ffkmp_fmt_read_frame(ctx, p) >= 0; i++) {
+                if (first[p->stream_index] < 0) first[p->stream_index] = (int)p->pts;
+                av_packet_unref(p);
+            }
+            av_packet_free(&p);
+            KC_CHECKF(first[0] == 80 && first[1] == 80 && first[2] == 0, "a seek by stream %d gives packets from %d, %d and %d ms",
+                      stream, first[0], first[1], first[2]);
+        }
+        ffkmp_fmt_close_input(&ctx);
+    }
+}
+
 static void case_the_index_and_a_look_at_the_bytes(void)
 {
     kc_case("the index names its keyframes, and a look at the bytes moves nothing");
@@ -655,6 +730,7 @@ int main(void)
     case_a_seek_the_format_cannot_make_is_refused();
     case_a_seek_with_a_floor();
     case_a_file_without_times_refuses_a_seek_and_reads_on();
+    case_a_seek_to_the_start_misses_no_track();
     case_the_index_and_a_look_at_the_bytes();
 
     return kc_suite_end();

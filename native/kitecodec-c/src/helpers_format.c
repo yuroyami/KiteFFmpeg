@@ -885,17 +885,20 @@ static void kc_run_drop_before_key(kc_run *run, int ref, int key) {
     run->count = kept;
 }
 
-/* The stream whose index starts first, of those that ctx delivers, or -1 without an index. */
-static int kc_first_indexed(AVFormatContext *ctx) {
+/* The stream whose index starts first, of those that ctx delivers, or -1 without an index. With by_place the one that
+   comes first in the file, and of those in one place the one that starts first. */
+static int kc_first_indexed(AVFormatContext *ctx, int by_place) {
     int first = -1;
-    int64_t at = 0;
+    int64_t at = 0, place = 0;
     for (unsigned i = 0; i < ctx->nb_streams; i++) {
         AVStream *st = ctx->streams[i];
         const AVIndexEntry *entry = avformat_index_get_entry(st, 0);
         if (!entry || st->discard >= AVDISCARD_ALL || (st->disposition & AV_DISPOSITION_ATTACHED_PIC)) continue;
-        if (first < 0 || av_compare_ts(entry->timestamp, st->time_base, at, ctx->streams[first]->time_base) < 0) {
+        if (first < 0 || (by_place && entry->pos != place ? entry->pos < place
+                                                          : av_compare_ts(entry->timestamp, st->time_base, at, ctx->streams[first]->time_base) < 0)) {
             first = (int)i;
             at = entry->timestamp;
+            place = entry->pos;
         }
     }
     return first;
@@ -907,11 +910,12 @@ static int kc_seek_once(AVFormatContext *ctx, int si, int windowed, int64_t floo
     /* The first packet of AAC in an MP4 or a Matroska file lies before the start and only primes the decoder.
        Without it the sound fades in. FFmpeg seeks by one stream and sets the others to the time of its entry, so a
        seek to the start goes by the stream that starts first (#572). MP4 needs an aim below its first packet, and
-       a Matroska file without its cues refuses one. */
+       a Matroska file without its cues refuses one. In Matroska the others go on from the cluster of that entry, and
+       the first keyframe of one can lie in an earlier cluster, so there the first cluster decides before the time. */
     const int64_t start = si >= 0 ? ctx->streams[si]->start_time : ctx->start_time;
     if ((!windowed || floor == INT64_MIN) && !(flags & (AVSEEK_FLAG_BYTE | AVSEEK_FLAG_FRAME)) && start != AV_NOPTS_VALUE && aim <= start &&
         (av_match_name("mp4", ctx->iformat->name) || av_match_name("matroska", ctx->iformat->name))) {
-        int first = kc_first_indexed(ctx);
+        int first = kc_first_indexed(ctx, av_match_name("matroska", ctx->iformat->name));
         if (first >= 0) {
             AVStream *st = ctx->streams[first];
             int64_t to = avformat_index_get_entry(st, 0)->timestamp;
