@@ -9,6 +9,7 @@
 #include "kc_tiles.h"
 #include "kc_times.h"
 
+#include <math.h>
 #include <pthread.h>
 #include <stddef.h>
 #include <string.h>
@@ -1775,6 +1776,23 @@ static void kc_mux_settle_avi_rate(AVFormatContext *ctx) {
 }
 
 /* A copy brings the size of a block along that its AVI or WAV file states. For these formats that is no size of a packet, or
+/* MXF knows the rates of television by their exact number. A Matroska file gives the length of a picture in nanoseconds, from which
+   FFmpeg makes 19001/317 for 60000/1001, and mxfenc.c refuses that. */
+static void kc_mux_settle_mxf_rate(AVFormatContext *ctx) {
+    static const int RATES[] = { 24, 25, 30, 48, 50, 60, 72, 75, 90, 96, 100, 120 };
+    if (!ctx->oformat || !av_strstart(ctx->oformat->name, "mxf", NULL)) return;
+    for (unsigned i = 0; i < ctx->nb_streams; i++) {
+        AVStream *st = ctx->streams[i];
+        const AVRational rate = st->avg_frame_rate;
+        if (st->codecpar->codec_type != AVMEDIA_TYPE_VIDEO || rate.num <= 0 || rate.den <= 0) continue;
+        for (size_t k = 0; k < 2 * FF_ARRAY_ELEMS(RATES); k++) {
+            const AVRational known = k & 1 ? (AVRational){ RATES[k / 2] * 1000, 1001 } : (AVRational){ RATES[k / 2], 1 };
+            /* A film of an hour is off by less than one picture then. */
+            if (fabs(av_q2d(rate) / av_q2d(known) - 1) < 2e-6) st->avg_frame_rate = known;
+        }
+    }
+}
+
    the largest one. With a writer that divides by it the sound lies at wrong times, and CAF cuts every packet to it, so
    nothing decodes. FFmpeg's command line clears it for MP3 and AC-3 too (#565). */
 static void kc_mux_settle_block_sizes(AVFormatContext *ctx) {
@@ -1895,6 +1913,7 @@ KC_API int ffkmp_fmt_write_header(AVFormatContext *ctx) {
     kc_mux_settle_codec_tags(ctx);
     kc_mux_settle_avi_rate(ctx);
     kc_mux_settle_block_sizes(ctx);
+    kc_mux_settle_mxf_rate(ctx);
     if ((rc = kc_mov_prepare_text(ctx)) < 0) return rc;
     kc_mov_settle_clock(ctx, 0);
     if ((rc = kc_mux_chapters_to_tags(ctx)) < 0) return rc;

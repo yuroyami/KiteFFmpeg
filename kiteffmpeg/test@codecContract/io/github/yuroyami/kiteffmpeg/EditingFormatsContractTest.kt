@@ -61,6 +61,22 @@ class EditingFormatsContractTest : ContractFiles() {
         }
     }
 
+    /** Matroska gives this rate as 19001/317, which MXF does not know. */
+    @Test
+    fun anMkvAt5994PicturesGoesIntoAnMxf() {
+        val film = contractOutput("mkv").also {
+            MediaOracle.generate(
+                listOf("-f", "lavfi", "-i", "testsrc2=s=128x96:r=60000/1001:d=2", "-f", "lavfi", "-i", "sine=r=48000:d=2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "pcm_s16le"), it,
+            )
+        }
+        val copy = contractOutput("mxf").also { runBlocking { Remuxer.remux(film, it) } }
+        val encoded = encode(film, "mxf", ProResTuning(ProResProfile.Proxy).applyTo(VideoEncoderSpec(CodecId.ProRes)))
+        for (output in listOf(copy, encoded)) {
+            val told = runMediaOracle("ffprobe", listOf("-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries", "stream=r_frame_rate,nb_read_packets", "-of", "csv=p=0", output))
+            assertEquals("60000/1001,120", told.trim())
+        }
+    }
+
     /** With more than 8 bits, the lines of a ramp have more than 256 levels. */
     @Test
     fun tenBitsOfAPictureStayTenBits() {
