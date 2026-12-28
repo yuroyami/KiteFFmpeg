@@ -133,7 +133,8 @@ class CommonCommandsTest {
         stream.language?.let { append(" $it") }
     }
 
-    private fun check(command: String, tolerance: Double = 0.1) {
+    /** [seconds] is the length to expect where the one that ffmpeg writes is not the same in every run. */
+    private fun check(command: String, tolerance: Double = 0.1, seconds: Double? = null) {
         val ending = command.substringAfterLast("{out}").removePrefix(".")
         val theirs = path(ending)
         val ours = path(ending)
@@ -147,8 +148,9 @@ class CommonCommandsTest {
             val wanted = MediaSource.probe(theirs)
             val got = MediaSource.probe(ours)
             assertEquals(wanted.streams.map(::shape), got.streams.map(::shape), command)
-            val lengths = listOf(wanted, got).map { (it.durationMicros ?: 0L) / 1e6 }
-            assertTrue(abs(lengths[0] - lengths[1]) <= tolerance, "$command: ffmpeg writes ${lengths[0]} s and the library ${lengths[1]} s")
+            val theirLength = (wanted.durationMicros ?: 0L) / 1e6
+            val length = (got.durationMicros ?: 0L) / 1e6
+            assertTrue(abs((seconds ?: theirLength) - length) <= tolerance, "$command: ffmpeg writes $theirLength s and the library $length s")
             for (key in listOf("title", "artist")) assertEquals(wanted.metadata[key], got.metadata[key], "$command: $key")
             if (wanted.streams.any { it.video != null }) assertEquals(pictures(theirs), pictures(ours), 2.0, "$command: pictures")
         }
@@ -160,8 +162,8 @@ class CommonCommandsTest {
         return count.toDouble()
     }
 
-    private fun checkAll(vararg commands: String, tolerance: Double = 0.1) {
-        val failures = commands.mapNotNull { command -> runCatching { check(command, tolerance) }.exceptionOrNull()?.message }
+    private fun checkAll(vararg commands: String, tolerance: Double = 0.1, seconds: Double? = null) {
+        val failures = commands.mapNotNull { command -> runCatching { check(command, tolerance, seconds) }.exceptionOrNull()?.message }
         assertTrue(failures.isEmpty(), failures.joinToString("\n"))
     }
 
@@ -557,11 +559,16 @@ class CommonCommandsTest {
 
     /** Frames that change on the way come in as the first ones did, so the logo stays, and both halves of the file are there. */
     @Test
-    fun soundThatChangesItsShapeIsConverted() = checkAll(
-        "-i {surround} -i {voice} -filter_complex [0:a][1:a]amix=inputs=2[a] -map [a] -c:a aac {out}.m4a",
-        "-i {stereo} -i {voice} -filter_complex [0:a][1:a]amix=inputs=2[a] -map [a] -c:a aac {out}.m4a",
-        "-i {stereo} -i {film} -filter_complex [0:a]volume=0.5[a] -map 1:v -map [a] -c:v copy -c:a aac {out}.mp4",
-    )
+    fun soundThatChangesItsShapeIsConverted() {
+        // ffmpeg builds the graph again at the change, and since 7.0 its threads decide what the mixer holds then. So the same
+        // command wrote 2.05, 2.09 and 2.34 seconds. Both inputs have two.
+        checkAll(
+            "-i {surround} -i {voice} -filter_complex [0:a][1:a]amix=inputs=2[a] -map [a] -c:a aac {out}.m4a",
+            "-i {stereo} -i {voice} -filter_complex [0:a][1:a]amix=inputs=2[a] -map [a] -c:a aac {out}.m4a",
+            seconds = 2.048,
+        )
+        checkAll("-i {stereo} -i {film} -filter_complex [0:a]volume=0.5[a] -map 1:v -map [a] -c:v copy -c:a aac {out}.mp4")
+    }
 
     @Test
     fun aFilmThatChangesItsPicturesIsConverted() {
