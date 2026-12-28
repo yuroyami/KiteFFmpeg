@@ -51,7 +51,7 @@ These are the formats that KiteFFmpeg encodes and that a file with this ending h
 | `.avi` | H.264, AV1, VP8, VP9, `mpeg4`, `mjpeg`, `png`, FFV1 | MP3, AAC, AC-3, E-AC-3, `pcm_s16le`, `pcm_s24le`, `pcm_f32le` | Old programs |
 | `.mxf` | H.264, ProRes, DNxHR, FFV1, one track and always one | `pcm_s16le` or `pcm_s24le` at 48 kHz | Broadcast and editing |
 | `.wav`, `.w64` | none | `pcm_s16le`, `pcm_s24le`, `pcm_f32le`, MP3, AC-3, E-AC-3, FLAC | Editing sound. Wave64 also holds more than 4 GB |
-| `.aiff`, `.aif` | none | `pcm_s16be`, `pcm_s24be`, `pcm_s16le` | Editing sound on a Mac |
+| `.aiff`, `.aif` | none | `pcm_s16be`, `pcm_s24be`, `pcm_s16le` | Editing sound on a Mac, up to 4 GB |
 | `.caf` | none | every PCM format, ALAC, FLAC, MP3, AC-3 | Sound of any length on Apple systems |
 | `.au` | none | `pcm_s16be`, `pcm_s24be` | Old Unix programs |
 
@@ -59,7 +59,7 @@ These are the formats that KiteFFmpeg encodes and that a file with this ending h
 - What a container cannot hold fails with `FFmpegError.MuxerNotFound`, which names the stream, and so does an MXF without a picture. Sound of another rate than 48 kHz in an MXF fails with `FFmpegError.InvalidArgument`, so set `sampleRate = 48_000`. A sound that a file would take and no program could read again is refused too, such as AAC in a WAV, 24 bits with the low byte first in an AIFF, or the pictures of a GIF in an MKV. MXF also takes only the picture rates of television, such as 23.976, 24, 25, 29.97, 30, 50, 59.94 and 60.
 - An app that has 16-bit sound in a WAV gets the same samples in an AIFF with `Transcoder.transcode("in.wav", "out.aiff", audioSpec = AudioEncoderSpec(CodecId.PcmS16Be))`. A remux works where both sides hold the format, as from AIFF to CAF.
 - H.264 lies in an AVI with a start code before each unit, and in an MP4 and an MKV without. A copy into an AVI adds them by itself.
-- An AVI and an MXF cannot say that the sound starts later than the picture, or that it has a hole. The sound behind such a place plays early, by the time that is missing. An MXF also ends with its shortest track, so a sound that ends early cuts the last pictures off. Take an MP4 or an MKV for such a film.
+- An AVI and an MXF cannot say that the sound starts later than the picture, or that it has a hole. The sound behind such a place plays early, by the time that is missing. PCM with a hole in an MP4 or a MOV does the same, and so does a copy of a fragmented recording whose PCM starts late. An MXF also ends with its shortest track, so a sound that ends early cuts the last pictures off. Take an MKV for such a film, or encode the sound to AAC and take an MP4.
 - AIFF, Wave64 and animated PNG have their length at the start, which is known at the end. Into a `MediaByteSink` that cannot seek they fail with `FFmpegError.InvalidArgument`, and WAV, AU and MKV do not.
 - FFmpeg reads an ALAC sound in a CAF up to 85 ms short at its end, because it takes the padding of the last block away twice. An `.m4a` has no such loss.
 

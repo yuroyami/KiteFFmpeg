@@ -634,12 +634,13 @@ colours are poor. The encoder takes the palette format `pal8`:
 Transcoder.transcode(
     input = "clip.mp4",
     output = "clip.gif",
-    spec = VideoEncoderSpec(codec = CodecId("gif"), pixelFormat = PixelFormat("pal8")),
+    spec = VideoEncoderSpec(codec = CodecId("gif"), pixelFormat = PixelFormat("pal8"), frameRate = Rational(10, 1)),
     videoFilter = "fps=10,scale=320:-2,split[a][b];[a]palettegen[p];[b][p]paletteuse",
 )
 ```
 
 `palettegen` reads the whole clip first, so `paletteuse` holds its pictures in memory. Keep the clip short and small.
+`frameRate` repeats the rate of the filter. Without it the GIF gets each picture again until it has the rate of the clip.
 
 A portrait clip of a phone gives an upright GIF, here of 180x320, because the filter sees the picture as the phone stored it. With `orientation = Orientation.Upright` it is 320 wide. See [Portrait clips](#portrait-clips).
 
