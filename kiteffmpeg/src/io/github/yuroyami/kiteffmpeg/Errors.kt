@@ -460,6 +460,10 @@ public class FFmpegException : RuntimeException {
      * [MediaSink]'s header, and building a [FilterGraph]. When one of them fails, its exception
      * carries the lines here and its [message] ends with them.
      *
+     * The lines are as FFmpeg wrote them, without the login of an address, and some name an address with its
+     * query, such as the segment of an HLS playlist that did not open. So a line can hold a token or a signature:
+     * look at the lines before you send them anywhere. [message] holds each address without its query and its fragment.
+     *
      * Only lines at [FFmpegLogLevel.Error] or more severe are kept, at most 8 of them, and only those
      * logged on the thread that made the call, so a line another call logs at the same moment on
      * another thread never lands here. Empty when FFmpeg logged nothing, which is common: a file no
@@ -476,8 +480,55 @@ public class FFmpegException : RuntimeException {
     internal fun attachLogged(lines: List<FFmpegLogLine>) {
         if (lines.isEmpty() || loggedLines.isNotEmpty()) return
         loggedLines = lines
-        current = current.withMessage("${current.message}. FFmpeg logged: ${lines.joinToString("; ")}")
+        current = current.withMessage("${current.message}. FFmpeg logged: ${lines.joinToString("; ") { withoutAddressSecrets(it.toString()) }}")
     }
+}
+
+/**
+ * [text] without the login, the query and the fragment of each `scheme://` address in it. An app hands the
+ * message of an exception to its log and to a crash service, and these parts can hold a password or a
+ * signature. The host and the path stay, because they say what failed.
+ *
+ * [text] can come from the media, so this is one pass over it. An address in quotes ends at a quote that
+ * punctuation, a space or the end of the text follows, or with the text. Any other one ends at a space,
+ * without the punctuation before it.
+ */
+internal fun withoutAddressSecrets(text: String): String {
+    var separator = text.indexOf("://")
+    if (separator < 0) return text
+    val result = StringBuilder(text.length)
+    var copied = 0
+    while (separator >= 0) {
+        val host = separator + 3
+        var scheme = separator
+        while (scheme > copied && (text[scheme - 1].isLetterOrDigit() || text[scheme - 1] in "+-.")) scheme--
+        val quote = if (scheme > copied) text[scheme - 1].takeIf { it in "'\"" } else null
+        var end = host
+        if (quote != null) {
+            while (end < text.length && !(text[end] == quote && (end + 1 == text.length || text[end + 1] in " \t\n,.;:)]"))) end++
+        } else {
+            while (end < text.length && !text[end].isWhitespace()) end++
+            while (end > host && text[end - 1] in "'\",.;:)]>") end--
+        }
+        // The path of an address can hold another address, so each one before the query loses its login.
+        var at = host
+        val _ = result.append(text, copied, host)
+        while (true) {
+            var authority = at
+            while (authority < end && text[authority] !in "/?#") authority++
+            val login = text.lastIndexOf('@', authority - 1)
+            if (login >= at) at = login + 1
+            var path = authority
+            while (path < end && text[path] !in "?#" && !text.startsWith("://", path)) path++
+            val nested = path < end && text[path] == ':'
+            val _ = result.append(text, at, if (nested) path + 3 else path)
+            if (!nested) break
+            at = path + 3
+        }
+        copied = end
+        separator = text.indexOf("://", end)
+    }
+    return result.append(text, copied, text.length).toString()
 }
 
 /**

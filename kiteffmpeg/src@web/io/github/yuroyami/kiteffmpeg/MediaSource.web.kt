@@ -893,7 +893,7 @@ public actual class MediaSource internal constructor(
         private fun noFilesystem(path: String) = FFmpegException(
             FFmpegError.Unsupported(
                 0,
-                "A browser has no filesystem, so MediaSource.open(\"$path\") cannot work. Open a " +
+                "A browser has no filesystem, so MediaSource.open(\"${withoutAddressSecrets(path)}\") cannot work. Open a " +
                     "MediaByteSource instead: whatever the page has is already bytes, from a File, " +
                     "a fetch response or an ArrayBuffer.",
             ),

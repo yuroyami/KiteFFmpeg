@@ -173,4 +173,54 @@ class ErrorsTest {
         assertEquals("HttpStatus(code=1, message=no)", FFmpegError.HttpStatus(1, "no", 404).toString())
         assertEquals("Internal(code=0, message=bug)", FFmpegError.Internal("bug").toString())
     }
+
+    /** The lines are those of FFmpeg's HLS reader. A signature or a login in them is a secret. */
+    @Test
+    fun theLoggedLinesJoinTheMessageWithoutTheSecretsOfTheirAddresses() {
+        val lines = listOf(
+            "Error when loading first segment 'https://user:password@host.example/live/seg0.ts?Signature=abc'" to
+                "Error when loading first segment 'https://host.example/live/seg0.ts'",
+            "Unable to open key file https://keys.example/k?auth=abc, Input/output error" to
+                "Unable to open key file https://keys.example/k, Input/output error",
+            "Variable 'nothing' is used before any EXT-X-DEFINE defines it, in playlist https://user:password@host.example/v.m3u8?token=abc" to
+                "Variable 'nothing' is used before any EXT-X-DEFINE defines it, in playlist https://host.example/v.m3u8",
+        ).map { (line, safe) -> FFmpegLogLine(FFmpegLogLevel.Error, "hls", line) to "[hls] $safe" }
+        val failure = FFmpegException(FFmpegError.fromCode(-5, "failed"))
+        failure.attachLogged(lines.map { it.first })
+        assertEquals("failed. FFmpeg logged: " + lines.joinToString("; ") { it.second }, failure.message)
+        assertEquals(failure.message, failure.error.message)
+        assertEquals(lines.map { it.first }, failure.logged, "the lines themselves stay as FFmpeg wrote them")
+    }
+
+    @Test
+    fun anAddressInATextLosesItsLoginAndItsQuery() {
+        for ((text, safe) in listOf(
+            "" to "",
+            "moov atom not found" to "moov atom not found",
+            "what? a#b user@host" to "what? a#b user@host",
+            "://" to "://",
+            "a https://h" to "a https://h",
+            "https://u:p@" to "https://",
+            "https://h?q" to "https://h",
+            "https://h/a#k=v b" to "https://h/a b",
+            "https://u:p@ss@h/a@b?c" to "https://h/a@b",
+            "\"rtsp://u:p@cam:554/s?x\"." to "\"rtsp://cam:554/s\".",
+            "(http://h/a?b=c), then http://u@h/d?e." to "(http://h/a), then http://h/d.",
+            // A quote and a space can be part of a quoted address.
+            "open 'http://h/a?b='c d' failed" to "open 'http://h/a' failed",
+            "open 'http://h/a?b=c d' and 'http://h/e?f'" to "open 'http://h/a' and 'http://h/e'",
+            "open 'http://h/a?b=c d" to "open 'http://h/a",
+            // An address in the path of another one.
+            "http://proxy/https://u:p@h/a?b=c end" to "http://proxy/https://h/a end",
+            "crypto+https://u:p@h/a?b" to "crypto+https://h/a",
+        )) assertEquals(safe, withoutAddressSecrets(text), text)
+    }
+
+    /** The text comes from the media, so its length has to cost linear time. */
+    @Test
+    fun aLongHostileLineIsCutInOnePass() {
+        for (piece in listOf("'x://", "://", "x://a@", "'", "?", "x://a?'")) {
+            val _ = withoutAddressSecrets(piece.repeat(400_000 / piece.length))
+        }
+    }
 }

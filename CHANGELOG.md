@@ -396,6 +396,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A byte source with a `nestedOpener` opens no address past the opener. The bytes of an SDP text opened UDP sockets, and an `ffconcat`
   script sent plain http requests or read files of the working directory, whatever the address and the type of the source said. FFmpeg
   refuses these addresses now, unless `protocol_whitelist` names their protocols. A `MediaByteSource` without an opener did so already.
+- The message of an `FFmpegException` holds each address without its query and its fragment. A failed HLS open put the whole address of a
+  segment, a key or a playlist there, with its signature or token, and apps send messages to their logs. `logged` still holds the query.
 
 ## [0.9.0] - 2026-12-24
 

@@ -277,6 +277,20 @@ class HlsByteSourceContractTest {
         assertEquals(0, opener.opened)
     }
 
+    /** An app hands the message to its log and to a crash service, and FFmpeg's lines hold whole addresses. */
+    @Test
+    fun theMessageOfARefusedSegmentHoldsNoSecretOfItsAddress() {
+        val login = "https://user:hunter2@cdn.example/live"
+        val playlist = PLAYLIST.replace(PLAYLIST.lines().first { it.isNotBlank() && !it.startsWith("#") }, "seg0.ts?Signature=s3cret")
+        val failure = assertFailsWith<FFmpegException> {
+            (openPlaylist(RecordingOpener(emptyMap()), url = "$login/index?token=t0ken", playlist = playlist) ?: return).close()
+        }
+        assertTrue(failure.logged.any { "https://cdn.example/live/seg0.ts?Signature=s3cret" in it.message }, "FFmpeg's own line changed: ${failure.logged}")
+        assertTrue("https://cdn.example/live/seg0.ts" in failure.message, failure.message)
+        for (secret in listOf("hunter2", "user", "s3cret", "t0ken")) assertTrue(secret !in failure.message, failure.message)
+        assertEquals(failure.message, failure.error.message)
+    }
+
     @Test
     fun anOpenerExceptionIsTheCauseOfTheFailedOpen() {
         val thrown = OpenerFailure("the opener failed while the open loaded a segment")
