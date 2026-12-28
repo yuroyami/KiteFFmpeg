@@ -171,6 +171,7 @@ gets these:
 | `0064` | States the type of the projection of a turned picture in Matroska and WebM, which the format requires |
 | `0065` | Gives the first page of a Vorbis stream its own time behind a seek |
 | `0066` | Builds a filter with thousands of inputs without going through all of them for each one |
+| `0067` | Refuses to convert colour primaries that have no meaning, where it read a null pointer |
 
 ## Apple targets
 

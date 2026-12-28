@@ -366,6 +366,52 @@ static void case_the_first_page_of_vorbis_has_its_time_behind_a_seek(void)
 
 /* ---- Filters ---- */
 
+/* Sends one small picture with these primaries through the text and answers what the filters say of it. */
+static int filtered(const char *text, int primaries)
+{
+    char args[160];
+    AVFilterContext *from = NULL, *to = NULL;
+    AVFilterInOut *inputs = NULL, *outputs = NULL;
+    AVFilterGraph *graph = avfilter_graph_alloc();
+    AVFrame *frame = av_frame_alloc(), *result = av_frame_alloc();
+    KC_CHECK(graph && frame && result);
+    snprintf(args, sizeof(args), "video_size=16x16:pix_fmt=%d:time_base=1/25", AV_PIX_FMT_YUV420P);
+    KC_CHECK(avfilter_graph_create_filter(&from, avfilter_get_by_name("buffer"), "from", args, NULL, graph) >= 0);
+    KC_CHECK(avfilter_graph_create_filter(&to, avfilter_get_by_name("buffersink"), "to", NULL, NULL, graph) >= 0);
+    KC_CHECK(avfilter_graph_parse2(graph, text, &inputs, &outputs) >= 0);
+    KC_CHECK(avfilter_link(from, 0, inputs->filter_ctx, inputs->pad_idx) >= 0);
+    KC_CHECK(avfilter_link(outputs->filter_ctx, outputs->pad_idx, to, 0) >= 0);
+    avfilter_inout_free(&inputs);
+    avfilter_inout_free(&outputs);
+    KC_CHECK(avfilter_graph_config(graph, NULL) >= 0);
+    frame->format = AV_PIX_FMT_YUV420P;
+    frame->width = frame->height = 16;
+    frame->color_primaries = primaries;
+    frame->color_trc = AVCOL_TRC_BT709;
+    frame->colorspace = AVCOL_SPC_BT709;
+    KC_EQ_INT(av_frame_get_buffer(frame, 0), 0);
+    for (int i = 0; i < 3; i++) memset(frame->data[i], 100, (size_t)frame->linesize[i] * (i ? 8 : 16));
+    int rc = av_buffersrc_add_frame(from, frame);
+    if (rc >= 0) rc = av_buffersink_get_frame(to, result);
+    av_frame_free(&frame);
+    av_frame_free(&result);
+    avfilter_graph_free(&graph);
+    return rc;
+}
+
+static void case_primaries_without_a_meaning_are_not_converted(void)
+{
+    static const char convert[] = "scale=out_primaries=bt2020:out_transfer=bt709";
+    if (!linked_tree_carries("0067-")) return;
+    kc_case("a picture with known primaries is converted to others");
+    KC_EQ_INT(filtered(convert, AVCOL_PRI_BT709), 0);
+    for (int primaries = 13; primaries < 22; primaries += 4) {
+        kc_case("a picture that states the primaries %d is refused by a conversion, and scales without one", primaries);
+        KC_CHECK(filtered(convert, primaries) < 0);
+        KC_EQ_INT(filtered("scale=32:32", primaries), 0);
+    }
+}
+
 /* Every input took longer than the one before. The time of 32,767 is not measured, because a busy machine would fail the case. */
 static void case_a_filter_with_the_most_inputs_keeps_their_order(void)
 {
@@ -404,6 +450,7 @@ int main(void)
     case_the_manifest_of_a_smooth_stream_leaves_the_chapters_out();
     case_a_turned_picture_states_the_type_of_its_projection();
     case_the_first_page_of_vorbis_has_its_time_behind_a_seek();
+    case_primaries_without_a_meaning_are_not_converted();
     case_a_filter_with_the_most_inputs_keeps_their_order();
     return kc_suite_end();
 }

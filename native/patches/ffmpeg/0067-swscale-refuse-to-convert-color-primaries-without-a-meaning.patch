@@ -1,0 +1,36 @@
+Refuse to convert color primaries that have no meaning instead of reading a null pointer.
+
+A file can state any number for its color primaries, and H.273 leaves the values 13 to 21 undefined. The colour conversion of libswscale
+let those pass and read their description through a null pointer, so a scale filter with out_primaries or out_transfer stopped the whole
+process on such a film. This is what the public notes describe as CVE-2026-150003, for which upstream has no fix. The filter now answers
+that it does not support the conversion. Scaling without a conversion still works for such a film.
+
+Applied by BuildFFmpegTask before configure, after 0066.
+
+diff --git a/libswscale/graph.c b/libswscale/graph.c
+index 2e977cc2..8bd278e7 100644
+--- a/libswscale/graph.c
++++ b/libswscale/graph.c
+@@ -20,6 +20,7 @@
+ 
+ #include "libavutil/avassert.h"
+ #include "libavutil/cpu.h"
++#include "libavutil/csp.h"
+ #include "libavutil/error.h"
+ #include "libavutil/hwcontext.h"
+ #include "libavutil/imgutils.h"
+@@ -792,6 +793,14 @@ static int generate_3dlut(SwsGraph *graph, SwsFormat *src, SwsFormat *dst)
+     if (ff_sws_color_map_noop(&map))
+         return 0;
+ 
++    /* H.273 leaves values between the known ones undefined, and a file can state any of them */
++    if (!av_csp_primaries_desc_from_id(map.src.prim) ||
++        !av_csp_primaries_desc_from_id(map.dst.prim)) {
++        av_log(graph->ctx, AV_LOG_ERROR, "Cannot convert between the color primaries %d and %d\n",
++               map.src.prim, map.dst.prim);
++        return AVERROR(ENOTSUP);
++    }
++
+     if (src->hw_format != AV_PIX_FMT_NONE || dst->hw_format != AV_PIX_FMT_NONE)
+         return AVERROR(ENOTSUP);
+ 

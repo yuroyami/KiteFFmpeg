@@ -418,6 +418,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   of them held the thread for a minute.
 - The libass chain that KitePlayer embeds carries twelve memory fixes that libass published after 0.17.5, among them the six of
   GHSA-hg89-x4rj-w99x. No KiteFFmpeg artifact has libass.
+- A `scale` filter that converts the colour primaries of a film answers with an error when the film states primaries that have no meaning.
+  It read a null pointer and ended the process (CVE-2026-150003).
 
 ## [0.9.0] - 2026-12-24
 
