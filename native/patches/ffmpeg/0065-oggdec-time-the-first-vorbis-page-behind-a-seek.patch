@@ -1,0 +1,21 @@
+Give the first page of Vorbis its time after a seek.
+
+A seek can land on a keyframe that stands in the file before the first page of the sound. The packets of that page had no time then,
+because oggparsevorbis.c expected the start of the file in front of them, and a caller took them for the place of the seek: the sound
+came up to a second late. The time is now counted back from the granule of the page, as it is for every later page.
+
+Applied by BuildFFmpegTask before configure, after 0064.
+
+diff --git a/libavformat/oggparsevorbis.c b/libavformat/oggparsevorbis.c
+index 3ad72cd6..bb7899b1 100644
+--- a/libavformat/oggparsevorbis.c
++++ b/libavformat/oggparsevorbis.c
+@@ -499,7 +499,7 @@ static int vorbis_packet(AVFormatContext *s, int idx)
+ 
+     /* Initial position shift to account for encoder delay, or page scan
+      * to recover the page start timestamp after a seek. */
+-    if (bos) {
++    if (bos && (os->lastpts != AV_NOPTS_VALUE || os->lastdts != AV_NOPTS_VALUE)) {
+         if (os->lastpts != AV_NOPTS_VALUE) {
+             if (s->streams[idx]->start_time == AV_NOPTS_VALUE) {
+                 s->streams[idx]->start_time = os->lastpts;

@@ -290,6 +290,80 @@ static void case_a_turned_picture_states_the_type_of_its_projection(void)
     }
 }
 
+/* ---- Ogg ---- */
+
+/* The three headers of a Vorbis stream of one channel at 48 kHz whose blocks all have 2048 samples. The books of the third are
+   left out, because the reader looks only for the modes at its end. */
+static int vorbis_headers(uint8_t *into)
+{
+    uint8_t *p = into;
+    *p++ = 2;
+    *p++ = 30;
+    *p++ = 16;
+    memset(p, 0, 30 + 16 + 28);
+    memcpy(p, "\1vorbis", 7);
+    p[11] = 1;
+    AV_WL32(p + 12, 48000);
+    p[28] = 0xBB;
+    p[29] = 1;
+    p += 30;
+    memcpy(p, "\3vorbis", 7);
+    p[15] = 1;
+    p += 16;
+    memcpy(p, "\5vorbis", 7);
+    p[27] = 1;
+    p += 28;
+    return (int)(p - into);
+}
+
+static void case_the_first_page_of_vorbis_has_its_time_behind_a_seek(void)
+{
+    static const uint8_t opus[19] = { 'O', 'p', 'u', 's', 'H', 'e', 'a', 'd', 1, 1, 0, 0, 0x80, 0xBB, 0, 0, 0, 0, 0 };
+    const int64_t begin = 2 * 48000 + 24000;
+    uint8_t headers[128];
+    memory film;
+    if (!linked_tree_carries("0065-")) return;
+
+    /* The Opus stream stands in for the pictures: its pages come before the first one of Vorbis. */
+    AVFormatContext *out = open_writer("ogg", &film);
+    AVPacket *p = av_packet_alloc();
+    KC_NOT_NULL(p);
+    add_stream(out, AVMEDIA_TYPE_AUDIO, AV_CODEC_ID_OPUS, opus, sizeof(opus))->codecpar->frame_size = 960;
+    add_stream(out, AVMEDIA_TYPE_AUDIO, AV_CODEC_ID_VORBIS, headers, vorbis_headers(headers));
+    KC_CHECK(avformat_write_header(out, NULL) >= 0);
+    for (int i = 0, k = 0; i < 300; i++) {
+        /* 0x98 is 20 ms of one channel. */
+        write_packet(out, 0, 0x98, i * 960, 960);
+        for (; begin + k * 1024 < (i + 1) * 960; k++) write_packet(out, 1, 0, begin + k * 1024, 1024);
+    }
+    end_writer(out);
+
+    for (int tenth = 11; tenth < 24; tenth += 4) {
+        int64_t first = AV_NOPTS_VALUE;
+        int stream = -1;
+        kc_case("the first page of Vorbis keeps its time behind a seek to %d.%d s", tenth / 10, tenth % 10);
+        AVFormatContext *in = open_memory(&film);
+        /* The reader knows that page as the first one only when it met it before the seek, as a probe does. */
+        for (int met = 0; !met;) {
+            KC_EQ_INT(av_read_frame(in, p), 0);
+            met = p->stream_index;
+            av_packet_unref(p);
+        }
+        KC_CHECK(av_seek_frame(in, 0, tenth * 4800, AVSEEK_FLAG_BACKWARD) >= 0);
+        while (stream != 1 && av_read_frame(in, p) >= 0) {
+            stream = p->stream_index;
+            first = p->pts;
+            av_packet_unref(p);
+        }
+        kc_detail("%lld", (long long)first);
+        KC_EQ_INT(stream, 1);
+        KC_EQ_I64(first, begin);
+        close_memory(&in);
+    }
+    av_packet_free(&p);
+    av_free(film.bytes);
+}
+
 int main(void)
 {
     kc_suite_begin("test_media_repairs");
@@ -305,5 +379,6 @@ int main(void)
     case_a_cover_is_no_track_of_a_fragmented_file();
     case_the_manifest_of_a_smooth_stream_leaves_the_chapters_out();
     case_a_turned_picture_states_the_type_of_its_projection();
+    case_the_first_page_of_vorbis_has_its_time_behind_a_seek();
     return kc_suite_end();
 }

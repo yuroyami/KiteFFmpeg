@@ -169,6 +169,7 @@ gets these:
 | `0062` | Announces no track for a cover in a fragmented MP4. The empty track broke a seek and a cut |
 | `0063` | Leaves the track of the chapters out of the manifest of a live smooth stream, where it ended the process |
 | `0064` | States the type of the projection of a turned picture in Matroska and WebM, which the format requires |
+| `0065` | Gives the first page of a Vorbis stream its own time behind a seek |
 
 ## Apple targets
 
