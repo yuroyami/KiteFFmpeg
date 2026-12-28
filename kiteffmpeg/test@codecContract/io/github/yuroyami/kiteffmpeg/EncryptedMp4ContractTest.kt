@@ -282,6 +282,47 @@ class EncryptedMp4ContractTest {
         }
     }
 
+    /**
+     * A copy of the encrypted [film] in which the packets up to [micros] are readable as a whole, and the first [head] bytes of each
+     * picture after them. The film still says that they are encrypted.
+     */
+    private fun partlyOpen(film: String, micros: Long, head: Int): String {
+        val bytes = readContractBytes(film)
+        MediaSource.open(film, DemuxOptions(decryptionKeys = listOf(key))).use { source ->
+            source.openPacketReader(source.streams).use { reader ->
+                generateSequence(reader::read).forEach { packet ->
+                    packet.use {
+                        val isOpen = checkNotNull(it.ptsMicros) < micros
+                        val length = if (isOpen) it.sizeBytes else if (source.streams[it.streamIndex].type == MediaType.Video) minOf(head, it.sizeBytes) else 0
+                        it.copyInto(bytes, it.bytePosition.toInt(), length = length)
+                    }
+                }
+            }
+        }
+        return path("mp4").also { writeContractBytes(it, bytes) }
+    }
+
+    /** The programs that services use leave the headers of each slice clear, so a decoder refuses nothing and makes pictures of noise. */
+    @Test
+    fun aPictureWithClearHeadersStillNeedsTheKey() {
+        for (codec in listOf("libx264", "libx265")) {
+            val locked = path("mp4").also { runBlocking { Remuxer.remux(MediaInput.path(film(codec)), MediaOutput.path(it, encrypted)) } }
+            MediaSource.open(partlyOpen(locked, micros = 0L, head = 100)).use { source ->
+                runBlocking {
+                    for (pick in FramePick.entries) {
+                        val refusal = assertFailsWith<FFmpegException>("$codec, $pick") { source.extractFrame(0L, pick = pick).close() }
+                        assertTrue("decryptionKeys" in refusal.error.message, "$codec, $pick: ${refusal.error.message}")
+                    }
+                    source.seekMicros(0L)
+                    val refusal = assertFailsWith<FFmpegException>(codec) {
+                        source.decodedFrames(checkNotNull(source.primaryVideo)).collect { frame -> frame.use { error("a picture at ${it.ptsMicros}") } }
+                    }
+                    assertTrue("decryptionKeys" in refusal.error.message, "$codec: ${refusal.error.message}")
+                }
+            }
+        }
+    }
+
     /** The last picture of a recording that was cut off ends in the middle, and FFmpeg does not encrypt a part of one. */
     @Test
     fun aRecordingThatWasCutOffCanBeEncrypted() {

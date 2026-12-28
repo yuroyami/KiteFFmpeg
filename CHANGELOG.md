@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 **Versioning policy:** KiteFFmpeg is pre-1.0. During 0.x, minor versions may contain breaking API changes; they are called out here when they happen. From 1.0 on, breaking changes only land in major versions.
 
+## [Unreleased]
+
+### Fixed
+
+- A picture of an encrypted MP4 that is read without its key is refused, also where the headers of its slices are clear, as most
+  services write them. The decoder took such a picture and gave noise, for HEVC without a mark, so `extractFrame` answered it as a
+  thumbnail. A file whose bytes were decrypted in place, and that still lists them as encrypted, is refused too.
+
 ## [0.10.0] - 2026-12-28
 
 ### Added

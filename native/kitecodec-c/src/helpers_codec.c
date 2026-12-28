@@ -12,6 +12,7 @@
 #include <libavcodec/avcodec.h>
 #include <libavcodec/codec_desc.h>
 #include <libavutil/avstring.h>
+#include <libavutil/encryption_info.h>
 #include <libavutil/error.h>
 #include <libavutil/channel_layout.h>
 #include <libavutil/frame.h>
@@ -560,17 +561,30 @@ KC_API int ffkmp_codecctx_describe(AVCodecContext *c, const char *codec, const u
     avcodec_parameters_free(&described);
     return rc < 0 ? rc : 0;
 }
+/* Whether the file lists a part of the packet that is encrypted. Without such a list the packet can be clear, because FFmpeg
+   says of the clear start of an encrypted film too that it is encrypted. */
+static int lists_encrypted_part_(const kc_packet *packet) {
+    size_t size = 0;
+    const uint8_t *data = packet ? av_packet_get_side_data(packet, AV_PKT_DATA_ENCRYPTION_INFO, &size) : NULL;
+    AVEncryptionInfo *info = data ? av_encryption_info_get_side_data(data, size) : NULL;
+    int found = 0;
+    for (uint32_t i = 0; info && i < info->subsample_count; i++) found |= info->subsamples[i].bytes_of_protected_data > 0;
+    av_encryption_info_free(info);
+    return found;
+}
 KC_API int ffkmp_codecctx_send_packet(kc_codec_ctx *ctx, const kc_packet *packet) {
     KC_C_LOCALE;
     kc_route_ *r = route_of_(ctx);
     if (!ctx) return AVERROR(EINVAL);
+    /* Most films leave the headers of each slice clear. A decoder then makes pictures of noise of the rest, and refuses nothing. */
+    if (lists_encrypted_part_(packet)) return KC_STILL_ENCRYPTED;
     /* The wrapper of a platform decoder, such as MediaCodec, does not say which packet a frame came from,
        so nothing could put the tiles of a photo in their places. */
     if (ctx->codec && ctx->codec->capabilities & (AV_CODEC_CAP_HARDWARE | AV_CODEC_CAP_HYBRID) &&
         kc_tiles_is_part(packet)) return AVERROR_PATCHWELCOME;
     int rc = r ? 0 : kc_alpha_prepare(ctx, packet);
     if (rc >= 0) rc = r ? route_send_(r, packet) : kc_alpha_send(ctx, packet);
-    /* What FFmpeg says of these bytes is not the reason. The start of an encrypted film can be clear, so only a failure counts. */
+    /* What FFmpeg says of these bytes is not the reason. The packet can be clear, so only a failure counts. */
     if (rc < 0 && rc != AVERROR(EAGAIN) && rc != AVERROR_EOF && packet && av_packet_get_side_data(packet, AV_PKT_DATA_ENCRYPTION_INFO, NULL))
         return KC_STILL_ENCRYPTED;
     return name_refusal_(ctx, rc);

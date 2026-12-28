@@ -364,7 +364,7 @@ public sealed class FFmpegError(public val code: Int, public val message: String
         internal val KC_TILES_APART             = tag('K', 'A', 'V', '1')
         /** `KC_PICTURE_TOO_LARGE`: a picture above the limit of its decoder. */
         internal val KC_PICTURE_TOO_LARGE       = tag('K', 'P', 'I', 'X')
-        /** `KC_STILL_ENCRYPTED`: a packet without its key that the decoder refused. */
+        /** `KC_STILL_ENCRYPTED`: a packet that needs a key which the input does not have. */
         internal val KC_STILL_ENCRYPTED         = tag('K', 'E', 'N', 'C')
         internal val AVERROR_INVALIDDATA        = tag('I', 'N', 'D', 'A')
         internal val AVERROR_PATCHWELCOME       = tag('P', 'A', 'W', 'E')
