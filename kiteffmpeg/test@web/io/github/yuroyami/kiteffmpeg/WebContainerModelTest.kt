@@ -178,6 +178,11 @@ class WebContainerModelTest {
     }
 
     @Test
+    fun theVideoStreamsBaseFrameRateIsRead() {
+        open().use { source -> assertEquals(Rational(25, 1), source.primaryVideo?.video?.baseFrameRate) }
+    }
+
+    @Test
     fun theVideoStreamsFieldOrderIsRead() {
         open().use { source ->
             val video = assertNotNull(source.primaryVideo?.video, "no video stream")

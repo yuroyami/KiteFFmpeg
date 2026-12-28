@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `VideoStreamInfo.baseFrameRate` gives FFmpeg's base rate of a video, also where `frameRate` is `0/1` because no average is
+  known, as for VP8 in an IVF file. `frameRate` stays the average alone (#599).
+
 ## [0.10.0] - 2026-12-28
 
 ### Added

@@ -400,6 +400,13 @@ stream.video?.let { v ->
 }
 ```
 
+`frameRate` is the average, and `0/1` when nothing tells it, as for VP8 in an IVF file or JPEG 2000 in an MXF. `baseFrameRate` often knows one then. It is the rate whose steps hold every picture, as FFmpeg guesses it from the first ones, and null when FFmpeg found only the clock of the file. To show a rate, take the average first:
+
+```kotlin
+val rate = stream.video?.let { video -> video.frameRate.takeIf { it.num > 0 } ?: video.baseFrameRate }
+println("FPS:   ${rate ?: "unknown"}")
+```
+
 For an audio track, read `stream.audio` instead:
 
 ```kotlin

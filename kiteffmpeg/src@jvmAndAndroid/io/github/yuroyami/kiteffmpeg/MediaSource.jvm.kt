@@ -1089,6 +1089,7 @@ internal fun readStreamEntry(format: Long, index: Int, tagDecoder: TagDecoder?):
                 stereo3d = Internals.codecParStereo3d(parameters),
                 views = Internals.codecParViews(parameters),
                 hasAlpha = Internals.streamHasAlpha(stream),
+                baseFrameRate = baseRate(Internals.streamGuessFrameRate(stream), Internals.streamFrameRate(stream)),
             ).also { it.containerPixelShape = containerShape } else null,
             audio = if (type == MediaType.Audio) AudioStreamInfo(
                 sampleRate = Internals.codecParSampleRate(parameters),

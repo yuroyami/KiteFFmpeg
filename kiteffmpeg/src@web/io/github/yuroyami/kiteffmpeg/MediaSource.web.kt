@@ -97,6 +97,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_discard_all
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_discard_none
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_disposition
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_duration_micros
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_guess_frame_rate
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_has_alpha
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_id
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_index
@@ -1086,11 +1087,12 @@ private fun readStreamEntry(m: kotlin.js.JsAny, context: Int, i: Int, tagDecoder
         durationMicros = ffkmp_stream_duration_micros(m, native).takeIf { it > 0 },
         bitrateBps = ffkmp_codecpar_bit_rate(m, par).takeIf { it > 0 },
         video = if (kind == MediaType.Video) {
+            val averageRate = readRational(m) { n, d -> ffkmp_stream_avg_frame_rate(m, native, n, d) }
             VideoStreamInfo(
                 width = ffkmp_codecpar_width(m, par),
                 height = ffkmp_codecpar_height(m, par),
                 pixelFormat = pixelFormatOf(m, ffkmp_codecpar_format(m, par)),
-                frameRate = readRational(m) { n, d -> ffkmp_stream_avg_frame_rate(m, native, n, d) },
+                frameRate = averageRate,
                 sampleAspectRatio = containerShape
                     ?: readRational(m) { n, d -> ffkmp_codecpar_sample_aspect_ratio(m, par, n, d) }.takeIf { it.num > 0 }
                     ?: Rational(1, 1),
@@ -1108,6 +1110,7 @@ private fun readStreamEntry(m: kotlin.js.JsAny, context: Int, i: Int, tagDecoder
                 stereo3d = readStereo3d(m, par),
                 views = readViews(m, par),
                 hasAlpha = ffkmp_stream_has_alpha(m, native) != 0,
+                baseFrameRate = baseRate(readRational(m) { n, d -> ffkmp_stream_guess_frame_rate(m, native, n, d) }, averageRate),
             ).also { it.containerPixelShape = containerShape }
         } else {
             null

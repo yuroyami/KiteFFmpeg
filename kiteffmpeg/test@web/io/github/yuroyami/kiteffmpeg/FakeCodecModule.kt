@@ -653,6 +653,7 @@ private fun installFakeVideoDecodeSurface(module: JsAny): JsAny =
             m.HEAP32[num >> 2] = 25;
             m.HEAP32[den >> 2] = 1;
         };
+        m._ffkmp_stream_guess_frame_rate = m._ffkmp_stream_avg_frame_rate;
         m._ffkmp_codecpar_sample_aspect_ratio = (par, num, den) => {
             m.HEAP32[num >> 2] = 1;
             m.HEAP32[den >> 2] = 1;
@@ -920,6 +921,7 @@ private fun installFakeModelSurface(module: JsAny): JsAny =
             m.HEAP32[num >> 2] = 25;
             m.HEAP32[den >> 2] = 1;
         };
+        m._ffkmp_stream_guess_frame_rate = m._ffkmp_stream_avg_frame_rate;
         // BT.709 declared, full range, top-left chroma: every field a real value rather than a
         // guess, so a backend that dropped the read answers Unspecified and fails visibly.
         // Flipped by __setColorDeclared, so the same fake can be a stream that says BT.709 and a

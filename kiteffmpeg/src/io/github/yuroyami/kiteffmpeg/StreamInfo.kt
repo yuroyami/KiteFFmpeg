@@ -252,8 +252,8 @@ public class VideoStreamInfo(
     /**
      * FFmpeg's average frame rate: the frames of the stream over its duration where the container
      * tells both, or the rate that the track states. `0/1` when it is unknown, as for a cover picture,
-     * so test for a positive rate before you divide by it. A stream with a variable rate has no single
-     * right value.
+     * so test for a positive rate before you divide by it. [baseFrameRate] may know one then. A stream with
+     * a variable rate has no single right value.
      */
     public val frameRate: Rational,
     /** The shape of one pixel, width over height: the container's, or the video data's when it states none. 1:1 is square. */
@@ -310,7 +310,37 @@ public class VideoStreamInfo(
      * the ones to decode.
      */
     public val views: List<VideoView> = emptyList(),
+    /**
+     * The rate whose steps hold every picture, as FFmpeg guesses it from the distances of the first ones: its `r_frame_rate`.
+     * It often answers where [frameRate] is `0/1`, as for VP8 in an IVF file, so an app that shows or plans for a rate takes
+     * this one then (#599).
+     *
+     * It is a guess, and pictures at uneven times can make it higher than any rate the video has. Above 210 it is the average
+     * instead, when that is below 70. Null when nothing is known, and for 1000 pictures a second or more, which is the clock
+     * of the file and no rate, unless [frameRate] says the same.
+     */
+    public val baseFrameRate: Rational? = null,
 ) {
+    /** The constructor before [baseFrameRate], kept for compiled callers. */
+    @Deprecated("Use the constructor with baseFrameRate.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        width: Int,
+        height: Int,
+        pixelFormat: PixelFormat,
+        frameRate: Rational,
+        sampleAspectRatio: Rational,
+        color: ColorInfo = ColorInfo.Unspecified,
+        vp9: Vp9CodecInfo? = null,
+        fieldOrder: FieldOrder = FieldOrder.Unknown,
+        hdr: HdrMetadata? = null,
+        dolbyVision: DolbyVisionConfig? = null,
+        crop: VideoCrop? = null,
+        spherical: SphericalMapping? = null,
+        stereo3d: Stereo3D? = null,
+        hasAlpha: Boolean = false,
+        views: List<VideoView> = emptyList(),
+    ) : this(width, height, pixelFormat, frameRate, sampleAspectRatio, color, vp9, fieldOrder, hdr, dolbyVision, crop, spherical, stereo3d, hasAlpha, views, null)
+
     /** The constructor before [views], kept for compiled callers. */
     @Deprecated("Use the constructor with views.", level = DeprecationLevel.HIDDEN)
     public constructor(
@@ -365,7 +395,8 @@ public class VideoStreamInfo(
             spherical == other.spherical &&
             stereo3d == other.stereo3d &&
             hasAlpha == other.hasAlpha &&
-            views == other.views
+            views == other.views &&
+            baseFrameRate == other.baseFrameRate
     }
 
     override fun hashCode(): Int {
@@ -384,11 +415,12 @@ public class VideoStreamInfo(
         result = 31 * result + stereo3d.hashCode()
         result = 31 * result + hasAlpha.hashCode()
         result = 31 * result + views.hashCode()
+        result = 31 * result + baseFrameRate.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "VideoStreamInfo(width=$width, height=$height, pixelFormat=$pixelFormat, frameRate=$frameRate, sampleAspectRatio=$sampleAspectRatio, color=$color, vp9=$vp9, fieldOrder=$fieldOrder, hdr=$hdr, dolbyVision=$dolbyVision, crop=$crop, spherical=$spherical, stereo3d=$stereo3d, hasAlpha=$hasAlpha, views=$views)"
+        "VideoStreamInfo(width=$width, height=$height, pixelFormat=$pixelFormat, frameRate=$frameRate, sampleAspectRatio=$sampleAspectRatio, color=$color, vp9=$vp9, fieldOrder=$fieldOrder, hdr=$hdr, dolbyVision=$dolbyVision, crop=$crop, spherical=$spherical, stereo3d=$stereo3d, hasAlpha=$hasAlpha, views=$views, baseFrameRate=$baseFrameRate)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -407,7 +439,28 @@ public class VideoStreamInfo(
         stereo3d: Stereo3D? = this.stereo3d,
         hasAlpha: Boolean = this.hasAlpha,
         views: List<VideoView> = this.views,
-    ): VideoStreamInfo = VideoStreamInfo(width, height, pixelFormat, frameRate, sampleAspectRatio, color, vp9, fieldOrder, hdr, dolbyVision, crop, spherical, stereo3d, hasAlpha, views)
+        baseFrameRate: Rational? = this.baseFrameRate,
+    ): VideoStreamInfo = VideoStreamInfo(width, height, pixelFormat, frameRate, sampleAspectRatio, color, vp9, fieldOrder, hdr, dolbyVision, crop, spherical, stereo3d, hasAlpha, views, baseFrameRate)
+
+    /** The copy before [baseFrameRate], kept for compiled callers. */
+    @Deprecated("Use the copy with baseFrameRate.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        width: Int = this.width,
+        height: Int = this.height,
+        pixelFormat: PixelFormat = this.pixelFormat,
+        frameRate: Rational = this.frameRate,
+        sampleAspectRatio: Rational = this.sampleAspectRatio,
+        color: ColorInfo = this.color,
+        vp9: Vp9CodecInfo? = this.vp9,
+        fieldOrder: FieldOrder = this.fieldOrder,
+        hdr: HdrMetadata? = this.hdr,
+        dolbyVision: DolbyVisionConfig? = this.dolbyVision,
+        crop: VideoCrop? = this.crop,
+        spherical: SphericalMapping? = this.spherical,
+        stereo3d: Stereo3D? = this.stereo3d,
+        hasAlpha: Boolean = this.hasAlpha,
+        views: List<VideoView> = this.views,
+    ): VideoStreamInfo = VideoStreamInfo(width, height, pixelFormat, frameRate, sampleAspectRatio, color, vp9, fieldOrder, hdr, dolbyVision, crop, spherical, stereo3d, hasAlpha, views, baseFrameRate)
 
     /** The copy before [views], kept for compiled callers. */
     @Deprecated("Use the copy with views.", level = DeprecationLevel.HIDDEN)
@@ -426,7 +479,7 @@ public class VideoStreamInfo(
         spherical: SphericalMapping? = this.spherical,
         stereo3d: Stereo3D? = this.stereo3d,
         hasAlpha: Boolean = this.hasAlpha,
-    ): VideoStreamInfo = VideoStreamInfo(width, height, pixelFormat, frameRate, sampleAspectRatio, color, vp9, fieldOrder, hdr, dolbyVision, crop, spherical, stereo3d, hasAlpha, views)
+    ): VideoStreamInfo = VideoStreamInfo(width, height, pixelFormat, frameRate, sampleAspectRatio, color, vp9, fieldOrder, hdr, dolbyVision, crop, spherical, stereo3d, hasAlpha, views, baseFrameRate)
 
     /** The copy before [hasAlpha], kept for compiled callers. */
     @Deprecated("Use the copy with hasAlpha.", level = DeprecationLevel.HIDDEN)
@@ -444,7 +497,7 @@ public class VideoStreamInfo(
         crop: VideoCrop? = this.crop,
         spherical: SphericalMapping? = this.spherical,
         stereo3d: Stereo3D? = this.stereo3d,
-    ): VideoStreamInfo = VideoStreamInfo(width, height, pixelFormat, frameRate, sampleAspectRatio, color, vp9, fieldOrder, hdr, dolbyVision, crop, spherical, stereo3d, hasAlpha, views)
+    ): VideoStreamInfo = VideoStreamInfo(width, height, pixelFormat, frameRate, sampleAspectRatio, color, vp9, fieldOrder, hdr, dolbyVision, crop, spherical, stereo3d, hasAlpha, views, baseFrameRate)
 
     /**
      * The pixel shape that the container itself states, or null when it states none. It goes before the
@@ -1074,6 +1127,13 @@ public class FrameInfo(
 
 /** This rate, or null for the `0/1` that says that nothing knows it. */
 internal fun Rational?.knownRate(): Rational? = this?.takeIf { it.num > 0 && it.den > 0 }
+
+/**
+ * [guess], the rate that FFmpeg's command line takes for a stream whose average one is [average], as [VideoStreamInfo.baseFrameRate] gives it.
+ * FFmpeg knows no rate for pictures at uneven times, and then guesses the clock of the file: 1000/1 for Matroska and 90000/1 for MPEG-TS.
+ */
+internal fun baseRate(guess: Rational, average: Rational): Rational? =
+    guess.knownRate()?.takeIf { it.num / it.den < 1_000 || it == average }
 
 /** The rate to build with for this stream: its own, or 25 as FFmpeg takes for raw pictures (#505). */
 internal val StreamInfo.frameRateOr25: Rational get() = video?.frameRate.knownRate() ?: Rational(25, 1)
