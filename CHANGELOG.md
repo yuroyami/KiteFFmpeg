@@ -402,6 +402,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   It came as many seconds too early as the intro is long, when that is less than ten (#361).
 - Pictures that stand more than ten seconds behind the sound in a transport stream, as slow slides from x264 do, show beside their sound
   in a transcode. They came after all of it (#361).
+- Chapters given to `MediaSink.setChapters` in another order than that of their times come out in the order of their times. Matroska
+  and WebM read back the last one alone, and in MP4, M4A and MOV each got the time of another, with no error.
 
 ### Security
 

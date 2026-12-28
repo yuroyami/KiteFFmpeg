@@ -1850,12 +1850,25 @@ static int kc_refuse_unseekable(AVFormatContext *ctx) {
     return AVERROR(EINVAL);
 }
 
+/* Puts the chapters in the order of their starts. A caller that learns of them while it records can add an earlier one last. The reader of
+   Matroska drops one that comes before another, and the chapter track of a MOV gives each the time up to the next. */
+static void kc_mux_sort_chapters(AVFormatContext *ctx) {
+    for (unsigned i = 1; i < ctx->nb_chapters; i++) {
+        AVChapter *chapter = ctx->chapters[i];
+        unsigned at = i;
+        for (; at && av_compare_ts(ctx->chapters[at - 1]->start, ctx->chapters[at - 1]->time_base, chapter->start, chapter->time_base) > 0; at--)
+            ctx->chapters[at] = ctx->chapters[at - 1];
+        ctx->chapters[at] = chapter;
+    }
+}
+
 KC_API int ffkmp_fmt_write_header(AVFormatContext *ctx) {
     KC_C_LOCALE;
     int rc;
     if (!ctx) return AVERROR(EINVAL);
     if ((rc = kc_mux_refuse_lost(ctx)) < 0) return rc;
     ctx->start_time = AV_NOPTS_VALUE; /* For kc_mov_check_time. */
+    kc_mux_sort_chapters(ctx);
     kc_mux_settle_codec_tags(ctx);
     kc_mux_settle_avi_rate(ctx);
     kc_mux_settle_block_sizes(ctx);
@@ -2796,6 +2809,7 @@ KC_API int ffkmp_fmt_write_trailer(AVFormatContext *ctx) {
     KC_C_LOCALE;
     if (!ctx) return AVERROR(EINVAL);
     const int waited = kc_hls_end_waits(ctx), text = kc_mov_finish_text(ctx), flushed = kc_mux_drop_empty_playlists(ctx);
+    kc_mux_sort_chapters(ctx);
     kc_mov_settle_clock(ctx, 1);
     const int rc = av_write_trailer(ctx);
     return waited < 0 ? waited : text < 0 ? text : flushed < 0 ? flushed : rc >= 0 && kc_mux_has_only_damage(ctx) ? AVERROR_INVALIDDATA : rc;

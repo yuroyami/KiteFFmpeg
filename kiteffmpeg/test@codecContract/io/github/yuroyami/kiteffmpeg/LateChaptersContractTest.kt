@@ -57,6 +57,27 @@ internal class LateChaptersContractTest : ContractFiles() {
         }
     }
 
+    /** A recorder can learn of an early chapter last. Matroska then read back the last one alone, and an MP4 gave each a wrong time. */
+    @Test
+    fun chaptersComeOutInTheOrderOfTheirTimes() {
+        for (way in listOf(Way("mkv", CodecId.Flac), Way("webm", CodecId.Opus), Way("mp4", CodecId.Flac), Way("m4a", CodecId.Alac), Way("mov", CodecId.Alac), Way("aiff", CodecId("pcm_s16be")))) {
+            for (isLate in listOf(false, true)) {
+                val file = contractOutput(way.extension)
+                val sink = MediaSink.open(file)
+                val name = { to: MediaSink -> book.reversed().forEach { to.setChapters(listOf(it)) } }
+                if (!isLate) name(sink)
+                record(sink, way.codec) { if (isLate) name(it) }
+                assertHolds(book, file, "${way.extension}, behind the header: $isLate")
+            }
+        }
+        val song = contractOutput("flac")
+        MediaSink.open(song).let { sink ->
+            sink.setChapters(book.reversed())
+            record(sink, CodecId.Flac) {}
+        }
+        MediaSource.open(song).use { source -> assertEquals(book.map { it.title }, source.chapters.map { it.title }) }
+    }
+
     @Test
     fun aPhoneFileHoldsThemToo() {
         val file = contractOutput("3gp")
