@@ -231,6 +231,65 @@ class CutEdgesContractTest {
         assertTrue(abs(spanMicros(output, MediaType.Video) - 20_000_000L) < 300_000L)
     }
 
+    /** The MPEG-TS [film] with each of its [count] pictures stored beside the sound of the one [late] places behind it. */
+    private fun withLatePictures(film: ByteArray, count: Int, late: Int): ByteArray {
+        val packets = (0..film.size - 188 step 188).map { film.copyOfRange(it, it + 188) }
+        fun pid(packet: ByteArray) = (packet[1].toInt() and 0x1F shl 8) or (packet[2].toInt() and 0xFF)
+        val sounds = packets.count { pid(it) == 0x101 }
+        var picture = -1
+        var sound = 0
+        val placed = packets.map { packet ->
+            when (pid(packet)) {
+                0x100 -> {
+                    if (packet[1].toInt() and 0x40 != 0) picture++
+                    (picture + late) * sounds / count
+                }
+                0x101 -> sound++
+                else -> -1
+            } to packet
+        }
+        return placed.sortedBy { it.first }.flatMap { it.second.asList() }.toByteArray()
+    }
+
+    /** FFmpeg stores such a film with its sound seconds ahead. The part starts where its first picture shows, and not at the first sound behind it. */
+    @Test
+    fun aPartOfAFilmWithFewPicturesShowsItsFirstOnes() {
+        val film = generated(
+            "ts", "-f", "lavfi", "-i", "testsrc2=s=64x64:r=2:d=16", "-f", "lavfi", "-i", "sine=440:r=48000:d=16",
+            "-c:v", "libx264", "-bf", "3", "-x264-params", "b-adapt=0", "-pix_fmt", "yuv420p", "-c:a", "mp2", "-b:a", "64k",
+        )
+        val input = path("ts").also { writeContractBytes(it, withLatePictures(readContractBytes(film), count = 32, late = 4)) }
+        val all = pictures(film)
+        for (encodesSound in listOf(false, true)) for (extension in listOf("mp4", "mov", "mkv")) {
+            val output = path(extension)
+            runBlocking {
+                if (encodesSound) {
+                    Transcoder.transcode(input, output, videoCopy = true, audioSpec = AudioEncoderSpec(codec = CodecId.Aac), startMicros = 500_000L, endMicros = 8_000_000L)
+                } else {
+                    Remuxer.remux(input, output, startMicros = 500_000L, endMicros = 8_000_000L)
+                }
+            }
+            val shown = pictures(output)
+            assertEquals(all.take(shown.size), shown, "$extension, encodes sound: $encodesSound")
+            assertTrue(shown.size in 16..18, "${shown.size} pictures in $extension")
+        }
+    }
+
+    /** Only sound follows the one picture, and more of it than an output holds back. FLAC is decoded from the cut on, and AAC from a little before it. */
+    @Test
+    fun aPartOfASongWithOnePictureShowsIt() {
+        for ((extension, codec) in listOf("mp4" to "aac", "mkv" to "flac")) {
+            val film = generated(
+                extension, "-f", "lavfi", "-i", "testsrc2=s=64x64:r=1:d=1", "-f", "lavfi", "-i", "sine=440:r=8000:d=700",
+                "-c:v", "libx264", "-tune", "zerolatency", "-pix_fmt", "yuv420p", "-c:a", codec,
+            )
+            val output = path("mp4")
+            runBlocking { Transcoder.transcode(film, output, videoCopy = true, audioSpec = AudioEncoderSpec(codec = CodecId.Aac), startMicros = 5_000_000L) }
+            assertEquals(pictures(film), pictures(output), codec)
+            assertTrue(abs(spanMicros(output, MediaType.Audio) - 695_000_000L) < 300_000L, codec)
+        }
+    }
+
     /** The packets that a seek reads need the times that MPEG-PS and AVI leave out (#396). */
     @Test
     fun aCutFromAFileThatStatesNoShowingTimesIsCopied() {

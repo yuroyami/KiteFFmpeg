@@ -120,6 +120,7 @@ internal suspend fun writeTranscode(
 
     suspend fun write(sink: MediaSink) {
         sink.waitsForPictures = true
+        sink.waitsForCopiedPictures = request.startMicros > 0
         val encoded = setOfNotNull(MediaType.Video.takeIf { request.spec != null }, MediaType.Audio.takeIf { audioSpecs.isNotEmpty() })
         sink.setMetadata(carriedFileTags(source.metadata, request.metadata, encoded, isCut = request.endMicros != Long.MAX_VALUE))
         sink.carryTimecode(source, startsInside = request.startMicros > 0, request.metadata, source.cutLengthMicros(request.startMicros, request.endMicros))
@@ -373,6 +374,9 @@ private class TranscodeRun(
                 if (info.hasPts) {
                     progress.noteRead(info.streamIndex, trim.relativeMicros(info))
                     selected.firstOrNull { it.index == info.streamIndex }?.let { reach.note(it, trim.relativeMicros(info), lengthOf(info)) }
+                    // No other packet has to follow the copied pictures that are held, so the decoded sound lets them go too.
+                    if (reach.isReached) untilReached?.open()
+                    fromFirstByte?.pass(trim.relativeMicros(info))
                 }
                 if (device != null && streams.video != null) {
                     // Hardware frames pass by reference; a software one is uploaded (#273).

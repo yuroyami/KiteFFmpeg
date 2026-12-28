@@ -89,6 +89,17 @@ internal class CopyFromFirstByte(
         }
     }
 
+    /**
+     * Notes that a decoded stream beside the pictures has come to [micros]. Far enough behind the start of the cut no keyframe from
+     * before it follows any more, and the next picture can come an hour later or never, as in a song with a still picture. So what is
+     * held goes out then.
+     */
+    fun pass(micros: Long) {
+        if (started || micros - startMicros < MOST_BEHIND_MICROS || held.none { it.stream.index == leading }) return
+        started = true
+        flush()
+    }
+
     /** Waits no longer for the first of [pictures], and takes what is held in again. */
     private fun giveUp() {
         limit = null
@@ -125,5 +136,13 @@ internal class CopyFromFirstByte(
     /** Frees what is held. */
     override fun close() {
         while (held.isNotEmpty()) held.removeFirst().packet.free()
+    }
+
+    private companion object {
+        /**
+         * As a rule pictures lie less than this behind their sound in a file: FFmpeg's muxers write the sound at most 10 seconds
+         * ahead, and an encoder holds a few pictures back.
+         */
+        const val MOST_BEHIND_MICROS = 30_000_000L
     }
 }

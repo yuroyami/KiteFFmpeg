@@ -9,6 +9,9 @@ package io.github.yuroyami.kiteffmpeg
  * Only the packets since the last closed place are held, which are those of one group of reordered pictures. Nothing of
  * them shows before the next packet decodes, which is how a place is known to be closed.
  *
+ * The first packet always stays, so it is written at once. The output starts where the first of its streams shows, and it
+ * waits for the pictures only while a second of sound goes by, which is less than a group of a film with few pictures.
+ *
  * Where pictures stay for seconds, a group is long too. The pictures then stay when leaving them out would lose more
  * than [MAX_LOST_MICROS] and as much as the hole that they leave.
  *
@@ -38,7 +41,7 @@ internal class EvenEnd(
         val isDated = packet.dts != FrameInfo.NOPTS
         if (!isDated) undated += 1
         held.addLast(Held(packet.reference(), time))
-        if (time.shows == CopyTime.UNKNOWN || held.size > MAX_HELD) {
+        if (time.shows == CopyTime.UNKNOWN || held.size > MAX_HELD || shownUntil == Long.MIN_VALUE) {
             writeFirst(held.size)
         } else if (isDated) {
             writeFirst(closedPlace(time.decodes) ?: 0)

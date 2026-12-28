@@ -150,6 +150,12 @@ public actual class MediaSink internal constructor(
      */
     internal var waitsForPictures = false
 
+    /**
+     * The same for copied pictures, in a transcode that starts inside its input. They start at a keyframe before the cut, and in a film
+     * with few of them they can lie seconds behind the sound in the file. An output that starts with the sound would hide them.
+     */
+    internal var waitsForCopiedPictures = false
+
     /** Whether covers are all that goes in. No reader opens a Matroska file of attachments alone, so they stay tracks there. */
     internal var holdsCoversAlone = false
 
@@ -496,7 +502,7 @@ public actual class MediaSink internal constructor(
                     // Subtitle and data streams are sparse, so the origin does not wait for them.
                     val lane = origin.addLane(
                         awaited = stream.type == MediaType.Audio || stream.type == MediaType.Video,
-                        if (movesTimecode(source, stream)) Long.MAX_VALUE else OutputOrigin.SETTLE_MICROS,
+                        if (waitsForCopiedPictures && stream.isMoving || movesTimecode(source, stream)) Long.MAX_VALUE else OutputOrigin.SETTLE_MICROS,
                     )
                     val takesAdtsOff = stream.takesAdtsOff || isMixed && stream.isAdts
                     if (takesAdtsOff) AdtsFrame.configOf(stream)?.let { check0(output.setCodecHeaders(it), "the configuration of AAC") }
