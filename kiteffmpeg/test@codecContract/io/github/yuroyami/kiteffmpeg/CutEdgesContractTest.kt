@@ -155,6 +155,58 @@ class CutEdgesContractTest {
         hashes
     }
 
+    /**
+     * Ten seconds of sound, and two seconds of pictures from 7 s on. The first two decode at the start: x264 gives the first ones behind a
+     * hole the decode times of the last ones before it, and a segment of HLS can start in the hole.
+     */
+    private fun filmWithLatePictures(): String {
+        val pictures = path("mkv").also { TranscodeFixtures.writeConstantRateVideo(it, Rational(25, 1), 50) }
+        val sounds = generated("m4a", "-f", "lavfi", "-i", "sine=r=48000:d=10", "-c:a", "aac")
+        val film = path("ts")
+        MediaSource.open(pictures).use { picture ->
+            MediaSource.open(sounds).use { sound ->
+                MediaSink.open(film).use { sink ->
+                    val copies = listOf(picture, sound).map { sink.addCopyStream(it, it.streams.single()) }
+                    val times = List(50) { 7_000L + it * 40L }
+                    picture.openPacketReader(picture.streams).use { reader ->
+                        for ((at, shows) in times.withIndex()) checkNotNull(reader.read()).use { read ->
+                            val decodes = if (at < 2) at * 40L else times[at - 2]
+                            Packet.of(read.copyBytes(), Rational(1, 1000), shows, decodes, read.isKeyframe, 40L).use(copies[0]::write)
+                        }
+                    }
+                    sound.openPacketReader(sound.streams).use { reader -> while (true) (reader.read() ?: break).use(copies[1]::write) }
+                }
+            }
+        }
+        return film
+    }
+
+    /** The first pictures of a stream can decode before the end of a cut and show behind it. Matroska does not even say when they decode. */
+    @Test
+    fun aCutThatEndsBeforeTheFirstPictureHasSoundAlone() {
+        val matroska = generated(
+            "mkv", "-itsoffset", "4", "-f", "lavfi", "-i", "testsrc2=s=160x120:r=25:d=4", "-f", "lavfi", "-i", "sine=r=48000:d=8", "-c:a", "aac",
+            "-c:v", "libx264", "-bf", "2", "-pix_fmt", "yuv420p",
+        )
+        val cuts = listOf(filmWithLatePictures() to 7_000_000L, matroska to 4_000_000L).flatMap { (film, first) ->
+            listOf(0L to 2_300_000L, 1_000_000L to 2_300_000L, 0L to first + 400_000L).map { (start, end) -> Triple(film, start, end) to if (end < first) 0..0 else 9..10 }
+        }
+        for ((cut, pictures) in cuts) {
+            val (film, start, end) = cut
+            val output = path("mp4")
+            runBlocking { Remuxer.remux(film, output, startMicros = start, endMicros = end) }
+            MediaSource.open(output).use { source ->
+                val sound = checkNotNull(source.primaryAudio).index
+                val packets = source.openPacketReader(source.streams).use { reader ->
+                    generateSequence(reader::read).map { it.use { packet -> packet.streamIndex to checkNotNull(packet.ptsMicros) } }.toList()
+                }
+                val count = packets.count { it.first != sound }
+                assertTrue(count in pictures, "$film, $start to $end: $count pictures")
+                assertTrue(packets.maxOf { it.second } in end - start - 60_000L..end - start + 60_000L, "$film, $start to $end: the last packet shows at ${packets.maxOf { it.second }}")
+            }
+        }
+    }
+
     /** The picture is copied and the sound encoded: the end of the picture is as even as in a remux (#597). */
     @Test
     fun aCopiedPictureInATranscodeEndsWithoutAHole() {

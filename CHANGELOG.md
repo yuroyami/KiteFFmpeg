@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - A transcoded cut shows the last picture to its end where the pictures of a film end before its sound. When the film itself ended
   within a second or more behind the cut, the pictures stopped early, and a cut behind the last one had sound alone.
+- A copied cut that ends shortly before the pictures of a film begin has sound alone. From a Matroska film with B-frames it got the
+  first two pictures behind its end too and was that much longer, and so was a cut of some segments of an HLS stream.
 
 ## [0.10.0] - 2026-12-28
 
