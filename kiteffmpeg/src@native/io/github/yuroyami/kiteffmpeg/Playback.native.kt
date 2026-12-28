@@ -27,7 +27,6 @@ import ffmpeg.ffkmp_codecpar_codec_id
 import ffmpeg.ffkmp_find_decoder_by_id
 import ffmpeg.ffkmp_find_decoder_by_name
 import ffmpeg.ffkmp_fmt_can_seek_to_byte
-import ffmpeg.ffkmp_fmt_read_frame
 import ffmpeg.ffkmp_fmt_seek_file
 import ffmpeg.ffkmp_fmt_stream
 import ffmpeg.ffkmp_frame_alloc
@@ -311,7 +310,7 @@ public actual class PacketReader internal constructor(
         held.next(timeBaseByStream.keys)?.let { (index, packet) -> return deliver(index, packet) }
         while (true) {
             source.beginDemuxOperation()
-            val rc = ffkmp_fmt_read_frame(ctx, scratch)
+            val rc = source.readFrame(scratch)
             source.duration.refresh()
             if (rc == FFErrors.EOF) return null
             if (source.readsOnAfter(rc)) continue

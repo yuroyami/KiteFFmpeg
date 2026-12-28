@@ -202,21 +202,49 @@ private fun MediaSource.referencesFor(copied: List<StreamInfo>, startMicros: Lon
  * Has a stream say its sample rate whose sound begins after the open has looked. MPEG-TS states it only in the
  * sound itself, and a seek reads the last times of the file. For a copy that starts at the first byte. In MPEG-PS
  * a seek to the start reads too little, and one to the end tells it.
+ *
+ * Where no seek tells it, the sounds of [copied] are waited for: what comes before them is read, and the run reads it again.
+ * [copiesPictures] says whether the run copies pictures.
  */
-internal fun MediaSource.learnLateSound(streams: List<StreamInfo>) {
-    fun isUnknown() = streams.any { given -> this.streams.any { it.index == given.index && it.type == MediaType.Audio && it.audio?.sampleRate == 0 } }
-    if (!isSeekable || !isUnknown()) return
-    seekOrRewindMicros(0L)
-    val end = durationMicros
-    if (end == null || !isUnknown()) return
-    try {
-        // HLS refuses a seek to its very end, and learns from the packets before it.
-        seekOrRewindMicros((end - 1_000_000L).coerceAtLeast(0L))
-    } catch (refusal: FFmpegException) {
-        if (refusal.error !is FFmpegError.SeekRefused) throw refusal
+internal suspend fun MediaSource.learnLateSound(
+    streams: List<StreamInfo>,
+    copied: List<StreamInfo> = streams,
+    copiesPictures: Boolean = streams.copiesPictures,
+) {
+    fun isUnknown(asked: List<StreamInfo>) = asked.any { given -> this.streams.any { it.index == given.index && it.type == MediaType.Audio && it.audio?.sampleRate == 0 } }
+    if (!isUnknown(streams)) return
+    if (isSeekable) {
+        seekOrRewindMicros(0L)
+        val end = durationMicros
+        if (!isUnknown(streams)) return
+        if (end != null) {
+            try {
+                // HLS refuses a seek to its very end, and learns from the packets before it.
+                seekOrRewindMicros((end - 1_000_000L).coerceAtLeast(0L))
+            } catch (refusal: FFmpegException) {
+                if (refusal.error !is FFmpegError.SeekRefused) throw refusal
+            }
+            seekOrRewindMicros(0L)
+            return
+        }
     }
-    seekOrRewindMicros(0L)
+    if (!isUnknown(copied)) return
+    if (copiesPictures) fillTimes()
+    var packets = 0
+    var bytes = 0L
+    lookAhead { packet, stream ->
+        bytes += packet.size
+        val time = if (packet.dts != FrameInfo.NOPTS) packet.dts else packet.pts
+        val isFar = stream.type.isAv && time != FrameInfo.NOPTS && toRelativeMicros(time, stream.timeBase) >= LATEST_SOUND_MICROS
+        isFar || ++packets >= HeldUntilReached.MAX_HELD || bytes >= HeldUntilReached.MAX_HELD_BYTES || !isUnknown(copied)
+    }
 }
+
+/**
+ * How late a sound may begin in an input that tells its sample rate nowhere else. A live stream can name a sound that never comes, so
+ * the wait ends where FFmpeg's analysis of a transport stream does at the latest, which can end earlier for the number of its bytes.
+ */
+private const val LATEST_SOUND_MICROS = 7_000_000L
 
 /**
  * Fails when a cut of [streams] starts where nothing is any more (#592). The stated length does not tell: that of a
@@ -282,7 +310,7 @@ internal class HeldUntilReached(
         while (held.isNotEmpty()) held.removeFirst().packet.free()
     }
 
-    private companion object {
+    companion object {
         /** A keyframe that lies further back than this many packets is not waited out. */
         const val MAX_HELD = 16_384
 

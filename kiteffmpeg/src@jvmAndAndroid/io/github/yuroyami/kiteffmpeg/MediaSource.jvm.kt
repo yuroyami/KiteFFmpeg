@@ -224,6 +224,7 @@ public actual class MediaSource internal constructor(
     internal fun sought() {
         damaged.sought()
         mender.startRead()
+        dropEarly()
     }
 
     /** How [mendClock] moves the times (#361). */
@@ -312,6 +313,45 @@ public actual class MediaSource internal constructor(
         }
     }
 
+    /** What [lookAhead] read, which the next reads give first. */
+    private val early = ArrayDeque<PacketHandle>()
+
+    private fun dropEarly() {
+        while (early.isNotEmpty()) early.removeFirst().free()
+    }
+
+    /** The read of [lookAhead]. */
+    internal suspend fun readEarly(isDone: (PacketHandle, StreamInfo) -> Boolean) {
+        val context = beginDemux()
+        try {
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                beginDemuxOperation()
+                val packet = allocatePacket().also(early::addLast)
+                val rc = Internals.fmtReadFrame(context, packet.token)
+                if (rc < 0) early.removeLast().free()
+                if (rc == Internals.errorEof) return
+                if (readsOnAfter(rc)) continue
+                if (rc < 0) throw demuxFailure(rc)
+                packetRead(packet.token)
+                val index = Internals.packetStreamIndex(packet.token)
+                table.afterRead(index)
+                if (isDone(packet, streams[index])) return
+            }
+        } finally {
+            // The cursor stays, because the next reads start with these packets.
+            synchronized(stateLock) { demuxing = false }
+        }
+    }
+
+    /** FFmpeg's answer to the next read into [packet]. */
+    internal fun readFrame(context: Long, packet: Long): Int {
+        val first = early.removeFirstOrNull() ?: return Internals.fmtReadFrame(context, packet)
+        Internals.packetMoveRef(packet, first.token)
+        first.free()
+        return 0
+    }
+
     private suspend fun pump(
         context: Long,
         decoders: List<DecoderState>,
@@ -335,7 +375,7 @@ public actual class MediaSource internal constructor(
             val packet = handle.token
             if (waited == null) {
                 beginDemuxOperation()
-                val rc = Internals.fmtReadFrame(context, packet)
+                val rc = readFrame(context, packet)
                 duration.refresh()
                 if (rc == Internals.errorEof) if (ahead.end()) continue else break
                 if (readsOnAfter(rc)) continue
@@ -483,7 +523,10 @@ public actual class MediaSource internal constructor(
         beginDemuxOperation()
         Internals.fmtSeekFile(formatToken, -1, 0L, 0L, 0L, AVSEEK_FLAG_BYTE).also {
             damaged.sought()
-            if (it >= 0) cursor.rewound()
+            if (it >= 0) {
+                cursor.rewound()
+                dropEarly()
+            }
         }
     }
 
@@ -540,6 +583,7 @@ public actual class MediaSource internal constructor(
             beginDemuxOperation()
             return Internals.fmtSeekMicros(formatToken, reference, toAbsoluteMicros(micros)).also {
                 damaged.sought()
+                if (it >= 0) dropEarly()
                 cursor.sought(micros)
                 duration.refresh()
             }
@@ -796,6 +840,7 @@ public actual class MediaSource internal constructor(
             formatToken.also { formatToken = 0L }
         }
         synchronized(interruptLock) { interruptToken = 0L }
+        failures.run(::dropEarly)
         jniIo?.closing()
         if (jniIo != null) {
             failures.run { Internals.fmtCloseInputIo(context) }

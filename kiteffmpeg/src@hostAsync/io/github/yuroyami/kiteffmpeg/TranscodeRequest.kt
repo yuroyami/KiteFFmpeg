@@ -45,6 +45,13 @@ internal class TranscodeRequest(
     val wantsAudio: Boolean get() = audioSpec != null || audioCopy
     val wantsSubtitles: Boolean get() = subtitleCopy || subtitleCodec != null
 
+    /** The sounds of [source] that are copied, as far as its streams are known before the run has chosen them. */
+    fun copiedSound(source: MediaSource): List<StreamInfo> = when {
+        !audioCopy -> emptyList()
+        streamIndices == null -> listOfNotNull(source.primaryAudio)
+        else -> source.streams.filter { it.type == MediaType.Audio && it.index in streamIndices }
+    }
+
     /** Refuses a request that contradicts itself, before anything is opened. */
     fun validate() {
         require(!(videoCopy && (spec != null || videoFilter != null))) {

@@ -468,6 +468,7 @@ public actual class MediaSink internal constructor(
         // Before the stream goes in, so a refusal leaves the sink usable and the file untouched (#146).
         refuseCopyFromOwnFile(source)
         requireContainerId(containerId)
+        requireHeard(source, stream)
         source.withStream(stream) { from ->
             val cover = if (bitstreamFilters.isEmpty() && !joined) coverFileOf(stream, from) else null
             if (cover != null) return@withStream attachCover(source, stream, from, cover.first, cover.second)
@@ -839,6 +840,18 @@ public actual class MediaSink internal constructor(
 
     /** Whether the muxer opens files of its own, whose errors it can drop. Read once, because a second close finds the muxer freed. */
     private val writesFiles = muxer.name == "hls" || muxer.name == "dash"
+
+    /** Refuses the copy of a sound that nothing was read of yet. Every container states the sample rate, and only the sound tells it. */
+    private fun requireHeard(source: MediaSource, stream: StreamInfo) {
+        if (source.streams.getOrNull(stream.index)?.audio?.sampleRate != 0) return
+        throw FFmpegException(
+            FFmpegError.InvalidArgument(
+                0,
+                "nothing of the sound of stream ${stream.index} (${stream.codec.name}) was read yet, so its sample rate is not known. " +
+                    "The open reads further with a larger probeSizeBytes and analyzeDurationMicros in DemuxOptions",
+            ),
+        )
+    }
 
     /** Refuses a number that the container cannot give a track. MPEG-TS replaces one below 16 without a word (#521). */
     private fun requireContainerId(id: Int?) {

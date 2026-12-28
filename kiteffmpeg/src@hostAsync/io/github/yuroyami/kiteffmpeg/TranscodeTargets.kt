@@ -276,7 +276,7 @@ private suspend fun transcodeShared(
     publish: ((TranscodeAllProgress) -> Unit)?,
 ): List<FFmpegException?> = input.open().use { source ->
     source.corruptData = requests.first().corruptData
-    if (requests.any { it.wantsAudio }) source.learnLateSound(source.streams)
+    if (requests.any { it.wantsAudio }) source.learnLateSound(source.streams, requests.flatMap { it.copiedSound(source) }, requests.any { it.videoCopy })
     val progress = publish?.let { SharedProgress(requests.size, it) }
 
     /** [block] for one output, whose failure stops no other. */

@@ -52,6 +52,12 @@ internal expect fun MediaSource.seekOrRewindMicros(micros: Long, reference: Int 
 /** Has FFmpeg work out the presentation times that the container leaves out (#396), for every packet read from now on. */
 internal expect fun MediaSource.fillTimes()
 
+/**
+ * Reads on until [isDone], which gets each packet with its stream, or to the end of the input. The next reads give these packets
+ * again, so that a run learns what the streams are of an input that cannot seek.
+ */
+internal expect suspend fun MediaSource.lookAhead(isDone: (PacketHandle, StreamInfo) -> Boolean)
+
 /** Notes [packet] of [stream], which the decoder does not get. */
 internal fun ClearStart.leaveOut(source: MediaSource, packet: PacketHandle, stream: StreamInfo) {
     fun micros(at: Long): Long? = if (at == FrameInfo.NOPTS) null else source.toRelativeMicros(at, stream.timeBase)

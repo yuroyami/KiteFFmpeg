@@ -68,6 +68,7 @@ import ffmpeg.ffkmp_packet_alloc
 import ffmpeg.ffkmp_packet_dts
 import ffmpeg.ffkmp_packet_duration
 import ffmpeg.ffkmp_packet_free
+import ffmpeg.ffkmp_packet_move_ref
 import ffmpeg.ffkmp_packet_pos
 import ffmpeg.ffkmp_packet_pts
 import ffmpeg.ffkmp_packet_set_dts
@@ -414,6 +415,7 @@ public actual class MediaSource internal constructor(
     internal fun sought() {
         damaged.sought()
         mender.startRead()
+        dropEarly()
     }
 
     /** How [mendClock] moves the times (#361). */
@@ -507,6 +509,45 @@ public actual class MediaSource internal constructor(
         }
     }
 
+    /** What [lookAhead] read, which the next reads give first. */
+    private val early = ArrayDeque<PacketHandle>()
+
+    private fun dropEarly() {
+        while (early.isNotEmpty()) early.removeFirst().free()
+    }
+
+    /** The read of [lookAhead]. */
+    internal suspend fun readEarly(isDone: (PacketHandle, StreamInfo) -> Boolean) {
+        beginDemux()
+        try {
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                beginDemuxOperation()
+                val packet = allocatePacket().also(early::addLast)
+                val rc = ffkmp_fmt_read_frame(ctx, packet.pointer)
+                if (rc < 0) early.removeLast().free()
+                if (rc == FFErrors.EOF) return
+                if (readsOnAfter(rc)) continue
+                if (rc < 0) throw demuxFailure(rc)
+                packetRead(packet.pointer)
+                val index = ffkmp_packet_stream_index(packet.pointer)
+                table.afterRead(index)
+                if (isDone(packet, streams[index])) return
+            }
+        } finally {
+            // The cursor stays, because the next reads start with these packets.
+            synchronized(stateLock) { demuxing = false }
+        }
+    }
+
+    /** FFmpeg's answer to the next read into [packet]. */
+    internal fun readFrame(packet: CPointer<kc_packet>): Int {
+        val first = early.removeFirstOrNull() ?: return ffkmp_fmt_read_frame(ctx, packet)
+        ffkmp_packet_move_ref(packet, first.pointer)
+        first.free()
+        return 0
+    }
+
     private suspend fun pump(
         decoders: List<DecoderState>,
         copyByIndex: Map<Int, StreamInfo>,
@@ -532,7 +573,7 @@ public actual class MediaSource internal constructor(
             val packet = handle.pointer
             if (waited == null) {
                 beginDemuxOperation()
-                val readRc = ffkmp_fmt_read_frame(ctx, packet)
+                val readRc = readFrame(packet)
                 duration.refresh()
                 if (readRc == eof) if (ahead.end()) continue else break
                 if (readsOnAfter(readRc)) continue
@@ -695,7 +736,10 @@ public actual class MediaSource internal constructor(
         beginDemuxOperation()
         ffkmp_fmt_seek_file(ctx, -1, 0L, 0L, 0L, AVSEEK_FLAG_BYTE).also {
             damaged.sought()
-            if (it >= 0) cursor.rewound()
+            if (it >= 0) {
+                cursor.rewound()
+                dropEarly()
+            }
         }
     }
 
@@ -772,6 +816,7 @@ public actual class MediaSource internal constructor(
             beginDemuxOperation()
             return ffkmp_fmt_seek_micros(ctx, reference, toAbsoluteMicros(micros)).also {
                 damaged.sought()
+                if (it >= 0) dropEarly()
                 cursor.sought(micros)
                 duration.refresh()
             }
@@ -1061,6 +1106,7 @@ public actual class MediaSource internal constructor(
             closed = true
         }
         synchronized(interruptLock) { contextLive = false }
+        dropEarly()
         ioState?.waits?.close()
         failures.run {
             memScoped {

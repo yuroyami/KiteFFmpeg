@@ -124,7 +124,7 @@ public actual class PacketReader internal constructor(
             held.next(timeBaseByStream.keys)?.let { (index, packet) -> return deliver(index, packet) }
             while (true) {
                 source.beginDemuxOperation()
-                val rc = Internals.fmtReadFrame(formatToken, scratch)
+                val rc = source.readFrame(formatToken, scratch)
                 source.duration.refresh()
                 if (rc == Internals.errorEof) return null
                 if (source.readsOnAfter(rc)) continue

@@ -128,9 +128,9 @@ internal suspend fun joinEncoded(
 }
 
 /** What [input] gives to a join: one picture and one sound at most, and only what [options] asks for. */
-private fun clipOf(end: InputEnd, source: MediaSource, input: RemuxInput, options: JoinOptions): EncodedClip {
+private suspend fun clipOf(end: InputEnd, source: MediaSource, input: RemuxInput, options: JoinOptions): EncodedClip {
     source.corruptData = options.corruptData
-    if (options.audioSpec != null) source.learnLateSound(source.streams)
+    if (options.audioSpec != null) source.learnLateSound(source.streams, copied = emptyList())
     val named = input.streamIndices?.let { asked -> source.streams.filter { it.index in asked } }
     val hasPicture = if (named == null) source.primaryVideo != null else named.any { it.type == MediaType.Video }
     val hasSound = if (named == null) source.primaryAudio != null else named.any { it.type == MediaType.Audio }

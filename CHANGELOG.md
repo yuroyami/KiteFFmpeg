@@ -16,6 +16,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The clear start of an encrypted film decodes to its last picture without the key. The decoder still held some pictures when the
   first encrypted packet came, and they were lost with the refusal. `extractFrame` failed for them, and so did a transcode that ends
   where the clear part does. 0.9.0 gave both.
+- A copy from a pipe keeps a sound that begins in the first seven seconds, but behind the first 5 MB, which is all that the open
+  reads. `Remuxer` left it out, and `Transcoder` refused it with `audioCopy`. Where a sound begins later than that, the reason names
+  the `DemuxOptions` that read further.
 
 ## [0.10.0] - 2026-12-28
 

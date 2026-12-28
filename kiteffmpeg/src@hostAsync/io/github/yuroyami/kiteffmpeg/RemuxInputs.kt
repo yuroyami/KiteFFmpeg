@@ -48,7 +48,7 @@ internal suspend fun remuxInputs(
     val landings = merged.mapIndexed { number, input ->
         val wanted = choices[number].wanted
         input.source.requireContentAt(input.startMicros, input.name, wanted)
-        if (input.startMicros <= 0) input.source.learnLateSound(wanted)
+        if (input.startMicros <= 0 || !input.source.isSeekable) input.source.learnLateSound(wanted)
         if (input.startMicros <= 0) Landing() else input.source.seekToCut(input.startMicros, input.name, wanted, aimMicros = (wanted.soundStartsAt(input.startMicros, isAlone = merged.size == 1) ?: input.startMicros).coerceAtLeast(0L))
     }
     val streams = RemuxStreams.of(choices, output)

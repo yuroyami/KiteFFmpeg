@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
+import io.github.yuroyami.kiteffmpeg.dsl.DemuxOptions
 import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
 import kotlin.test.AfterTest
@@ -35,6 +36,33 @@ class RemuxEdgesContractTest {
     private fun packetsOf(file: String, type: MediaType): Int = MediaSource.open(file).use { source ->
         val stream = source.streams.firstOrNull { it.type == type } ?: return 0
         source.openPacketReader(listOf(stream)).use { reader -> generateSequence { reader.read() }.onEach(Packet::close).count() }
+    }
+
+    /** Fifteen seconds of pictures, with a sound that begins after [seconds]. */
+    private fun lateSound(seconds: Double): String = generated(
+        "ts", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=15", "-itsoffset", "$seconds", "-f", "lavfi", "-i", "sine=r=48000:d=${15.0 - seconds}",
+        "-map", "0:v", "-map", "1:a", "-c:v", "mpeg2video", "-b:v", "1M", "-bf", "2", "-g", "50", "-c:a", "aac",
+    )
+
+    private fun piped(file: String, options: DemuxOptions = DemuxOptions()): MediaInput =
+        readContractBytes(file).let { bytes -> MediaInput.bytes(options) { Pipe(bytes) } }
+
+    private class Pipe(private val bytes: ByteArray) : MediaByteSource {
+        override val size: Long? = null
+        override val seekable: Boolean = false
+        private var at = 0
+
+        override fun read(into: ByteArray, offset: Int, length: Int): Int {
+            if (at == bytes.size) return -1
+            val count = minOf(length, bytes.size - at)
+            bytes.copyInto(into, offset, at, at + count)
+            at += count
+            return count
+        }
+
+        override fun seek(position: Long): Unit = error("a pipe cannot seek")
+
+        override fun close() = Unit
     }
 
     private fun songWithCover(extension: String, codec: String): String = generated(
@@ -165,6 +193,61 @@ class RemuxEdgesContractTest {
             val refusal = assertFailsWith<FFmpegException> { runBlocking { Remuxer.join(clips.map { RemuxInput(it) }, MediaOutput.path(path("mkv"))) } }
             assertTrue(assertIs<FFmpegError.InputsDiffer>(refusal.error).differences.any { "44100" in it && "48000" in it }, refusal.message)
         }
+    }
+
+    /**
+     * Nothing asks a pipe for its end, so a copy waits for the first packet of a sound that begins behind what the open reads. The
+     * small probe size stands for a film whose first seconds are larger than that.
+     */
+    @Test
+    fun aSoundThatBeginsLateInAPipeStays() {
+        val input = lateSound(6.0)
+        val options = DemuxOptions(probeSizeBytes = 300_000L)
+        val pipe = piped(input, options)
+        MediaSource.open(Pipe(readContractBytes(input)), options.openOptions()).use {
+            assertEquals(0, it.streams.first { stream -> stream.type == MediaType.Audio }.audio?.sampleRate, "the open found the sound, so this test shows nothing")
+        }
+        fun written(copy: suspend (MediaOutput, (LeftOutStream) -> Unit) -> Unit): List<Int> {
+            val output = path("mkv")
+            runBlocking { copy(MediaOutput.path(output)) { error("left out: $it") } }
+            return listOf(MediaType.Video, MediaType.Audio).map { packetsOf(output, it) }
+        }
+        val all = listOf(MediaType.Video, MediaType.Audio).map { packetsOf(input, it) }
+        assertEquals(all, written { output, leftOut -> Remuxer.remux(pipe, output, onStreamLeftOut = leftOut) })
+        assertEquals(all, written { output, leftOut -> Remuxer.remux(RemuxInput(pipe, streamIndices = listOf(0, 1)), output, onStreamLeftOut = leftOut) })
+        assertEquals(all, written { output, leftOut -> Remuxer.remux(listOf(RemuxInput(pipe)), output, onStreamLeftOut = leftOut) })
+        assertEquals(all, written { output, _ -> Transcoder.transcode(pipe, output, TranscodeOptions(videoCopy = true, audioCopy = true)) })
+        for ((what, join) in listOf<Pair<String, suspend (MediaInput, MediaOutput, (LeftOutStream) -> Unit) -> Unit>>(
+            "a cut" to { one, output, leftOut -> Remuxer.remux(RemuxInput(one, startMicros = 5_000_000L, endMicros = 12_000_000L), output, onStreamLeftOut = leftOut) },
+            "a cut of several" to { one, output, leftOut -> Remuxer.remux(listOf(RemuxInput(one, startMicros = 5_000_000L, endMicros = 12_000_000L)), output, onStreamLeftOut = leftOut) },
+            "a join" to { one, output, leftOut -> Remuxer.join(listOf(RemuxInput(one), RemuxInput(one)), output, onStreamLeftOut = leftOut) },
+        )) {
+            val fromPath = written { output, leftOut -> join(MediaInput.path(input), output, leftOut) }
+            assertTrue(fromPath[1] > 100, "$what: $fromPath")
+            assertEquals(fromPath, written { output, leftOut -> join(pipe, output, leftOut) }, what)
+        }
+    }
+
+    /** A live stream can name a sound that never comes, so the wait ends, and the reason says what makes it longer. */
+    @Test
+    fun aSoundThatBeginsTooLateInAPipeIsToldWithTheWayToGetIt() {
+        val input = lateSound(12.0)
+        val output = path("mkv")
+        val leftOut = mutableListOf<LeftOutStream>()
+        runBlocking { Remuxer.remux(piped(input), MediaOutput.path(output), onStreamLeftOut = { leftOut += it }) }
+        assertEquals(MediaType.Audio, leftOut.single().stream.type)
+        assertTrue("analyzeDurationMicros" in leftOut.single().reason, leftOut.single().reason)
+        assertEquals(packetsOf(input, MediaType.Video), packetsOf(output, MediaType.Video))
+        val named = assertFailsWith<FFmpegException> { runBlocking { Remuxer.remux(RemuxInput(piped(input), streamIndices = listOf(0, 1)), MediaOutput.path(path("mkv"))) } }
+        assertTrue("analyzeDurationMicros" in named.message.orEmpty(), named.message)
+        val copied = assertFailsWith<FFmpegException> {
+            runBlocking { Transcoder.transcode(piped(input), MediaOutput.path(path("mkv")), TranscodeOptions(videoCopy = true, audioCopy = true)) }
+        }
+        assertTrue("analyzeDurationMicros" in copied.message.orEmpty(), copied.message)
+        val further = path("mkv")
+        val options = DemuxOptions(probeSizeBytes = 20_000_000L, analyzeDurationMicros = 15_000_000L)
+        runBlocking { Remuxer.remux(piped(input, options), MediaOutput.path(further), onStreamLeftOut = { error("left out: $it") }) }
+        assertEquals(packetsOf(input, MediaType.Audio), packetsOf(further, MediaType.Audio))
     }
 
     /** The clips after the first one, and the sound beside a film, are read when the output is there already. */
