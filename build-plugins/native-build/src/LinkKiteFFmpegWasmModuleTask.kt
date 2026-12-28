@@ -68,6 +68,13 @@ open class LinkKiteFFmpegWasmModuleTask : BuildStep() {
             "addFunction", "removeFunction", "HEAP32", "HEAPU8", "HEAPU32",
         )
 
+        /**
+         * The C stack of every module, in bytes. Emscripten's default of 64 KB is too small, and an overflow writes over the
+         * static data without a word: the film grain of a 10-bit HEVC picture takes 69 KB. In an asynchronous module a parked
+         * call keeps its part while a decode runs below it, and an HLS read parks about 20 KB deep (#340).
+         */
+        const val STACK_BYTES = 1 shl 20
+
         /** The FFmpeg libraries, in the order the linker resolves them. */
         val FFMPEG_LIBS = listOf("avfilter", "avformat", "avcodec", "swscale", "swresample", "avutil")
 
@@ -100,6 +107,7 @@ open class LinkKiteFFmpegWasmModuleTask : BuildStep() {
                     "-sEXPORTED_RUNTIME_METHODS=${RUNTIME_METHODS.joinToString(",", "[", "]") { "\"$it\"" }}",
                     // addFunction needs a table that can grow; 64-bit timestamps cross as BigInt.
                     "-sALLOW_TABLE_GROWTH=1",
+                    "-sSTACK_SIZE=$STACK_BYTES",
                     "-sWASM_BIGINT=1",
                     "-sALLOW_MEMORY_GROWTH=1",
                     "-sMODULARIZE=1",

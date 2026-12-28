@@ -52,6 +52,26 @@ class LinkKiteFFmpegWasmModuleTaskTest {
         assertEquals(listOf("-o", "/out/kite.mjs"), command.takeLast(2))
     }
 
+    /**
+     * The film grain of a 10-bit HEVC picture alone takes 68,736 bytes of the C stack, and nothing checks for an overflow. In an
+     * asynchronous module the calls that wait keep their part of it too.
+     */
+    @Test
+    fun everyModuleHasAStackOfOneMegabyte() {
+        val plain = LinkKiteFFmpegWasmModuleTask.command(
+            "emcc", File("/k/libkitecodec.a"), File("/ff/lib"), File("/t/exports.json"), File("/out/kite.mjs"),
+        )
+        val async = LinkKiteFFmpegAsyncWasmModulesTask.Strategy.entries.map { strategy ->
+            LinkKiteFFmpegAsyncWasmModulesTask.command(
+                "emcc", strategy, File("/b/bridge.o"), File("/k/libkitecodec.a"), File("/ff/lib"), File("/i/imports.js"),
+                File("/t/exports.json"), File("/out/kite-async.mjs"),
+            )
+        }
+        for (command in async + listOf(plain)) {
+            assertEquals(listOf("-sSTACK_SIZE=1048576"), command.filter { it.startsWith("-sSTACK_SIZE=") }, "in $command")
+        }
+    }
+
     /** A tree with dav1d links it after the FFmpeg libraries, both modules alike (#211). */
     @Test
     fun aTreeThatCarriesDav1dLinksItAfterFFmpeg() {
