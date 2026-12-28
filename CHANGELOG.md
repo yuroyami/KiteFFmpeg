@@ -404,6 +404,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   in a transcode. They came after all of it (#361).
 - Chapters given to `MediaSink.setChapters` in another order than that of their times come out in the order of their times. Matroska
   and WebM read back the last one alone, and in MP4, M4A and MOV each got the time of another, with no error.
+- A copied cover picture is an attachment in Matroska, as one that is given with `coverPicture` is. It was a track with one picture, and a
+  cut of that file began at this picture, at the start, whatever it was asked for.
 
 ### Security
 

@@ -47,7 +47,7 @@ class CoverCutContractTest {
 
     private val StreamInfo.isPicture: Boolean get() = codec.name == "png" || codec.name == "mjpeg"
 
-    /** The packets of each cover of [file]. A copy into Matroska makes a track of one picture of each. */
+    /** The packets of each cover of [file]. */
     private fun coversOf(file: String): List<List<String>> = MediaSource.open(file).use { source ->
         source.streams.filter { it.isPicture }.map { cover ->
             source.openPacketReader(listOf(cover)).use { reader -> generateSequence(reader::read).map { packet -> packet.use { sha256Hex(it.copyBytes()) } }.toList() }

@@ -454,6 +454,8 @@ public actual class MediaSink internal constructor(
         refuseCopyFromOwnFile(source)
         requireContainerId(containerId)
         source.withStream(stream) { from ->
+            val cover = if (bitstreamFilters.isEmpty() && !joined) coverFileOf(stream, from) else null
+            if (cover != null) return@withStream attachCover(source, stream, from, cover.first, cover.second)
             // Before the stream goes in too, so a filter that refuses it leaves the sink usable (#552).
             // The copy takes the ADTS headers off itself, and knows what they say before the header of the file goes out.
             val filters = PacketFilters.open(from, stream, bitstreamFilters.filterNot { stream.takesAdtsOff && it.name == "aac_adtstoasc" }, source::noteDamage)
@@ -502,6 +504,23 @@ public actual class MediaSink internal constructor(
             } finally {
                 if (!isTaken) filters?.close()
             }
+        }
+    }
+
+    /** The file that [stream] is when it is a cover and the output holds covers as files, or null. */
+    private fun coverFileOf(stream: StreamInfo, from: SourceStream): Pair<CoverImage, ByteArray>? {
+        if (!stream.disposition.attachedPicture || stream.disposition.timedThumbnails || coverFormOf(muxer.name, options) != CoverForm.Attachment) return null
+        val bytes = from.coverBytes() ?: return null
+        return CoverImage.of(bytes)?.let { it to bytes }
+    }
+
+    /** The copy of a cover as [addCoverPicture] writes one. As a track it would be a film of one picture, on whose keyframe every cut starts. */
+    private fun attachCover(source: MediaSource, stream: StreamInfo, from: SourceStream, image: CoverImage, bytes: ByteArray): CopyStream {
+        val name = stream.metadata["filename"]?.takeIf(String::isNotBlank) ?: image.fileName
+        return configureNewStream(DeclaredStream("the cover picture", MediaType.Attachment, codec = null)) { output ->
+            check0(output.describeAttachment(name, image.mimeType, bytes), "cover picture")
+            stream.metadata["title"]?.let { check0(output.setTag("title", it), "the title of the cover picture") }
+            copyOf(source, stream, from, output, origin.addLane(awaited = false), placedMicros(source), joined = false, before = null, isAttached = true)
         }
     }
 
@@ -563,6 +582,7 @@ public actual class MediaSink internal constructor(
         takesAdtsOff: Boolean = stream.takesAdtsOff,
         repacking: Repacking? = null,
         headers: ByteArray? = stream.codecExtradata,
+        isAttached: Boolean = false,
     ): CopyStream {
         // The packets that a parser reads here come out of the filters.
         fun parser(): PacketParser? = if (filters == null) from.openPacketParser() else output.openPacketParser()
@@ -598,6 +618,7 @@ public actual class MediaSink internal constructor(
             headers = headers,
             filters = filters,
             facts = facts,
+            isAttached = isAttached,
             sound = if (before != null) before.sound else facts?.let { SoundHeaders.of(it, soundFormat, options, keepsNewHeaders) },
         ).also { copies += it }
     }

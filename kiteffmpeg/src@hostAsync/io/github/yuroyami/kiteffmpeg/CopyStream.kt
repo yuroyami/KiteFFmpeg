@@ -50,6 +50,8 @@ public actual class CopyStream internal constructor(
     private val facts: StreamInfo? = null,
     /** What follows the headers of sound that needs the right ones. The clips of a join share it. */
     internal val sound: SoundHeaders? = null,
+    /** True for a cover that the output holds as a file, so that its packets have nowhere to go. */
+    private val isAttached: Boolean = false,
 ) {
     private val streamIndex = stream.index
     private var baseTs = FrameInfo.NOPTS
@@ -154,6 +156,7 @@ public actual class CopyStream internal constructor(
 
     /** [writeCopyPacket] of a packet that went through the filters. */
     private fun writeFiltered(packet: PacketHandle): Boolean {
+        if (isAttached) return true
         if (!started) {
             if (!packet.isKeyframe) {
                 startsAtCut()
