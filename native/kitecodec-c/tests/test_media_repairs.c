@@ -364,6 +364,30 @@ static void case_the_first_page_of_vorbis_has_its_time_behind_a_seek(void)
     av_free(film.bytes);
 }
 
+/* ---- Filters ---- */
+
+/* Every input took longer than the one before. The time of 32,767 is not measured, because a busy machine would fail the case. */
+static void case_a_filter_with_the_most_inputs_keeps_their_order(void)
+{
+    AVFilterGraph *graph = avfilter_graph_alloc();
+    AVFilterInOut *inputs = NULL, *outputs = NULL;
+    int count = 0;
+    kc_case("a text whose filters leave 32,768 inputs open names them in order");
+    KC_NOT_NULL(graph);
+    KC_CHECK(avfilter_graph_parse2(graph, "[a]anull[b];[b][c]amix=inputs=32767[d];[e]anull", &inputs, &outputs) >= 0);
+    KC_EQ_STR(inputs->name, "a");
+    KC_EQ_STR(inputs->next->name, "c");
+    for (const AVFilterInOut *each = inputs; each; each = each->next, count++) {
+        if (count) KC_EQ_INT(each->pad_idx, count < 32767 ? count : 0);
+        if (!each->next) KC_EQ_STR(each->name, "e");
+    }
+    KC_EQ_INT(count, 32768);
+    KC_EQ_STR(outputs->name, "d");
+    avfilter_inout_free(&inputs);
+    avfilter_inout_free(&outputs);
+    avfilter_graph_free(&graph);
+}
+
 int main(void)
 {
     kc_suite_begin("test_media_repairs");
@@ -380,5 +404,6 @@ int main(void)
     case_the_manifest_of_a_smooth_stream_leaves_the_chapters_out();
     case_a_turned_picture_states_the_type_of_its_projection();
     case_the_first_page_of_vorbis_has_its_time_behind_a_seek();
+    case_a_filter_with_the_most_inputs_keeps_their_order();
     return kc_suite_end();
 }

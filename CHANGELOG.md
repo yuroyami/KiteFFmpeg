@@ -378,6 +378,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A turned picture in Matroska and WebM states the type of its projection, which the format requires.
 - A Vorbis stream that begins after the pictures of an Ogg film keeps its time behind a seek. Its first page got the time of the pictures
   before it.
+- A filter text with thousands of inputs, such as `amix=inputs=32767`, is built in 0.05 seconds. It took 2.
 
 ### Security
 

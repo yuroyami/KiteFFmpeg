@@ -1,0 +1,137 @@
+Build a filter with thousands of inputs without going through the whole list for each of them.
+
+A filter such as amix appends its inputs one by one. Each one copied the whole list of inputs, and each one that a graph text leaves open
+walked the whole list of open inputs to its end, so the time grew with the square of their number. The lists of inputs and outputs now
+double each time they are full, and the parser of a graph keeps the end of the list of open pads.
+
+Applied by BuildFFmpegTask before configure, after 0065.
+
+diff --git a/libavfilter/avfilter.c b/libavfilter/avfilter.c
+index a13cea22..76e4a835 100644
+--- a/libavfilter/avfilter.c
++++ b/libavfilter/avfilter.c
+@@ -92,28 +92,35 @@ static void command_queue_pop(AVFilterContext *filter)
+  * Append a new pad.
+  *
+  * @param count  Pointer to the number of pads in the list
++ * @param first  The number of pads that the filter began with. The lists grow from there to the
++ *               next power of two each time, because a filter such as amix appends thousands of
++ *               pads one by one.
+  * @param pads   Pointer to the pointer to the beginning of the list of pads
+  * @param links  Pointer to the pointer to the beginning of the list of links
+  * @param newpad The new pad to add. A copy is made when adding.
+  * @return >= 0 in case of success, a negative AVERROR code on error
+  */
+-static int append_pad(unsigned *count, AVFilterPad **pads,
++static int append_pad(unsigned *count, unsigned first, AVFilterPad **pads,
+                       AVFilterLink ***links, AVFilterPad *newpad)
+ {
+     AVFilterLink **newlinks;
+     AVFilterPad *newpads;
+     unsigned idx = *count;
+ 
+-    newpads  = av_realloc_array(*pads,  idx + 1, sizeof(*newpads));
+-    newlinks = av_realloc_array(*links, idx + 1, sizeof(*newlinks));
+-    if (newpads)
+-        *pads  = newpads;
+-    if (newlinks)
+-        *links = newlinks;
+-    if (!newpads || !newlinks) {
+-        if (newpad->flags & AVFILTERPAD_FLAG_FREE_NAME)
+-            av_freep(&newpad->name);
+-        return AVERROR(ENOMEM);
++    if (idx == first || !(idx & (idx - 1))) {
++        size_t size = idx ? (size_t)2 << av_log2(idx) : 1;
++
++        newpads  = av_realloc_array(*pads,  size, sizeof(*newpads));
++        newlinks = av_realloc_array(*links, size, sizeof(*newlinks));
++        if (newpads)
++            *pads  = newpads;
++        if (newlinks)
++            *links = newlinks;
++        if (!newpads || !newlinks) {
++            if (newpad->flags & AVFILTERPAD_FLAG_FREE_NAME)
++                av_freep(&newpad->name);
++            return AVERROR(ENOMEM);
++        }
+     }
+ 
+     memcpy(*pads + idx, newpad, sizeof(AVFilterPad));
+@@ -126,7 +133,7 @@ static int append_pad(unsigned *count, AVFilterPad **pads,
+ 
+ int ff_append_inpad(AVFilterContext *f, AVFilterPad *p)
+ {
+-    return append_pad(&f->nb_inputs, &f->input_pads, &f->inputs, p);
++    return append_pad(&f->nb_inputs, fffilter(f->filter)->nb_inputs, &f->input_pads, &f->inputs, p);
+ }
+ 
+ int ff_append_inpad_free_name(AVFilterContext *f, AVFilterPad *p)
+@@ -137,7 +144,7 @@ int ff_append_inpad_free_name(AVFilterContext *f, AVFilterPad *p)
+ 
+ int ff_append_outpad(AVFilterContext *f, AVFilterPad *p)
+ {
+-    return append_pad(&f->nb_outputs, &f->output_pads, &f->outputs, p);
++    return append_pad(&f->nb_outputs, fffilter(f->filter)->nb_outputs, &f->output_pads, &f->outputs, p);
+ }
+ 
+ int ff_append_outpad_free_name(AVFilterContext *f, AVFilterPad *p)
+diff --git a/libavfilter/graphparser.c b/libavfilter/graphparser.c
+index d97cc874..0919dcb8 100644
+--- a/libavfilter/graphparser.c
++++ b/libavfilter/graphparser.c
+@@ -675,7 +675,9 @@ find_linklabel(AVFilterGraphSegment *seg, const char *label,
+     return 0;
+ }
+ 
+-static int inout_add(AVFilterInOut **inouts, AVFilterContext *f, unsigned pad_idx,
++/* Appends to the list that *end is a part of and moves *end to its last element, so that a filter
++ * with thousands of pads does not walk the whole list for each of them. */
++static int inout_add(AVFilterInOut ***end, AVFilterContext *f, unsigned pad_idx,
+                      const char *label)
+ {
+     AVFilterInOut *io = av_mallocz(sizeof(*io));
+@@ -694,7 +696,9 @@ static int inout_add(AVFilterInOut **inouts, AVFilterContext *f, unsigned pad_id
+         }
+     }
+ 
+-    append_inout(inouts, &io);
++    append_inout(*end, &io);
++    while ((**end)->next)
++        *end = &(**end)->next;
+ 
+     return 0;
+ }
+@@ -706,6 +710,7 @@ static int link_inputs(AVFilterGraphSegment *seg, size_t idx_chain,
+     AVFilterParams  *p = ch->filters[idx_filter];
+     AVFilterContext *f = p->filter;
+ 
++    AVFilterInOut **end = inputs;
+     int ret;
+ 
+     if (f->nb_inputs < p->nb_inputs) {
+@@ -736,7 +741,7 @@ static int link_inputs(AVFilterGraphSegment *seg, size_t idx_chain,
+             }
+         }
+ 
+-        ret = inout_add(inputs, f, in, label);
++        ret = inout_add(&end, f, in, label);
+         if (ret < 0)
+             return ret;
+     }
+@@ -751,6 +756,7 @@ static int link_outputs(AVFilterGraphSegment *seg, size_t idx_chain,
+     AVFilterParams  *p = ch->filters[idx_filter];
+     AVFilterContext *f = p->filter;
+ 
++    AVFilterInOut **end = outputs;
+     int ret;
+ 
+     if (f->nb_outputs < p->nb_outputs) {
+@@ -801,7 +807,7 @@ static int link_outputs(AVFilterGraphSegment *seg, size_t idx_chain,
+             break;
+         }
+ 
+-        ret = inout_add(outputs, f, out, label);
++        ret = inout_add(&end, f, out, label);
+         if (ret < 0)
+             return ret;
+ 
