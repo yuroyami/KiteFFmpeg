@@ -9,6 +9,7 @@
  * So the layout travels with the packets, and neither a decoder open nor the caller needs to know. */
 
 #include "kitecodec_helpers.h"
+#include "kc_picture_limit.h"
 #include "kc_tiles.h"
 
 #include <libavutil/buffer.h>
@@ -290,7 +291,9 @@ static int compose_(const AVCodecContext *c, const kc_tile_set *s, AVFrame *f) {
     canvas->format = first->format;
     canvas->width = l->coded_width;
     canvas->height = l->coded_height;
-    rc = av_image_check_size2((unsigned)canvas->width, (unsigned)canvas->height, c->max_pixels, AV_PIX_FMT_NONE, 0, (void *)c);
+    const int64_t limit = kc_canvas_limit(c);
+    rc = av_image_check_size2((unsigned)canvas->width, (unsigned)canvas->height, INT64_MAX, AV_PIX_FMT_NONE, 0, (void *)c);
+    if (rc >= 0 && (int64_t)canvas->width * canvas->height > limit) rc = kc_refuse_size(canvas->width, canvas->height, limit);
     if (rc >= 0) rc = av_frame_get_buffer(canvas, 0);
     if (rc >= 0) rc = av_frame_copy_props(canvas, first);
     if (rc < 0) goto done;

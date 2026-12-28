@@ -3,6 +3,7 @@
 
 #include "harness.h"
 
+#include "../src/kc_picture_limit.h"
 #include "kitecodec_helpers.h"
 
 #include <libavcodec/avcodec.h>
@@ -10,6 +11,7 @@
 #include <libavutil/imgutils.h>
 #include <libavutil/log.h>
 
+#include <inttypes.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -223,16 +225,38 @@ static void check_defaults(void)
     const kc_codec *encoder = ffkmp_find_encoder_by_name("mjpeg");
     kc_codec_ctx *c = ffkmp_codecctx_alloc(codec);
     kc_case("the defaults, and what is refused");
-    KC_EQ_I64(c->max_pixels, KC_MAX_PICTURE_PIXELS);
+    KC_EQ_I64(c->max_pixels, 8192 * 4352);
     kc_case("a photo of 200 megapixels, as phones take them, is under the default");
     KC_EQ_INT((int64_t)16320 * 12240 <= KC_MAX_PICTURE_PIXELS, 1);
     KC_EQ_INT(ffkmp_codecctx_limit_pictures(c, 100), 0);
     KC_EQ_I64(c->max_pixels, 100);
     KC_EQ_INT(ffkmp_codecctx_limit_pictures(c, 0), 0);
-    KC_EQ_I64(c->max_pixels, KC_MAX_PICTURE_PIXELS);
+    KC_EQ_I64(c->max_pixels, 8192 * 4352);
     KC_EQ_INT(ffkmp_codecctx_limit_pictures(c, -1), AVERROR(EINVAL));
     KC_EQ_INT(ffkmp_codecctx_limit_pictures(NULL, 1), AVERROR(EINVAL));
     KC_EQ_INT(ffkmp_fmt_find_stream_info2(NULL, 0), AVERROR(EINVAL));
+    ffkmp_codecctx_free(c);
+    kc_case("a codec of still pictures takes more than a codec of films");
+    const struct { enum AVCodecID id; int64_t limit; } kinds[] = {
+        { AV_CODEC_ID_MJPEG, 16384 * 12288 }, { AV_CODEC_ID_PNG, 16384 * 12288 }, { AV_CODEC_ID_WEBP, 16384 * 12288 },
+        { AV_CODEC_ID_HEVC, 16384 * 8704 }, { AV_CODEC_ID_AV1, 16384 * 8704 }, { AV_CODEC_ID_VP9, 16384 * 8704 },
+        { AV_CODEC_ID_MPEG4, 16384 * 8704 }, { AV_CODEC_ID_HDMV_PGS_SUBTITLE, 8192 * 4320 },
+    };
+    for (size_t i = 0; i < sizeof(kinds) / sizeof(kinds[0]); i++) {
+        codec = ffkmp_find_decoder_by_id((int)kinds[i].id);
+        if (!codec) continue;
+        c = ffkmp_codecctx_alloc(codec);
+        KC_CHECKF(c->max_pixels == kinds[i].limit, "%s has %" PRId64, avcodec_get_name(kinds[i].id), c->max_pixels);
+        ffkmp_codecctx_free(c);
+    }
+    kc_case("a photo made of HEVC tiles has the limit of a photo, unless the caller names one");
+    c = ffkmp_codecctx_alloc(ffkmp_find_decoder_by_id(AV_CODEC_ID_HEVC));
+    KC_EQ_I64(kc_canvas_limit(c), KC_MAX_PICTURE_PIXELS);
+    KC_EQ_INT(ffkmp_codecctx_limit_pictures(c, KC_MAX_FILM_PIXELS), 0);
+    KC_EQ_I64(kc_canvas_limit(c), KC_MAX_FILM_PIXELS);
+    KC_EQ_INT(ffkmp_codecctx_limit_pictures(c, 0), 0);
+    KC_EQ_INT(ffkmp_codecctx_set_opt(c, "max_pixels", "1000"), 0);
+    KC_EQ_I64(kc_canvas_limit(c), 1000);
     ffkmp_codecctx_free(c);
     codec = ffkmp_find_decoder_by_id(AV_CODEC_ID_WS_VQA);
     if (codec) {

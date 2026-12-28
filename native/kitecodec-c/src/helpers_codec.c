@@ -268,6 +268,7 @@ typedef struct {
     unsigned tag;
     atomic_int width, height;
     atomic_int is_new;
+    int asked;          /* the caller named the limit */
 } kc_refusal;
 
 static __thread struct { int width, height; int64_t limit; } kc_refused_last;
@@ -278,11 +279,19 @@ static kc_refusal *refusal_of_(const AVCodecContext *c) {
     return r && r->tag == KC_REFUSAL_TAG ? r : NULL;
 }
 
+/* The default for a decoder of codec. The decoder of a film keeps up to 16 pictures and more, one of still pictures
+ * keeps none. PNG is one of them, and FFmpeg's table does not say so. */
+static int64_t default_limit_(const AVCodec *codec) {
+    const AVCodecDescriptor *d = avcodec_descriptor_get(codec->id);
+    if (codec->type == AVMEDIA_TYPE_SUBTITLE) return KC_MAX_SUBTITLE_PIXELS;
+    if (codec->id == AV_CODEC_ID_H264) return KC_MAX_H264_PIXELS;
+    return codec->id == AV_CODEC_ID_PNG || (d && d->props & AV_CODEC_PROP_INTRA_ONLY) ? KC_MAX_PICTURE_PIXELS : KC_MAX_FILM_PIXELS;
+}
+
 /* Puts the limit on c, which FFmpeg just made. */
 static void limit_pictures_(AVCodecContext *c, const AVCodec *codec, int max_pixels) {
-    int64_t limit = max_pixels;
+    const int64_t limit = max_pixels > 0 ? max_pixels : default_limit_(codec);
     if (codec->type != AVMEDIA_TYPE_VIDEO && codec->type != AVMEDIA_TYPE_SUBTITLE) return;
-    if (max_pixels <= 0) limit = codec->type == AVMEDIA_TYPE_SUBTITLE ? KC_MAX_SUBTITLE_PIXELS : KC_MAX_PICTURE_PIXELS;
     if (limit < c->max_pixels) c->max_pixels = limit;
 }
 
@@ -307,6 +316,7 @@ AVCodecContext *kc_decoder_alloc(const AVCodec *codec, int max_pixels) {
         return NULL;
     }
     r->tag = KC_REFUSAL_TAG;
+    r->asked = max_pixels > 0;
     c->stats_in = (char *)r;
     return c;
 }
@@ -353,6 +363,19 @@ int kc_took_refused_size(AVCodecContext *c) {
     return 1;
 }
 
+int kc_refuse_size(int width, int height, int64_t limit) {
+    kc_refused_last.width = width;
+    kc_refused_last.height = height;
+    kc_refused_last.limit = limit;
+    return KC_PICTURE_TOO_LARGE;
+}
+
+int64_t kc_canvas_limit(const AVCodecContext *c) {
+    const kc_refusal *r = refusal_of_(c);
+    if ((r && r->asked) || !c->codec || c->max_pixels != kc_picture_limit(c->codec, 0)) return c->max_pixels;
+    return KC_MAX_PICTURE_PIXELS;
+}
+
 int kc_last_refused_size(int *width, int *height, int64_t *limit) {
     *width = kc_refused_last.width;
     *height = kc_refused_last.height;
@@ -371,6 +394,7 @@ static int name_refusal_(AVCodecContext *ctx, int rc) {
 KC_API int ffkmp_codecctx_limit_pictures(kc_codec_ctx *ctx, int max_pixels) {
     if (!ctx || !ctx->codec || !av_codec_is_decoder(ctx->codec) || max_pixels < 0 || avcodec_is_open(ctx)) return AVERROR(EINVAL);
     ctx->max_pixels = kc_picture_limit(ctx->codec, max_pixels);
+    if (refusal_of_(ctx)) refusal_of_(ctx)->asked = max_pixels > 0;
     return 0;
 }
 

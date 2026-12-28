@@ -567,9 +567,14 @@ KC_API int ffkmp_codecctx_receive_frame(kc_codec_ctx *ctx, kc_frame *frame);
 KC_API int ffkmp_codecctx_is_damage(const kc_codec_ctx *ctx, int code);
 
 /* The most pixels, width times height, that a decoder of ffkmp_codecctx_alloc and of the subtitle opens takes when
- * nobody says another number: 16384 x 12288 for a picture and 8192 x 4320 for a picture of a subtitle, which becomes
- * four bytes per pixel. A few bytes of a file can claim any size, and the memory goes by the claim. */
+ * nobody says another number. A few bytes of a file can claim any size, and the memory goes by the claim.
+ * KC_MAX_PICTURE_PIXELS is for a codec of still pictures and for a photo made of tiles. The decoder of a film keeps up
+ * to 16 pictures and more, so there it is less: KC_MAX_H264_PIXELS, the 139,264 macroblocks of level 6.2, which is the
+ * most that H.264 allows, and KC_MAX_FILM_PIXELS for every other video codec. KC_MAX_SUBTITLE_PIXELS is for the images
+ * of one subtitle together, which become four bytes per pixel. */
 #define KC_MAX_PICTURE_PIXELS (16384 * 12288)
+#define KC_MAX_FILM_PIXELS (16384 * 8704)
+#define KC_MAX_H264_PIXELS (139264 * 256)
 #define KC_MAX_SUBTITLE_PIXELS (8192 * 4320)
 
 /* What the open, a send, a receive and a subtitle decode answer for a picture above the limit. ffkmp_strerror then
@@ -1443,8 +1448,7 @@ KC_API int64_t  ffkmp_fmt_layout_stamp(const kc_fmt_ctx *ctx);
 KC_API int  ffkmp_fmt_find_stream_info(kc_fmt_ctx *c);
 
 /* As ffkmp_fmt_find_stream_info, which is this call with max_pixels 0. The analysis decodes the first pictures, and
- * refuses one of more than max_pixels pixels: 0 means KC_MAX_PICTURE_PIXELS, and KC_MAX_SUBTITLE_PIXELS for a
- * subtitle. The stream then still states the size that the header has, and its decoder answers
+ * refuses one of more than max_pixels pixels: 0 means the default for each codec, as KC_MAX_PICTURE_PIXELS says. The stream then still states the size that the header has, and its decoder answers
  * KC_PICTURE_TOO_LARGE. FFmpeg takes no limit for a stream that it finds during the analysis, as in MPEG-TS. A
  * negative max_pixels is refused with AVERROR(EINVAL). */
 KC_API int  ffkmp_fmt_find_stream_info2(kc_fmt_ctx *c, int max_pixels);

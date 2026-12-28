@@ -137,9 +137,11 @@ Remuxer.remux(MediaInput.path("input.mp4", options), MediaOutput.path("copy.mkv"
 - `formatWhitelist` holds the only demuxers that may read the input. For files from strangers, name the formats that you
   expect: `formatWhitelist = setOf("mov", "matroska")`. An input in another format does not open.
 - `maxPicturePixels` holds the most pixels of one picture, width times height. A few bytes of a file can claim any size, and
-  the memory goes by the claim. Without it a picture has at most 16384 x 12288 pixels and a picture of a subtitle at most
-  8192 x 4320. An app that opens files from strangers on a phone can set `8192 * 4320`. A larger picture fails with
-  `FFmpegError.PictureTooLarge`, whose `width`, `height` and `maxPixels` name the size and the limit.
+  the memory goes by the claim. A larger picture fails with `FFmpegError.PictureTooLarge`, whose `width`, `height` and
+  `maxPixels` name the size and the limit. Without it a still picture has at most 16384 x 12288 pixels, one of an H.264 film
+  8192 x 4352, one of any other film 16384 x 8704, and a picture of a subtitle 8192 x 4320. The limit is for one picture: a
+  film keeps up to 16 of them and more at once, and the open decodes some too. An app that opens files from strangers on a
+  phone can set `3840 * 2160`.
 
 ### An encrypted MP4
 

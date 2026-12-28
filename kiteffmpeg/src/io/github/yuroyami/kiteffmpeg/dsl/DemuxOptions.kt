@@ -75,9 +75,15 @@ public class DemuxOptions(
     /**
      * The most pixels, width times height, that a picture of this input may have. A few bytes of a file can claim any size, and
      * the memory goes by the claim. The analysis of the open and every decoder of the source refuse a larger picture, the ones
-     * of a subtitle too, with [FFmpegError.PictureTooLarge]. Null takes 16384 x 12288 for a picture and 8192 x 4320 for a
-     * picture of a subtitle. An app on a phone can set less, such as `8192 * 4320`. The `max_pixels` of a [DecoderOptions]
-     * wins for its own decoder. It has no option pair, so [compile] does not hold it.
+     * of a subtitle too, with [FFmpegError.PictureTooLarge]. The `max_pixels` of a [DecoderOptions] wins for its own decoder.
+     *
+     * Null takes a limit for each kind: 16384 x 12288 for a codec of still pictures, such as JPEG or ProRes, and for a photo made
+     * of tiles, 8192 x 4352 for H.264, which is the most that its standard allows, 16384 x 8704 for every other video codec, and
+     * 8192 x 4320 for a picture of a subtitle.
+     *
+     * The limit is for one picture and not for the memory. A decoder of a film keeps up to 16 pictures and more at once, and the
+     * open decodes some pictures of each stream too. An app with little memory, such as one on a phone, sets less, such as
+     * `3840 * 2160`. It has no option pair, so [compile] does not hold it.
      */
     public val maxPicturePixels: Int? = null,
 ) {

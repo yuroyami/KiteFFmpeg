@@ -13,7 +13,7 @@
 #include <libavcodec/avcodec.h>
 #include <stdarg.h>
 
-/* The limit for a stream of codec: max_pixels where that is above 0, or the default of its kind. A lower limit that
+/* The limit for a stream of codec: max_pixels where that is above 0, or the default for the codec. A lower limit that
  * FFmpeg gives the codec by itself stays, and a codec without pictures answers INT_MAX. */
 KC_HIDDEN int64_t kc_picture_limit(const AVCodec *codec, int max_pixels);
 
@@ -26,6 +26,13 @@ KC_HIDDEN void kc_note_refused_size(void *avcl, const char *fmt, va_list vl);
 
 /* Whether decoder c refused a size since the last question. ffkmp_strerror on this thread then names it. */
 KC_HIDDEN int kc_took_refused_size(AVCodecContext *c);
+
+/* The limit for a picture that is put together from the tiles of decoder c. It is a still picture, whatever the codec
+ * of its tiles, so without a limit from the caller it takes the one of a still picture. */
+KC_HIDDEN int64_t kc_canvas_limit(const AVCodecContext *c);
+
+/* Answers KC_PICTURE_TOO_LARGE for a size that this layer refuses itself. ffkmp_strerror on this thread names it. */
+KC_HIDDEN int kc_refuse_size(int width, int height, int64_t limit);
 
 /* The size that this thread asked about last, or 0. */
 KC_HIDDEN int kc_last_refused_size(int *width, int *height, int64_t *limit);
