@@ -385,6 +385,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A filter text with thousands of inputs, such as `amix=inputs=32767`, is built in 0.05 seconds. It took 2.
 - One damaged packet of ADTS sound no longer ends a copy into an MP4. The packet is left out, and the log names it. A stream whose first
   packet is damaged, or more than ten in a row, still fails.
+- An encrypted MP4 of pictures with more than 40 slices or tiles fails with an error. The file had a wrong size for the encryption data of
+  such a picture before, so a player could not decrypt it.
 
 ### Security
 

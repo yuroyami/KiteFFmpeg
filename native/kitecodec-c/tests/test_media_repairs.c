@@ -317,6 +317,56 @@ static void case_a_damaged_packet_does_not_end_a_copy(void)
     }
 }
 
+/* The size of the encryption data of one picture has 8 bits, which wrapped at 41 slices. */
+static void case_a_picture_of_too_many_slices_is_not_encrypted(void)
+{
+    static const uint8_t avcc[] = { 1, 100, 0, 31, 0xFF, 0xE1, 0, 4, 0x67, 100, 0, 31, 1, 0, 4, 0x68, 0xEE, 0x3C, 0x80 };
+    static const int slices[] = { 1, 40, 41, 60 };
+    if (!linked_tree_carries("0071-")) return;
+    for (size_t way = 0; way < sizeof(slices) / sizeof(slices[0]); way++) {
+        memory film;
+        AVDictionary *options = NULL;
+        AVPacket *p = av_packet_alloc();
+        KC_NOT_NULL(p);
+        kc_case("an encrypted picture of %d slice%s", slices[way], slices[way] == 1 ? "" : "s");
+        AVFormatContext *out = open_writer("mp4", &film);
+        add_stream(out, AVMEDIA_TYPE_VIDEO, AV_CODEC_ID_H264, avcc, sizeof(avcc));
+        av_dict_set(&options, "encryption_scheme", "cenc-aes-ctr", 0);
+        av_dict_set(&options, "encryption_key", "00112233445566778899aabbccddeeff", 0);
+        av_dict_set(&options, "encryption_kid", "ffeeddccbbaa99887766554433221100", 0);
+        KC_CHECK(avformat_write_header(out, &options) >= 0);
+        av_dict_free(&options);
+        KC_EQ_INT(av_new_packet(p, slices[way] * 40), 0);
+        memset(p->data, 0x11, (size_t)p->size);
+        for (int i = 0; i < slices[way]; i++) {
+            AV_WB32(p->data + i * 40, 36);
+            p->data[i * 40 + 4] = 0x65;
+        }
+        p->pts = p->dts = 0;
+        p->duration = 40;
+        p->flags = AV_PKT_FLAG_KEY;
+        const int ret = av_interleaved_write_frame(out, p);
+        if (slices[way] > 40) {
+            KC_EQ_INT(ret, AVERROR_PATCHWELCOME);
+            close_io(out->pb);
+            out->pb = NULL;
+            avformat_free_context(out);
+        } else {
+            KC_EQ_INT(ret, 0);
+            end_writer(out);
+            AVFormatContext *in = open_memory(&film);
+            KC_EQ_INT(av_read_frame(in, p), 0);
+            const uint8_t *info = av_packet_get_side_data(p, AV_PKT_DATA_ENCRYPTION_INFO, NULL);
+            KC_NOT_NULL(info);
+            /* The number of subsamples is the sixth value of the side data. */
+            KC_EQ_INT((int)AV_RB32(info + 20), slices[way]);
+            close_memory(&in);
+        }
+        av_packet_free(&p);
+        av_free(film.bytes);
+    }
+}
+
 /* ---- Matroska ---- */
 
 static void case_a_turned_picture_states_the_type_of_its_projection(void)
@@ -510,6 +560,7 @@ int main(void)
     case_a_cover_is_no_track_of_a_fragmented_file();
     case_the_manifest_of_a_smooth_stream_leaves_the_chapters_out();
     case_a_damaged_packet_does_not_end_a_copy();
+    case_a_picture_of_too_many_slices_is_not_encrypted();
     case_a_turned_picture_states_the_type_of_its_projection();
     case_the_first_page_of_vorbis_has_its_time_behind_a_seek();
     case_primaries_without_a_meaning_are_not_converted();

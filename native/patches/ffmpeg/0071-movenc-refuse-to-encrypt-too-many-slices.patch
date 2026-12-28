@@ -1,0 +1,47 @@
+Refuse to encrypt a picture of more than 40 slices or tiles in an MP4.
+
+The `saiz` box has 8 bits for the size of the encryption data of a sample, which is 10 bytes and 6 more for each slice or tile. From 41
+on the size wrapped, and a player that reads the box could not decrypt the picture. The writer now fails with AVERROR_PATCHWELCOME. The
+parts cannot be joined, because a player needs the start of each slice in clear.
+
+Applied by BuildFFmpegTask before configure, after 0070.
+
+diff --git a/libavformat/movenccenc.c b/libavformat/movenccenc.c
+index 4808b597..30ae1f9b 100644
+--- a/libavformat/movenccenc.c
++++ b/libavformat/movenccenc.c
+@@ -142,7 +142,7 @@ static int mov_cenc_start_packet(MOVMuxCencContext* ctx)
+  */
+ static int mov_cenc_end_packet(MOVMuxCencContext* ctx)
+ {
+-    size_t new_alloc_size;
++    size_t new_alloc_size, info_size;
+ 
+     av_aes_ctr_increment_iv(ctx->aes_ctr);
+ 
+@@ -151,6 +151,15 @@ static int mov_cenc_end_packet(MOVMuxCencContext* ctx)
+         return 0;
+     }
+ 
++    /* saiz has 8 bits for the size, which is enough for 40 subsamples */
++    info_size = AES_CTR_IV_SIZE + ctx->auxiliary_info_size - ctx->auxiliary_info_subsample_start;
++    if (info_size > UINT8_MAX) {
++        av_log(NULL, AV_LOG_ERROR, "Cannot encrypt a picture of %u slices or tiles, the limit is %d\n",
++               ctx->subsample_count, (UINT8_MAX - AES_CTR_IV_SIZE - 2) / 6);
++        ctx->auxiliary_info_size = ctx->auxiliary_info_subsample_start - AES_CTR_IV_SIZE;
++        return AVERROR_PATCHWELCOME;
++    }
++
+     /* add the auxiliary info entry size*/
+     if (ctx->auxiliary_info_entries >= ctx->auxiliary_info_sizes_alloc_size) {
+         new_alloc_size = ctx->auxiliary_info_entries * 2 + 1;
+@@ -160,8 +169,7 @@ static int mov_cenc_end_packet(MOVMuxCencContext* ctx)
+ 
+         ctx->auxiliary_info_sizes_alloc_size = new_alloc_size;
+     }
+-    ctx->auxiliary_info_sizes[ctx->auxiliary_info_entries] =
+-        AES_CTR_IV_SIZE + ctx->auxiliary_info_size - ctx->auxiliary_info_subsample_start;
++    ctx->auxiliary_info_sizes[ctx->auxiliary_info_entries] = info_size;
+     ctx->auxiliary_info_entries++;
+ 
+     /* update the subsample count*/
