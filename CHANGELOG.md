@@ -425,7 +425,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   244 MB, and a Blu-ray subtitle of 48 KB as much, because the memory goes by the size that the file claims. The analysis of an open and
   every decoder refuse a larger picture with the new `FFmpegError.PictureTooLarge`, which names the size and the limit.
   `DemuxOptions(maxPicturePixels = ...)` sets another limit for a source, and the `max_pixels` of `DecoderOptions` for one decoder.
-- FFmpeg carries 169 memory fixes that its developers published after n9.1, among them the 43 of GHSA-597g-jqxg-97qm and the one of
 - FFmpeg carries 182 memory fixes that its developers published after n9.1, among them the 43 of GHSA-597g-jqxg-97qm and the one of
   CVE-2026-125243. A damaged or hostile file could write or read outside a buffer in the decoders of HEVC, VVC, AAC, JPEG XL and others,
   in the readers of MP4, HLS, RTSP and RTMP, and in some encoders and filters. The patches `0048` to `0059` and `0076` name each fix and its author.
@@ -435,7 +434,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - An HLS playlist defines 256 variables at most (GHSA-f3gc-r3ch-8qfq). Each one was compared with all others, so a playlist with 100,000
   of them held the thread for a minute.
 - The libass chain that KitePlayer embeds carries twelve memory fixes that libass published after 0.17.5, among them the six of
-  GHSA-hg89-x4rj-w99x. No KiteFFmpeg artifact has libass.
+  GHSA-hg89-x4rj-w99x, and a repaired check of the coordinates of a drawing. No KiteFFmpeg artifact has libass.
 - A `scale` filter that converts the colour primaries of a film answers with an error when the film states primaries that have no meaning.
   It read a null pointer and ended the process (CVE-2026-150003).
 

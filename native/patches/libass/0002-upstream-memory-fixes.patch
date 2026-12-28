@@ -2,7 +2,8 @@ Carry upstream's memory fixes that no release of libass has yet.
 
 libass repaired these faults on its master branch after 0.17.5, the newest release and the one that the build pins. Hostile subtitles or
 fonts, a feature that is switched on again and a failed allocation could write outside a buffer, free memory twice or leave memory
-unwritten that is read afterwards.
+unwritten that is read afterwards. The last one is no memory fault: a drawing coordinate of -33554432 passed the range check, and the
+arithmetic behind it overflowed, in ass_outline_construct among others.
 
 Each commit is in libass' own repository, https://github.com/libass/libass, under libass' ISC licence, and the copyright stays with its
 author. They are taken as they are. Delete this patch when the pin moves to a release that has them all:
@@ -19,6 +20,7 @@ a19eff6c8b5c fontselect: check font_infos realloc in ass_font_provider_add_font 
 bcfd58d07314 fontselect: fix invalid free of PostScript name on get_font_info failure (Zibran Khan)
 4f81505788fa coretext: fix unterminated buffer from cfstr2buf (Zibran Khan)
 dc5940a5f19b font: report short reads to FreeType in the stream callback (Zibran Khan)
+89cc0f4e450d outline: avoid abs() UB in coordinate range checks (Zibran Khan)
 
 Applied by BuildAssChainTask and BuildAssChainWasmTask before configure, after 0001.
 
@@ -149,6 +151,104 @@ index e2b0607..f371aa3 100644
          }
  
          free_font_info(&info);
+diff --git a/libass/ass_outline.c b/libass/ass_outline.c
+index 188f07b..f583604 100644
+--- a/libass/ass_outline.c
++++ b/libass/ass_outline.c
+@@ -79,7 +79,8 @@ void ass_outline_free(ASS_Outline *outline)
+ 
+ static bool valid_point(const FT_Vector *pt)
+ {
+-    return labs(pt->x) <= OUTLINE_MAX && labs(pt->y) <= OUTLINE_MAX;
++    return pt->x >= -OUTLINE_MAX && pt->x <= OUTLINE_MAX &&
++           pt->y >= -OUTLINE_MAX && pt->y <= OUTLINE_MAX;
+ }
+ 
+ /*
+@@ -250,8 +251,8 @@ void ass_outline_add_rect(ASS_Outline *outline,
+ {
+     assert(outline->n_points + 4 <= outline->max_points);
+     assert(outline->n_segments + 4 <= outline->max_segments);
+-    assert(abs(x0) <= OUTLINE_MAX && abs(y0) <= OUTLINE_MAX);
+-    assert(abs(x1) <= OUTLINE_MAX && abs(y1) <= OUTLINE_MAX);
++    assert(vec_in_range((ASS_Vector) { x0, y0 }, OUTLINE_MAX));
++    assert(vec_in_range((ASS_Vector) { x1, y1 }, OUTLINE_MAX));
+     assert(!outline->n_segments ||
+         (outline->segments[outline->n_segments - 1] & OUTLINE_CONTOUR_END));
+ 
+@@ -279,7 +280,7 @@ void ass_outline_add_rect(ASS_Outline *outline,
+ bool ass_outline_add_point(ASS_Outline *outline, ASS_Vector pt, char segment)
+ {
+     assert(outline->max_points);
+-    if (abs(pt.x) > OUTLINE_MAX || abs(pt.y) > OUTLINE_MAX)
++    if (!vec_in_range(pt, OUTLINE_MAX))
+         return false;
+ 
+     if (outline->n_points >= outline->max_points) {
+@@ -328,12 +329,11 @@ void ass_outline_close_contour(ASS_Outline *outline)
+  */
+ bool ass_outline_rotate_90(ASS_Outline *outline, ASS_Vector offs)
+ {
+-    assert(abs(offs.x) <= INT32_MAX - OUTLINE_MAX);
+-    assert(abs(offs.y) <= INT32_MAX - OUTLINE_MAX);
++    assert(vec_in_range(offs, INT32_MAX - OUTLINE_MAX));
+     for (size_t i = 0; i < outline->n_points; i++) {
+         ASS_Vector pt = { offs.x + outline->points[i].y,
+                           offs.y - outline->points[i].x };
+-        if (abs(pt.x) > OUTLINE_MAX || abs(pt.y) > OUTLINE_MAX)
++        if (!vec_in_range(pt, OUTLINE_MAX))
+             return false;
+         outline->points[i] = pt;
+     }
+@@ -377,7 +377,8 @@ bool ass_outline_scale_pow2(ASS_Outline *outline, const ASS_Outline *source,
+     int sy = scale_ord_y + 32;
+     const ASS_Vector *pt = source->points;
+     for (size_t i = 0; i < source->n_points; i++) {
+-        if (abs(pt[i].x) > lim_x || abs(pt[i].y) > lim_y) {
++        if (pt[i].x < -lim_x || pt[i].x > lim_x ||
++            pt[i].y < -lim_y || pt[i].y > lim_y) {
+             ass_outline_free(outline);
+             return false;
+         }
+@@ -1520,7 +1521,7 @@ bool ass_outline_stroke(ASS_Outline *result, ASS_Outline *result1,
+ 
+ #ifndef NDEBUG
+     for (size_t i = 0; i < path->n_points; i++)
+-        assert(abs(path->points[i].x) <= OUTLINE_MAX && abs(path->points[i].y) <= OUTLINE_MAX);
++        assert(vec_in_range(path->points[i], OUTLINE_MAX));
+ #endif
+ 
+     ASS_Vector *start = path->points, *cur = start;
+diff --git a/libass/ass_outline.h b/libass/ass_outline.h
+index 25848b5..7644182 100644
+--- a/libass/ass_outline.h
++++ b/libass/ass_outline.h
+@@ -87,6 +87,12 @@ typedef struct {
+ #define OUTLINE_MAX  (((int32_t) 1 << 28) - 1)
+ // cubic spline splitting requires 8 * OUTLINE_MAX + 4 <= INT32_MAX
+ 
++// well-defined for the whole int32_t range, unlike abs()-based checks
++static inline bool vec_in_range(ASS_Vector pt, int32_t lim)
++{
++    return pt.x >= -lim && pt.x <= lim && pt.y >= -lim && pt.y <= lim;
++}
++
+ void ass_outline_clear(ASS_Outline *outline);
+ bool ass_outline_alloc(ASS_Outline *outline, size_t n_points, size_t n_segments);
+ void ass_outline_free(ASS_Outline *outline);
+diff --git a/libass/ass_rasterizer.c b/libass/ass_rasterizer.c
+index a0c958e..ab7fddb 100644
+--- a/libass/ass_rasterizer.c
++++ b/libass/ass_rasterizer.c
+@@ -273,7 +273,7 @@ bool ass_rasterizer_set_outline(RasterizerData *rst,
+ 
+ #ifndef NDEBUG
+     for (size_t i = 0; i < path->n_points; i++)
+-        assert(abs(path->points[i].x) <= OUTLINE_MAX && abs(path->points[i].y) <= OUTLINE_MAX);
++        assert(vec_in_range(path->points[i], OUTLINE_MAX));
+ #endif
+ 
+     ASS_Vector *start = path->points, *cur = start;
 diff --git a/libass/ass_render.c b/libass/ass_render.c
 index 18f856a..3647107 100644
 --- a/libass/ass_render.c
