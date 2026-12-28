@@ -8,8 +8,17 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.AclEntry
+import java.nio.file.attribute.AclEntryFlag
+import java.nio.file.attribute.AclEntryPermission
+import java.nio.file.attribute.AclEntryType
+import java.nio.file.attribute.AclFileAttributeView
+import java.nio.file.attribute.BasicFileAttributes
+import java.nio.file.attribute.FileAttribute
 import java.nio.file.attribute.PosixFilePermissions
+import java.nio.file.attribute.UserPrincipal
 import java.security.MessageDigest
+import java.util.EnumSet
 
 /**
  * Puts the bundled native library files into one folder that later launches reuse (#208).
@@ -46,10 +55,12 @@ internal object JniExtraction {
     fun extract(root: File, files: List<BundleFile>, now: Long = System.currentTimeMillis()): File? {
         val names = files.joinToString("\n") { "${it.sha256}  ${it.name}" }
         val hash = sha256(names.byteInputStream()).take(HASH_CHARS)
-        val user = processOwner(root)
+        val owner = processOwner(root)
+        // When the temporary folder takes no file, the user name has to do.
+        val user = owner?.name ?: System.getProperty("user.name").orEmpty()
         val directory = File(root, "$PREFIX$hash-${userTag(user)}")
         removeStale(root, keep = directory, now = now, user = user)
-        if (!ownedDirectory(directory, user)) return null
+        if (!ownedDirectory(directory, owner, user)) return null
         // A folder in use reads as fresh, so another version's cleanup leaves it alone.
         directory.setLastModified(now)
         for (file in files) {
@@ -80,7 +91,13 @@ internal object JniExtraction {
      * @throws IOException when [root] takes no folder.
      */
     fun extractPrivate(root: File, files: List<BundleFile>): File {
-        val directory = Files.createTempDirectory(root.toPath(), LEGACY_PREFIX).toFile()
+        val path = root.toPath()
+        // On a POSIX system the JDK makes a temporary folder for this user only. On Windows it takes the rights of the folder above.
+        val owner = if (isPosix(path)) null else processOwner(root)
+        val folder = if (owner == null) Files.createTempDirectory(path, LEGACY_PREFIX) else Files.createTempDirectory(path, LEGACY_PREFIX, onlyFor(owner))
+        // No other account knows this name before the folder is there, so a system that refuses the call keeps the folder.
+        if (owner != null) { val _ = runCatching { dropInheritedRights(folder, owner) } }
+        val directory = folder.toFile()
         directory.deleteOnExit()
         for (file in files) {
             val target = File(directory, file.name)
@@ -111,54 +128,84 @@ internal object JniExtraction {
     }
 
     /**
-     * The name that the file system gives to the owner of a file this process makes, found by making
-     * one under [root]. `user.name` cannot say it: a process whose user has no name, such as one of
-     * `docker run --user 12345`, has the user name "?" and owns its files as "12345" (#445). When
-     * [root] takes no file, the user name has to do.
+     * The owner that the file system gives to a file this process makes, found by making one under
+     * [root], or null when [root] takes no file or names no owner. `user.name` cannot say it: a process
+     * whose user has no name, such as one of `docker run --user 12345`, has the user name "?" and owns its
+     * files as "12345" (#445), and Windows names an owner DOMAIN\user, or the Administrators group for an
+     * elevated process.
      */
-    private fun processOwner(root: File): String {
-        val name = System.getProperty("user.name").orEmpty()
-        if ("posix" !in root.toPath().fileSystem.supportedFileAttributeViews()) return name
-        return runCatching {
-            val probe = Files.createTempFile(root.toPath(), PREFIX, ".owner")
-            try { Files.getOwner(probe, LinkOption.NOFOLLOW_LINKS).name } finally { Files.deleteIfExists(probe) }
-        }.getOrDefault(name)
+    private fun processOwner(root: File): UserPrincipal? = runCatching {
+        val probe = Files.createTempFile(root.toPath(), PREFIX, ".owner")
+        try { Files.getOwner(probe, LinkOption.NOFOLLOW_LINKS) } finally { Files.deleteIfExists(probe) }
+    }.getOrNull()
+
+    private fun isPosix(path: Path): Boolean = "posix" in path.fileSystem.supportedFileAttributeViews()
+
+    /** The rights of a new Windows folder that only [owner] can open. */
+    private fun onlyFor(owner: UserPrincipal): FileAttribute<List<AclEntry>> {
+        val entry = AclEntry.newBuilder().setType(AclEntryType.ALLOW).setPrincipal(owner)
+            .setPermissions(EnumSet.allOf(AclEntryPermission::class.java))
+            .setFlags(AclEntryFlag.FILE_INHERIT, AclEntryFlag.DIRECTORY_INHERIT).build()
+        return object : FileAttribute<List<AclEntry>> {
+            override fun name() = "acl:acl"
+            override fun value() = listOf(entry)
+        }
     }
 
     /**
-     * Makes [directory] if it is missing and says whether this process may use it: on a POSIX
-     * system only when this user owns it and nobody else can write to it, because the temporary
-     * folder is shared between users.
+     * Takes from the Windows folder [path] the rights that it inherited from the temporary folder. The JDK cannot ask for a new
+     * folder that inherits nothing, and Windows may add those rights to the ones of [onlyFor].
+     */
+    private fun dropInheritedRights(path: Path, owner: UserPrincipal) {
+        val view = Files.getFileAttributeView(path, AclFileAttributeView::class.java, LinkOption.NOFOLLOW_LINKS)
+        if (view.acl.any { it.principal() != owner }) view.acl = onlyFor(owner).value()
+    }
+
+    /**
+     * Whether [attributes], read without following a link, are those of a folder and not of a way to another one. Up to JDK 25
+     * a Windows junction says that it is a directory and "other", and not a symbolic link.
+     */
+    internal fun isRealFolder(attributes: BasicFileAttributes): Boolean =
+        attributes.isDirectory && !attributes.isSymbolicLink && !attributes.isOther
+
+    private fun attributes(path: Path): BasicFileAttributes? =
+        runCatching { Files.readAttributes(path, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS) }.getOrNull()
+
+    /**
+     * Makes [directory] if it is missing and says whether this process may use it: only when this user
+     * owns it, and on a POSIX system only when nobody else can write to it, because the temporary
+     * folder can be shared between users. On Windows that is the one of a service, and the folder is
+     * made there with rights for [owner] alone.
      *
      * No check follows a link. Another account can plant a link with this name in a shared /tmp,
      * point it at a folder of this user's while the check runs, and at its own folder before the
      * load. A real folder that this user owns cannot be swapped by another account in a sticky
      * /tmp, so the writes and the load stay in the folder that was checked.
      */
-    private fun ownedDirectory(directory: File, user: String): Boolean {
+    private fun ownedDirectory(directory: File, owner: UserPrincipal?, user: String): Boolean {
         val path = directory.toPath()
-        val posix = "posix" in path.fileSystem.supportedFileAttributeViews()
-        if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
+        val posix = isPosix(path)
+        if (attributes(path)?.let(::isRealFolder) != true) {
             val _ = runCatching {
                 if (posix) {
                     Files.createDirectory(path, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")))
                 } else {
-                    Files.createDirectory(path)
+                    Files.createDirectory(path, onlyFor(owner ?: return false))
                 }
             }
-            if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) return false
+            if (attributes(path)?.let(::isRealFolder) != true) return false
         }
-        if (!posix) return true
         return runCatching {
-            val owner = Files.getOwner(path, LinkOption.NOFOLLOW_LINKS).name
-            val permissions = PosixFilePermissions.toString(Files.getPosixFilePermissions(path, LinkOption.NOFOLLOW_LINKS))
-            owner == user && permissions.substring(3) == "------"
+            if (Files.getOwner(path, LinkOption.NOFOLLOW_LINKS).name != user) return false
+            if (posix) return PosixFilePermissions.toString(Files.getPosixFilePermissions(path, LinkOption.NOFOLLOW_LINKS)).endsWith("------")
+            dropInheritedRights(path, owner ?: return false)
+            true
         }.getOrDefault(false)
     }
 
     /**
      * Deletes our old folders under [root]. The temporary folder is shared between users on Linux,
-     * so another account can plant a name that matches: a link to a folder of this user's, which a
+     * and for a Windows service, so another account can plant a name that matches: a link to a folder of this user's, which a
      * delete that follows links would empty. So a link is never followed, a folder another user owns
      * is left alone, and inside a folder only regular files are deleted.
      */
@@ -169,18 +216,11 @@ internal object JniExtraction {
             val ours = child.name.startsWith(PREFIX) || child.name.startsWith(LEGACY_PREFIX)
             if (!ours) continue
             val path = child.toPath()
-            val attributes = runCatching {
-                Files.readAttributes(path, java.nio.file.attribute.BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
-            }.getOrNull() ?: continue
-            if (!attributes.isDirectory || attributes.isSymbolicLink) continue
+            val attributes = attributes(path) ?: continue
+            if (!isRealFolder(attributes)) continue
             if (now - attributes.lastModifiedTime().toMillis() < STALE_AFTER_MILLIS) continue
-            // Only where the folder is shared between users, which is POSIX: Windows names an owner
-            // DOMAIN\user, or the Administrators group for an elevated process, never user.name,
-            // and its temporary folder is each user's own, so the check there kept every folder.
-            if (path.fileSystem.supportedFileAttributeViews().contains("posix")) {
-                val owner = runCatching { Files.getOwner(path, LinkOption.NOFOLLOW_LINKS).name }.getOrNull()
-                if (owner != null && owner != user) continue
-            }
+            val owner = runCatching { Files.getOwner(path, LinkOption.NOFOLLOW_LINKS).name }.getOrNull()
+            if (owner != null && owner != user) continue
             // A file that will not delete is a library another process has loaded; leave it all.
             val files = child.listFiles().orEmpty()
             val removable = files.all { Files.isRegularFile(it.toPath(), LinkOption.NOFOLLOW_LINKS) }

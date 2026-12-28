@@ -389,6 +389,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On a desktop JVM, the library loads from an absolute folder of `java.library.path` only. The default path of macOS and Windows ends
   with the current directory, so a file with the name of the library in a folder of downloads ran its code there. An app that names a
   relative folder names an absolute one now, or sets `kiteffmpeg.jni.path`. A class loader with a lookup of its own is not asked any more.
+- On Windows, the start of a JVM program follows no directory junction in the temporary folder. The cleanup of old copies of the
+  library emptied the folder that a junction named, and the library could load from a folder of another account. This needed a
+  temporary folder that other accounts can write to, as a service has. Only the account of the process can open the folder of the
+  library now.
 
 ## [0.9.0] - 2026-12-24
 

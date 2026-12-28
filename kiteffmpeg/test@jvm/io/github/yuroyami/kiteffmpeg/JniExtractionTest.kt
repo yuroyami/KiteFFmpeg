@@ -3,6 +3,11 @@ package io.github.yuroyami.kiteffmpeg
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.attribute.AclFileAttributeView
+import java.nio.file.attribute.BasicFileAttributeView
+import java.nio.file.attribute.BasicFileAttributes
+import java.nio.file.attribute.FileTime
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -148,6 +153,86 @@ class JniExtractionTest {
         } finally {
             victim.deleteRecursively()
         }
+    }
+
+    /**
+     * A junction is a link to a folder that any Windows user can make, and the JDK calls it a folder and "other", not a
+     * symbolic link. The two tests after this one make real ones, on Windows.
+     */
+    @Test
+    fun aFolderThatIsAlsoSomethingElseIsNotAFolder() {
+        class Attributes(val directory: Boolean, val link: Boolean, val other: Boolean) : BasicFileAttributes {
+            override fun isDirectory() = directory
+            override fun isSymbolicLink() = link
+            override fun isOther() = other
+            override fun isRegularFile() = false
+            override fun lastModifiedTime(): FileTime = FileTime.fromMillis(0)
+            override fun lastAccessTime(): FileTime = FileTime.fromMillis(0)
+            override fun creationTime(): FileTime = FileTime.fromMillis(0)
+            override fun size() = 0L
+            override fun fileKey(): Any? = null
+        }
+        assertTrue(JniExtraction.isRealFolder(Attributes(directory = true, link = false, other = false)))
+        assertFalse(JniExtraction.isRealFolder(Attributes(directory = true, link = false, other = true)), "a junction counts as a folder")
+        assertFalse(JniExtraction.isRealFolder(Attributes(directory = false, link = true, other = false)))
+        assertFalse(JniExtraction.isRealFolder(Attributes(directory = false, link = false, other = true)))
+    }
+
+    @Test
+    fun aPlantedJunctionIsNotFollowedByTheCleanup() = withRoot { root ->
+        val victim = Files.createTempDirectory("jni-extraction-victim").toFile()
+        try {
+            val precious = File(victim, "precious.txt").apply { writeText("keep") }
+            val link = File(root, "kitecodec-jni-planted")
+            if (!junction(link, victim)) return@withRoot
+            val old = FileTime.fromMillis(System.currentTimeMillis() - 2 * JniExtraction.STALE_AFTER_MILLIS)
+            Files.getFileAttributeView(link.toPath(), BasicFileAttributeView::class.java, LinkOption.NOFOLLOW_LINKS).setTimes(old, old, old)
+            JniExtraction.extract(root, bundle)
+            assertTrue(precious.exists(), "the cleanup followed a junction and deleted what it named")
+        } finally {
+            victim.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aPlantedJunctionWithTheFolderNameIsRefused() = withRoot { root ->
+        val name = withNewRoot { probe -> assertNotNull(JniExtraction.extract(probe, bundle)).name }
+        val victim = Files.createTempDirectory("jni-extraction-victim").toFile()
+        try {
+            if (!junction(File(root, name), victim)) return@withRoot
+            assertEquals(null, JniExtraction.extract(root, bundle), "the extraction took a planted junction as its folder")
+            assertEquals(emptyList(), victim.list()!!.toList(), "the extraction wrote through a planted junction")
+        } finally {
+            victim.deleteRecursively()
+        }
+    }
+
+    /** The temporary folder of a Windows service is shared, so the folder cannot take over the rights of that one. */
+    @Test
+    fun onWindowsOnlyThisUserMayWriteToTheFolders() = withRoot { root ->
+        if (!onWindows()) return@withRoot
+        val shared = assertNotNull(JniExtraction.extract(root, bundle), "the loader refused the folder it just made")
+        assertEquals(shared, JniExtraction.extract(root, bundle), "the second launch refused the folder of the first")
+        for (folder in listOf(shared, JniExtraction.extractPrivate(root, bundle))) {
+            val path = folder.toPath()
+            val acl = Files.getFileAttributeView(path, AclFileAttributeView::class.java).acl
+            assertEquals(setOf(Files.getOwner(path)), acl.map { it.principal() }.toSet(), "$folder: $acl")
+        }
+    }
+
+    /** Makes a junction at [link] to [target], and answers false after a skip on a system that has none. */
+    private fun junction(link: File, target: File): Boolean {
+        if (!onWindows()) return false
+        val process = ProcessBuilder("cmd", "/c", "mklink", "/J", link.path, target.path).redirectErrorStream(true).start()
+        val output = process.inputStream.bufferedReader().readText()
+        assertEquals(0, process.waitFor(), output)
+        return true
+    }
+
+    private fun onWindows(): Boolean {
+        val windows = System.getProperty("os.name").startsWith("Windows")
+        if (!windows) skipped("a check for Windows only")
+        return windows
     }
 
     private fun <T> withNewRoot(block: (File) -> T): T {
