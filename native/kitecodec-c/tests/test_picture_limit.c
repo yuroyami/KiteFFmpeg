@@ -220,6 +220,17 @@ static void check_picture(const char *name, size_t (*make)(unsigned char *, int,
     KC_EQ_STR(ffkmp_strerror(KC_PICTURE_TOO_LARGE), "The picture has 1080 x 1921 pixels, and the limit is 2073600 pixels");
 }
 
+/* A header can state any size, so what it wins for its pictures has to stay small. */
+static void check_room(void)
+{
+    kc_case("a stated size gets the room that FFmpeg counts, and a narrow column gets none");
+    KC_EQ_I64(kc_room_for(1920 * 1080, 1080, 1920), 1088 * 1920);
+    KC_EQ_I64(kc_room_for(3840 * 2160, 2160, 3840), 2176 * 3840);
+    KC_EQ_I64(kc_room_for(3840 * 2160, 2160, 3841), 3840 * 2160);
+    KC_EQ_I64(kc_room_for(3840 * 2160, 1, 3840 * 2160), 3840 * 2160);
+    KC_EQ_I64(kc_room_for(8192 * 8192, 1, 33554431), 8192 * 8192);
+}
+
 static void check_header_size(unsigned char *room)
 {
     bytes b = { room, (int64_t)make_gif(room, 8000, 8000), 0 };
@@ -457,6 +468,7 @@ int main(void)
     check_picture("GIF", make_gif, room, 1);
     check_picture("PNG", make_png, room, 1);
     check_picture("PNG", make_png, room, 3);
+    check_room();
     check_header_size(room);
     check_late_stream(room);
     check_named_file(room);

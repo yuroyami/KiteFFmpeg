@@ -310,7 +310,7 @@ int64_t kc_picture_limit(const AVCodec *codec, int max_pixels) {
 int64_t kc_room_for(int64_t limit, int width, int height) {
     const int64_t counted = ((int64_t)width + 63) / 64 * 64 * height;
     const int fits = width > 0 && height > 0 && (int64_t)width * height <= limit;
-    return fits && counted > limit && counted <= INT_MAX ? counted : limit;
+    return fits && counted > limit && counted <= FFMIN(limit + limit / 4, INT_MAX) ? counted : limit;
 }
 
 void kc_make_room(AVCodecContext *c) {
