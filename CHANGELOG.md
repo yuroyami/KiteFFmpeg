@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-28
+
 ### Added
 
 - `MediaSink.addPacketStream` takes the `language`, the `title` and the `disposition` of the track, as an encoder's spec does (#600).
@@ -16,11 +18,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `FFmpegError.Unsupported`, and the sink stays usable (#600).
 - `VideoStreamInfo.baseFrameRate` gives FFmpeg's base rate of a video, also where `frameRate` is `0/1` because no average is
   known, as for VP8 in an IVF file. `frameRate` stays the average alone (#599).
-
-## [0.10.0] - 2026-12-28
-
-### Added
-
 - `MediaSource.mendClock` lets the times that a decode flow and a `PacketReader` give go on where the input starts its clock again,
   as in two joined TS files. Transcodes and remuxes do that already. Several sources of one file agree about the times.
 - `TranscodeOptions.filterClock` lets the times inside a filter count from the start of a part, as `ffmpeg` does for `-ss` in front
