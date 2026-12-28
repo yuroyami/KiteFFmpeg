@@ -240,7 +240,7 @@ public expect object FFmpeg {
 }
 
 /** The version that this source publishes as. A JVM test holds it to `library.module-template.yaml`. */
-internal const val KITEFFMPEG_VERSION: String = "0.9.0"
+internal const val KITEFFMPEG_VERSION: String = "0.10.0"
 
 /** The newline-separated list the C layer writes, as a sorted list of names. */
 internal fun componentList(joined: String): List<String> = joined.split('\n').filter { it.isNotEmpty() }.sorted()
