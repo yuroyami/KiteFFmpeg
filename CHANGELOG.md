@@ -409,6 +409,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A copy of a film whose pictures have no keyframe names the track in `onStreamLeftOut`. The output had the sound alone, and nothing said so.
 - A FLAC file that a loop with `MediaSink.addCopyStream` writes from behind a seek states the length of what it holds. It stated the length
   of the source.
+- A cut of an AVI or a fragmented MP4 whose one track of pictures is empty has its sound. The AVI gave an empty file, and the MP4 failed with
+  `SeekRefused`.
+- A cut whose range holds nothing of any track is refused, and the message names the range. It gave a picture from behind the range, or a
+  message that named the length of the film.
 
 ### Security
 

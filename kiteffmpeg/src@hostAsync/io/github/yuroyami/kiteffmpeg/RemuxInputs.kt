@@ -92,7 +92,7 @@ internal suspend fun remuxInputs(
                     input.source, input.streams, input.startMicros, input.endMicros, outputs, landings[merged.indexOf(input)], report, input.aheadMicros,
                     trimsBefore = input.streams.soundStartsAt(input.startMicros, isAlone = reading.size == 1) ?: Long.MIN_VALUE,
                     // The others may end earlier: subtitles say nothing after the last line.
-                    reach = if (at == leading) CutReach.of(input.source, input.streams, input.startMicros, input.name) else null,
+                    reach = if (at == leading) CutReach.of(input.source, input.streams, input.startMicros, input.name, input.endMicros) else null,
                     afterWrite = reporting(report, publish) { copies[leading].fraction },
                 )
             }

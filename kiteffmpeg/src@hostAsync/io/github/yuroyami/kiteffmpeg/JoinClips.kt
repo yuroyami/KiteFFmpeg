@@ -46,7 +46,7 @@ internal suspend fun joinClips(
                 copy = InputCopy(
                     source, streams, cut.startMicros, cut.endMicros, outputs, landing, report, placed,
                     trimsBefore = streams.soundStartsAt(cut.startMicros, isAlone = false) ?: Long.MIN_VALUE,
-                    reach = CutReach.of(source, streams, cut.startMicros, "input $number"),
+                    reach = CutReach.of(source, streams, cut.startMicros, "input $number", cut.endMicros),
                     afterWrite = reporting(report, publish) { joinedFraction(lengths, number, copy.fraction) },
                 )
                 copy.use { clip.copyInto(it) }

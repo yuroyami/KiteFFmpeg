@@ -308,7 +308,7 @@ public actual object Remuxer {
                 copy = InputCopy(
                     source, selected, startMicros, endMicros, copies.mapValues { it.value::writeCopyPacket }, landing, report,
                     trimsBefore = selected.soundStartsAt(startMicros, isAlone = true) ?: Long.MIN_VALUE,
-                    reach = CutReach.of(source, selected, startMicros, input.name),
+                    reach = CutReach.of(source, selected, startMicros, input.name, endMicros),
                     afterWrite = reporting(report, publish) { copy.fraction },
                 )
                 copy.use {

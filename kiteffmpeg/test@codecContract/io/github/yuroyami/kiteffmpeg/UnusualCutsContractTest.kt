@@ -24,6 +24,21 @@ class UnusualCutsContractTest : ContractFiles() {
         return packets.minOf { it.ptsMicros!! } / 1000..packets.maxOf { it.ptsMicros!! } / 1000
     }
 
+    /** A film whose one track of pictures is declared and empty is cut by its sound. The AVI came out empty, and the MP4 was refused. */
+    @Test
+    fun aCutOfAFilmWithoutItsPicturesHasTheSound() {
+        for ((input, output) in listOf(
+            generated("avi", *filmed, *encoded, "-bsf:v", "noise=drop=1") to "mkv",
+            generated("mp4", *filmed, *encoded, "-bsf:v", "noise=drop=1", "-movflags", "+frag_keyframe+empty_moov") to "mkv",
+            generated("mkv", *filmed, *encoded, "-bsf:v", "noise=drop=1") to "mkv",
+        )) {
+            val copy = contractOutput(output)
+            runBlocking { Remuxer.remux(input, copy, startMicros = 5_200_000L, endMicros = 9_100_000L) }
+            val span = span(copy, MediaType.Audio)
+            assertTrue(abs(span.first) < 60 && span.last in 3_800L..3_950L, "$input: $span")
+        }
+    }
+
     /** A cover was copied into Matroska as a film of one picture, and every cut of that file began at its keyframe, at 0. */
     @Test
     fun aCopiedCoverLeadsNoCutOfAMatroskaFile() {
@@ -90,5 +105,28 @@ class UnusualCutsContractTest : ContractFiles() {
         }
         val length = MediaSource.open(output).use { checkNotNull(it.durationMicros) }
         assertTrue(length in 7_800_000L..8_400_000L, "$length us")
+    }
+
+    /** The sound of [input] starts at 0, and its first picture shows at 8 s. */
+    @Test
+    fun aCutOfAHoleIsRefusedAndNamesIt() {
+        val input = generated("mkv", "-f", "lavfi", "-i", "sine=440:r=48000:d=1", "-itsoffset", "8", "-f", "lavfi", "-i", "testsrc2=s=64x64:r=25:d=2", "-map", "0", "-map", "1", *encoded)
+        for (several in listOf(false, true)) {
+            val output = contractOutput("mp4").also { writeContractBytes(it, "an earlier file".encodeToByteArray()) }
+            val failure = assertFailsWith<FFmpegException> {
+                runBlocking {
+                    if (several) Remuxer.remux(RemuxInput(input, startMicros = 1_300_000L, endMicros = 4_100_000L), MediaOutput.path(output))
+                    else Remuxer.remux(input, output, startMicros = 1_300_000L, endMicros = 4_100_000L)
+                }
+            }
+            val message = assertIs<FFmpegError.InvalidArgument>(failure.error).message
+            assertTrue("nothing between 1.300 s and 4.100 s" in message, message)
+            assertContentEquals("an earlier file".encodeToByteArray(), readContractBytes(output))
+        }
+        // One picture that stays for 8 s is something.
+        val slide = generated("mkv", "-f", "lavfi", "-i", "testsrc2=s=64x64:r=1/8:d=24", "-c:v", "mpeg4", "-g", "1")
+        val output = contractOutput("mkv")
+        runBlocking { Remuxer.remux(slide, output, startMicros = 9_300_000L, endMicros = 12_100_000L) }
+        assertEquals(1, readPackets(output, MediaType.Video).size)
     }
 }

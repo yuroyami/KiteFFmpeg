@@ -333,7 +333,7 @@ private class TranscodeRun(
 
     /** Holds a copied video stream from its keyframe on. Decoded video and what goes with it need no keyframe held. */
     private val selected = listOfNotNull(streams.video) + streams.audio + streams.subtitles + streams.copied
-    private val reach = CutReach.of(source, selected, startMicros, inputName)
+    private val reach = CutReach.of(source, selected, startMicros, inputName, endMicros)
     private val untilReached = if (landed && outputs.videoCopy != null) HeldUntilReached(reach, ::copy) else null
     private val evenEnd = streams.video?.takeIf { outputs.videoCopy != null && endMicros != Long.MAX_VALUE && !it.disposition.attachedPicture }
         ?.let { EvenEnd(it, endMicros, ::writeCopied) }

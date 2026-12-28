@@ -278,7 +278,7 @@ internal class ExactCut(
                 source, selected, startMicros, endMicros, copies.mapValues { it.value::writeCopyPacket }, landing, report,
                 // The pictures start on the time, so what is over by then has nothing to go with.
                 trimsBefore = if (video == null) aim else startMicros,
-                reach = CutReach.of(source, selected, startMicros, input.name),
+                reach = CutReach.of(source, selected, startMicros, input.name, endMicros),
                 afterWrite = reporting(report, publish) { copy.fraction?.let { share + (1 - share) * it } },
             )
             copy.use {

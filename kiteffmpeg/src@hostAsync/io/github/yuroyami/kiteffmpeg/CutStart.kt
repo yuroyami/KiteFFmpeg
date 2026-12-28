@@ -10,6 +10,9 @@ internal class CutReach private constructor(
     private var contentEnd: Long?,
     private val statedEnd: Long?,
     isReached: Boolean,
+    private val endMicros: Long,
+    /** The streams that have not passed the end of the cut. */
+    private val open: MutableSet<Int>,
 ) {
 
     /** True once something of the input shows at or after the start of the cut. */
@@ -19,7 +22,13 @@ internal class CutReach private constructor(
     /** Whether the read gave anything at all: a seek past the end of a WAV file leaves nothing to read. */
     private var hasRead = false
 
-    /** Notes that [stream] shows something from [shows] for [lasts], in microseconds from the start of the content. */
+    /** When the latest packet of each stream shows that came before the end of the cut. */
+    private val shownLast = HashMap<Int, Long>()
+
+    /**
+     * Notes that [stream] shows something from [shows] for [lasts], in microseconds from the start of the content. Fails when every
+     * stream has passed the end of the cut, and none has anything inside it.
+     */
     fun note(stream: StreamInfo, shows: Long, lasts: Long) {
         hasRead = true
         // A cover picture belongs to the whole content, so it says nothing of its length.
@@ -27,14 +36,28 @@ internal class CutReach private constructor(
         val interval = stream.video?.frameRate?.takeIf { it.num > 0 && it.den > 0 }?.let { it.den * 1_000_000L / it.num } ?: 0L
         val end = shows + maxOf(lasts, interval, 0L)
         if (end > (contentEnd ?: Long.MIN_VALUE)) contentEnd = end
-        if (end > startMicros || shows >= startMicros) isReached = true
+        if (shows < endMicros) {
+            shownLast[stream.index] = maxOf(shows, shownLast[stream.index] ?: shows)
+            if (end > startMicros || shows >= startMicros) isReached = true
+            return
+        }
+        // A picture stays until the next one, and a hole this short in the sound is only one of its packets that does not say its length.
+        val last = shownLast[stream.index]
+        if (last != null && (stream.type == MediaType.Video || shows - last <= SHORT_HOLE_MICROS)) {
+            isReached = true
+        } else if (open.remove(stream.index) && open.isEmpty()) {
+            throw holdsNothing()
+        }
     }
 
-    /** Fails when the input ended before the start of the cut. For the end of the read, before the output is opened. */
+    private fun holdsNothing() =
+        FFmpegException(FFmpegError.InvalidArgument(0, "$inputName has nothing between ${seconds(startMicros)} s and ${seconds(endMicros)} s"))
+
+    /** Fails when the input ended before the start of the cut, or has nothing inside it. For the end of the read, before the output is opened. */
     fun requireReached() {
         val end = contentEnd
         if (isReached || (end == null && hasRead)) return
-        throw startsPastEnd(startMicros, inputName, end ?: statedEnd)
+        throw if (end != null && end > startMicros) holdsNothing() else startsPastEnd(startMicros, inputName, end ?: statedEnd)
     }
 
     internal companion object {
@@ -43,20 +66,25 @@ internal class CutReach private constructor(
          * among them, only the length of the file counts, because no line of a subtitle has to follow the
          * start of a cut.
          */
-        fun of(source: MediaSource, streams: List<StreamInfo>, startMicros: Long, inputName: String): CutReach {
-            val isTimed = CutEnd.waitingFor(streams).isNotEmpty()
+        fun of(source: MediaSource, streams: List<StreamInfo>, startMicros: Long, inputName: String, endMicros: Long = Long.MAX_VALUE): CutReach {
+            val timed = CutEnd.waitingFor(streams)
+            val isTimed = timed.isNotEmpty()
             val length = source.durationMicros?.takeIf { !isTimed && it <= startMicros }
-            return CutReach(startMicros, inputName, length, source.durationMicros, isReached = startMicros <= 0L || (!isTimed && length == null))
+            return CutReach(startMicros, inputName, length, source.durationMicros, isReached = startMicros <= 0L || (!isTimed && length == null), endMicros, timed.toMutableSet())
         }
+
+        private const val SHORT_HOLE_MICROS = 1_000_000L
     }
+}
+
+/** [micros] as seconds, for a message. */
+private fun seconds(micros: Long): String {
+    val millis = maxOf(micros, 0L) / 1000
+    return "${millis / 1000}.${(millis % 1000).toString().padStart(3, '0')}"
 }
 
 /** The error of a cut that starts at [startMicros], after the content, which ends at [endMicros] when anything says so. */
 internal fun startsPastEnd(startMicros: Long, inputName: String, endMicros: Long?): FFmpegException {
-    fun seconds(micros: Long): String {
-        val millis = maxOf(micros, 0L) / 1000
-        return "${millis / 1000}.${(millis % 1000).toString().padStart(3, '0')}"
-    }
     val end = if (endMicros == null) "$inputName has nothing there" else "the content of $inputName ends at ${seconds(endMicros)} s"
     return FFmpegException(FFmpegError.InvalidArgument(0, "The cut starts at ${seconds(startMicros)} s, but $end"))
 }
@@ -114,7 +142,7 @@ internal fun MediaSource.seekToCut(startMicros: Long, inputName: String, copied:
     if (copied.copiesPictures) fillTimes()
     // What comes too early is left out, but only where no keyframe comes first.
     val early = if (copied.isNotEmpty() && copied.leadingPicture == null && formatName !in EXACT_SEEK) LATE_LANDING_MICROS else 0L
-    if (isSeekable && !countsFromSeek && !isLinesOnly) landAt((aimMicros - early).coerceAtLeast(0L), referencesFor(copied, startMicros)) else null
+    if (isSeekable && !countsFromSeek && !isLinesOnly) landAt((aimMicros - early).coerceAtLeast(0L), referencesFor(copied, startMicros), copied) else null
 } catch (refusal: FFmpegException) {
     val end = durationMicros
     if (refusal.error is FFmpegError.SeekRefused && end != null && startMicros >= end) throw startsPastEnd(startMicros, inputName, end)
@@ -123,9 +151,10 @@ internal fun MediaSource.seekToCut(startMicros: Long, inputName: String, copied:
 
 /**
  * Seeks to [micros] by the first of [references] that has a keyframe there, and at last by the stream that FFmpeg picks. A
- * file can declare a track of pictures and give it none, and no seek goes by that one.
+ * file can declare a track of pictures and give it none, and no seek goes by that one. When it is the only one, the sound of
+ * [copied] leads.
  */
-private fun MediaSource.landAt(micros: Long, references: List<Int>): Landing? {
+private fun MediaSource.landAt(micros: Long, references: List<Int>, copied: List<StreamInfo>): Landing? {
     for ((at, reference) in references.withIndex()) {
         try {
             if (seekOrRewindMicros(micros, reference)) return Landing(reference, references.take(at))
@@ -134,7 +163,24 @@ private fun MediaSource.landAt(micros: Long, references: List<Int>): Landing? {
             if (refusal.error !is FFmpegError.SeekRefused) throw refusal
         }
     }
-    return if (seekOrRewindMicros(micros)) Landing(without = references) else null
+    val pictures = copied.movingPictures.map { it.index }
+    val sound = copied.firstOrNull { it.type == MediaType.Audio }?.index.takeIf { pictures.size == 1 }
+    val refusal = try {
+        if (seekOrRewindMicros(micros)) return Landing(without = references)
+        // A search for pictures reads an AVI to its end, and its times go on from there also behind a return to the first byte.
+        if (sound == null || formatName != "avi") return null
+        null
+    } catch (refusal: FFmpegException) {
+        if (sound == null || refusal.error !is FFmpegError.SeekRefused) throw refusal
+        refusal
+    }
+    try {
+        if (seekOrRewindMicros(micros, sound)) return Landing(without = pictures)
+    } catch (again: FFmpegException) {
+        throw refusal ?: again
+    }
+    if (refusal != null) throw refusal
+    return null
 }
 
 /**
