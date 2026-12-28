@@ -47,4 +47,20 @@ class UnusualCutsContractTest : ContractFiles() {
             assertTrue(span.last in 7_600L..7_800L, "$extension: $span")
         }
     }
+
+    @Test
+    fun aFilmWithoutAKeyframeSaysThatItsPicturesAreLeftOut() {
+        val input = generated("mkv", *filmed, *encoded, "-bsf:v", "noise=drop=key")
+        for (several in listOf(false, true)) {
+            val told = mutableListOf<LeftOutStream>()
+            val output = contractOutput("mp4")
+            runBlocking {
+                if (several) Remuxer.remux(listOf(RemuxInput(input)), MediaOutput.path(output), onStreamLeftOut = told::add)
+                else Remuxer.remux(input, output, onStreamLeftOut = told::add)
+            }
+            assertEquals(listOf(MediaType.Video), told.map { it.stream.type })
+            assertTrue("keyframe" in told.single().reason, told.single().reason)
+            assertTrue(readPackets(output, MediaType.Audio).size > 900)
+        }
+    }
 }

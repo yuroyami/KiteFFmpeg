@@ -64,6 +64,7 @@ internal suspend fun remuxInputs(
         reading.forEach { sink.carryTimecode(it.source, startsInside = it.startMicros > 0, metadata, it.source.cutLengthMicros(it.startMicros, it.endMicros), merged.indexOf(it)) }
         val report = RemuxReport(sources)
         val conversions = ArrayList<Pair<MergedInput, SubtitleConversion>>()
+        val written = ArrayList<Pair<RemuxTrack, CopyStream>>()
         val copies = ArrayList<InputCopy>()
         // The picture leads, or the first input without one.
         val leading = reading.indexOfFirst { it.streams.leadingPicture != null }.coerceAtLeast(0)
@@ -73,6 +74,7 @@ internal suspend fun remuxInputs(
                     val placed = chapterClock + input.aheadMicros
                     val write: (PacketHandle) -> Boolean = if (track.convertTo == null) {
                         val copy = sink.addCopyStream(input.source, track.stream, placed, bitstreamFilters = track.filters)
+                        written += track to copy
                         if (input.startMicros > 0) copy.startsAtCut()
                         if (input.startMicros > 0 || input.endMicros != Long.MAX_VALUE) copy.holdsAPart()
                         copy::writeCopyPacket
@@ -105,7 +107,7 @@ internal suspend fun remuxInputs(
         // The packets a short source still holds go out here.
         sink.finishCopies()
         publish?.invoke(report.at(1.0))
-        streams.leftOut.withTimecodes(sink.leftOutTimecodes)
+        streams.leftOut.withTimecodes(sink.leftOutTimecodes).withPicturesWithoutKeyframe(written.map { (track, copy) -> Triple(track.stream, track.input, copy) })
     }
 }
 

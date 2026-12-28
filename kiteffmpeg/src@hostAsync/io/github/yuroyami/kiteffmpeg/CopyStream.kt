@@ -116,6 +116,10 @@ public actual class CopyStream internal constructor(
     /** True once a packet went in, which every later one follows. */
     private var started = !startsOnKeyframe
 
+    /** Whether packets were left out and no keyframe followed them. */
+    internal var lacksKeyframe = false
+        private set
+
     /** Leaves out the pictures of a cut that show before the keyframe it starts on, or null when the copy starts with its stream. */
     private var leading: LeadingPictures? = null
 
@@ -160,9 +164,11 @@ public actual class CopyStream internal constructor(
         if (!started) {
             if (!packet.isKeyframe) {
                 startsAtCut()
+                lacksKeyframe = true
                 return false
             }
             started = true
+            lacksKeyframe = false
         }
         if (leading?.isLeading(packet.pts) == true) return false
         if (untimed == null || !untimed.take(packet, ::deliver)) deliver(packet)

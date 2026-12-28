@@ -68,6 +68,14 @@ internal fun List<LeftOutStream>.withTimecodes(timecodes: Set<LeftOutStream>): L
 
 /** One stream of the output: [stream] of input number [input], which is [source]. */
 internal class RemuxTrack(
+/** These and those streams of [copies], each with the number of its input, of which nothing came out because no keyframe was read. */
+internal fun List<LeftOutStream>.withPicturesWithoutKeyframe(copies: List<Triple<StreamInfo, Int, CopyStream>>): List<LeftOutStream> {
+    val empty = copies.filter { (_, _, copy) -> copy.lacksKeyframe }.map { (stream, input, _) ->
+        LeftOutStream(stream, "No picture that was read is a keyframe, and nothing can show the others without one", input)
+    }
+    return if (empty.isEmpty()) this else (this + empty).sortedWith(compareBy({ it.input }, { it.stream.index }))
+}
+
     val input: Int,
     private val choice: RemuxChoice,
     val stream: StreamInfo,

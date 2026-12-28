@@ -329,7 +329,7 @@ public actual object Remuxer {
                 // The packets a short source still holds go out here.
                 sink.finishCopies()
                 publish?.invoke(report.at(1.0))
-                streams.leftOut.withTimecodes(sink.leftOutTimecodes)
+                streams.leftOut.withTimecodes(sink.leftOutTimecodes).withPicturesWithoutKeyframe(selected.map { Triple(it, 0, copies.getValue(it.index)) })
             }
         }
     }
