@@ -178,6 +178,7 @@ gets these:
 | `0071` | Refuses to encrypt a picture of more than 40 slices or tiles in an MP4, whose size in `saiz` wrapped |
 | `0072` | Opens a fragmented MP4 that ends inside the header of its last fragment, without that fragment |
 | `0073` | Reads what a cut MP4 still holds of every stream, where it stopped at the first sample behind the end |
+| `0074` | Writes a timecode track of more than 20 hours and a track that begins before the first one, where an assert ended the process |
 
 ## Apple targets
 

@@ -449,6 +449,67 @@ static void case_a_cut_recording_gives_every_packet_it_holds(void)
     av_free(film.bytes);
 }
 
+/* Both files ended the process: the time between two samples was asserted to be from 0 to 2^31 - 1. */
+static void case_a_long_or_early_track_does_not_end_the_process(void)
+{
+    if (!linked_tree_carries("0074-")) return;
+    {
+        const int64_t ten_hours = 36000 * 1000;
+        memory film;
+        int64_t last = 0;
+        AVPacket *p = av_packet_alloc();
+        KC_NOT_NULL(p);
+        kc_case("a film of 30 hours has a timecode");
+        AVFormatContext *out = open_writer("mov", &film);
+        AVStream *st = add_stream(out, AVMEDIA_TYPE_VIDEO, AV_CODEC_ID_MJPEG, NULL, 0);
+        st->avg_frame_rate = (AVRational){ 30000, 1001 };
+        av_dict_set(&st->metadata, "timecode", "00:00:00:00", 0);
+        KC_CHECK(avformat_write_header(out, NULL) >= 0);
+        for (int i = 0; i < 4; i++) write_packet(out, 0, 0xFF, av_rescale_q(i * ten_hours, (AVRational){ 1, 1000 }, st->time_base), 1);
+        end_writer(out);
+        AVFormatContext *in = open_memory(&film);
+        for (; av_read_frame(in, p) >= 0; av_packet_unref(p))
+            if (p->stream_index == 0) last = av_rescale_q(p->dts, in->streams[0]->time_base, (AVRational){ 1, 1000 });
+        KC_EQ_INT((int)last, (int)(3 * ten_hours));
+        KC_EQ_INT(times_in(&film, "tmcd", 4) > 0, 1);
+        av_packet_free(&p);
+        close_memory(&in);
+        av_free(film.bytes);
+    }
+    {
+        static const struct { int stream; int64_t at; } order[] = { { 0, 0 }, { 1, -480000 }, { 1, -478976 }, { 0, 1024 }, { 1, -477952 } };
+        memory song;
+        int read[2] = { 0 };
+        AVDictionary *options = NULL;
+        AVPacket *p = av_packet_alloc();
+        KC_NOT_NULL(p);
+        kc_case("the second track of a fragmented file begins ten seconds before the first");
+        AVFormatContext *out = open_writer("mp4", &song);
+        for (int i = 0; i < 2; i++) add_stream(out, AVMEDIA_TYPE_AUDIO, AV_CODEC_ID_AAC, AAC_HEADERS, 2)->codecpar->frame_size = 1024;
+        av_dict_set(&options, "movflags", "+frag_every_frame+empty_moov", 0);
+        KC_CHECK(avformat_write_header(out, &options) >= 0);
+        av_dict_free(&options);
+        for (size_t i = 0; i < sizeof(order) / sizeof(order[0]); i++) {
+            KC_EQ_INT(av_new_packet(p, 40), 0);
+            memset(p->data, 0, 40);
+            p->stream_index = order[i].stream;
+            p->pts = p->dts = order[i].at;
+            p->duration = 1024;
+            p->flags = AV_PKT_FLAG_KEY;
+            KC_CHECK(av_write_frame(out, p) >= 0);
+            av_packet_unref(p);
+        }
+        end_writer(out);
+        AVFormatContext *in = open_memory(&song);
+        for (; av_read_frame(in, p) >= 0; av_packet_unref(p)) read[p->stream_index]++;
+        KC_EQ_INT(read[0], 2);
+        KC_EQ_INT(read[1], 3);
+        av_packet_free(&p);
+        close_memory(&in);
+        av_free(song.bytes);
+    }
+}
+
 /* ---- Matroska ---- */
 
 static void case_a_turned_picture_states_the_type_of_its_projection(void)
@@ -645,6 +706,7 @@ int main(void)
     case_a_picture_of_too_many_slices_is_not_encrypted();
     case_a_recording_cut_inside_a_fragment_header_opens();
     case_a_cut_recording_gives_every_packet_it_holds();
+    case_a_long_or_early_track_does_not_end_the_process();
     case_a_turned_picture_states_the_type_of_its_projection();
     case_the_first_page_of_vorbis_has_its_time_behind_a_seek();
     case_primaries_without_a_meaning_are_not_converted();

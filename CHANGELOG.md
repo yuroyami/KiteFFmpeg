@@ -390,6 +390,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A recording that ends inside the header of its last fragment opens, without that fragment. It needed `DemuxFlag.IgnoreIndex` before.
 - The repair of a recording that was cut off keeps every packet whose bytes are there. Up to a second of pictures was lost when the sound
   of the last fragment was missing.
+- A MOV with a timecode can be longer than 20 hours, and a track of a fragmented MP4 can begin before the first one. Both could end the
+  process.
 
 ### Security
 
