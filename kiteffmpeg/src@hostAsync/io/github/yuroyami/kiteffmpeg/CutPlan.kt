@@ -63,11 +63,15 @@ internal suspend fun MediaSource.planCut(stream: StreamInfo, inputName: String, 
     val read = mutableListOf<SourcePicture>()
     // Whether the source has a picture behind the last one of the cut.
     var goesOn = false
+    var lacksKeyframe = false
 
     seekForDecode(startMicros, inputName, stream, prerollMicros = 0L)
     fun onScreen(): SourcePicture? = read.filter { it.micros <= startMicros + ROUNDING_MICROS }.maxByOrNull { it.micros }
     readPictures(stream) { picture, packet ->
-        if (read.isEmpty() && !picture.isKeyframe) return@readPictures true
+        if (read.isEmpty() && !picture.isKeyframe) {
+            lacksKeyframe = true
+            return@readPictures true
+        }
         val found = keyframe
         // Everything that shows by the start of the cut has been read, and what shows before the keyframe has too.
         val hasStart = picture.decodes > startMicros + ROUNDING_MICROS && found != null && picture.decodes > found.micros
@@ -96,6 +100,10 @@ internal suspend fun MediaSource.planCut(stream: StreamInfo, inputName: String, 
         true
     }
     val shown = read.sortedBy { it.micros }
+    if (shown.isEmpty() && lacksKeyframe) {
+        val reason = "No picture of $inputName from the start of the cut on is a keyframe, and nothing can show the others without one"
+        throw FFmpegException(FFmpegError.InvalidArgument(0, reason))
+    }
     val first = onScreen() ?: shown.firstOrNull() ?: throw startsPastEnd(startMicros, inputName, durationMicros)
     // A picture stays until the next one comes. The last one of the source stays as long as it says, or while the sound goes on.
     val ends = first.micros + maxOf(stepOf(shown), pictureMicros(stream), rescaleQ(first.lasts, stream.timeBase, Rational.Microseconds))

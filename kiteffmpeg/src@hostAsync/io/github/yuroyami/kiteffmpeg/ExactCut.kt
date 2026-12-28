@@ -266,6 +266,7 @@ internal class ExactCut(
             sink.setMetadata(carriedFileTags(source.metadata, options.metadata, encoded = emptySet(), isCut = endMicros != Long.MAX_VALUE))
             sink.carryTimecode(source, startsInside = startMicros > 0, options.metadata, source.cutLengthMicros(startMicros, endMicros))
             sink.setSourceChapters(SourceChapters.of(source, startMicros, endMicros))
+            sink.holdsCoversAlone = selected.all { it.disposition.attachedPicture }
             val copies = selected.associate { it.index to sink.addCopyStream(source, it) }
             made.headers?.let { copies.getValue(checkNotNull(video).index).describe(it) }
             copies.values.forEach(CopyStream::startsAtCut)

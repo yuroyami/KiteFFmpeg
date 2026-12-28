@@ -26,6 +26,7 @@ internal suspend fun joinClips(
     sink.carryTimecode(sources[0], startsInside = inputs[0].startMicros > 0, metadata, lengthMicros = lengths.filterNotNull().sum())
     val report = RemuxReport(sources)
     var copies = clips[0].mapIndexed { at, stream -> sink.addJoinedStream(sources[0], stream, joined.mixed[at]) }
+    val written = ArrayList<Triple<StreamInfo, Int, CopyStream>>()
     for ((number, source) in sources.withIndex()) {
         currentCoroutineContext().ensureActive()
         val cut = inputs[number]
@@ -35,6 +36,7 @@ internal suspend fun joinClips(
             sink.finishClip()
             copies = copies.mapIndexed { at, before -> sink.continueCopy(before, source, streams[at], clips[0][at].takeIf { joined.mixed[at] }) }
         }
+        streams.zip(copies) { stream, copy -> written += Triple(stream, number, copy) }
         if (cut.startMicros > 0) copies.forEach(CopyStream::startsAtCut)
         readingAhead(interrupt) {
             val clip = ClipPackets(PacketsAhead(this, source, streams, startsInside = cut.startMicros > 0), streams, landing.leadingOf(streams), copies, cut.startMicros, followsAnother = number > 0)
@@ -57,7 +59,7 @@ internal suspend fun joinClips(
     }
     sink.finishCopies()
     publish?.invoke(report.at(1.0))
-    joined.leftOut.withTimecodes(sink.leftOutTimecodes)
+    joined.leftOut.withTimecodes(sink.leftOutTimecodes).withPicturesWithoutKeyframe(written)
 }
 
 /**

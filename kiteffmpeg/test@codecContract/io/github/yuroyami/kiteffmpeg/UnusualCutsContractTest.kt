@@ -47,7 +47,8 @@ class UnusualCutsContractTest : ContractFiles() {
         val picture = MediaSource.open(song).use { source -> source.streams.single { it.type == MediaType.Video }.index }
         val alone = contractOutput("mkv").also { runBlocking { Remuxer.remux(song, it, streamIndices = listOf(picture)) } }
         val merged = contractOutput("mkv").also { runBlocking { Remuxer.remux(listOf(RemuxInput(song, streamIndices = listOf(picture))), MediaOutput.path(it)) } }
-        for (file in listOf(alone, merged)) MediaSource.open(file).use { assertEquals(listOf(MediaType.Video), it.streams.map { stream -> stream.type }) }
+        val cut = contractOutput("mkv").also { runBlocking { Remuxer.cut(RemuxInput(song, streamIndices = listOf(picture)), MediaOutput.path(it)) } }
+        for (file in listOf(alone, merged, cut)) MediaSource.open(file).use { assertEquals(listOf(MediaType.Video), it.streams.map { stream -> stream.type }) }
     }
 
     /** An ID3 tag says whether a picture is the front or the back of the record. */
@@ -181,5 +182,24 @@ class UnusualCutsContractTest : ContractFiles() {
         val output = contractOutput("mkv")
         runBlocking { Remuxer.remux(slide, output, startMicros = 9_300_000L, endMicros = 12_100_000L) }
         assertEquals(1, readPackets(output, MediaType.Video).size)
+    }
+
+    @Test
+    fun aJoinAndACutSayThatPicturesHaveNoKeyframeToo() {
+        val whole = generated("mkv", *filmed, *encoded)
+        val broken = generated("mkv", *filmed, *encoded, "-bsf:v", "noise=drop=key")
+        val told = mutableListOf<LeftOutStream>()
+        runBlocking { Remuxer.join(listOf(RemuxInput(whole), RemuxInput(broken)), MediaOutput.path(contractOutput("mkv")), onStreamLeftOut = told::add) }
+        assertEquals(listOf(1 to MediaType.Video), told.map { it.input to it.stream.type })
+        assertTrue("keyframe" in told.single().reason, told.single().reason)
+
+        val refusal = assertFailsWith<FFmpegException> { runBlocking { Remuxer.cut(RemuxInput(broken, startMicros = 1_300_000L, endMicros = 3_000_000L), MediaOutput.path(contractOutput("mkv"))) } }
+        assertTrue("keyframe" in refusal.message.orEmpty(), refusal.message)
+    }
+
+    @Test
+    fun aRefusedTimeBeforeZeroHasOneSign() {
+        val told = refusedTimes("the sound", Rational(1, 1000), shows = -20, decodes = -1020, before = -20)
+        assertEquals("The times of the sound are out of order: a packet decodes at -1.020 s, and the one before it at -0.020 s", told)
     }
 }

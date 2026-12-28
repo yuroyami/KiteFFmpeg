@@ -1,11 +1,17 @@
 package io.github.yuroyami.kiteffmpeg
 
+import kotlin.math.abs
+
 /**
  * Why a muxer refused a packet of [stream] that shows at [shows] and decodes at [decodes], behind one that decoded at
  * [before], all in [timeBase]. Null when these times are in order. FFmpeg says it in its log alone.
  */
 internal fun refusedTimes(stream: String, timeBase: Rational, shows: Long, decodes: Long, before: Long): String? {
-    fun at(time: Long) = "${rescaleQ(time, timeBase, Rational(1, 1000)).let { "${it / 1000}.${(it % 1000).toString().padStart(3, '0')}" }} s"
+    fun at(time: Long): String {
+        val millis = rescaleQ(time, timeBase, Rational(1, 1000))
+        val whole = abs(millis)
+        return "${if (millis < 0) "-" else ""}${whole / 1000}.${(whole % 1000).toString().padStart(3, '0')} s"
+    }
     val none = FrameInfo.NOPTS
     val why = when {
         shows == none -> return null
