@@ -1,0 +1,75 @@
+Read what a cut MP4 still holds of each stream.
+
+The reader goes by time, and it stopped at the first sample that lies behind the end of the file. When the sound of a fragment stands
+behind its pictures, up to a second of pictures was lost whose bytes are there. The reader now leaves out the samples behind the end and
+goes on with the other streams.
+
+Applied by BuildFFmpegTask before configure, after 0072.
+
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+index c29e12d0..497edbef 100644
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -12974,6 +12974,16 @@ static int mov_finalize_packet(AVFormatContext *s, AVStream *st, AVIndexEntry *s
+     return 0;
+ }
+ 
++/* Whether not one byte of the sample is in the file, because the file was cut off. */
++static int behind_the_end(AVFormatContext *s, const MOVStreamContext *sc, const AVIndexEntry *sample)
++{
++    int64_t size = -1;
++
++    if (sc->pb == s->pb && s->pb->seekable & AVIO_SEEKABLE_NORMAL)
++        size = avio_size(s->pb);
++    return size > 0 && sample->pos >= size;
++}
++
+ static int mov_read_packet(AVFormatContext *s, AVPacket *pkt)
+ {
+     MOVContext *mov = s->priv_data;
+@@ -12982,6 +12992,7 @@ static int mov_read_packet(AVFormatContext *s, AVPacket *pkt)
+     AVStream *st = NULL;
+     FFStream *avsti = NULL;
+     int64_t current_index;
++    int64_t file_end = INT64_MAX;
+     int ret;
+     int i;
+     mov->fc = s;
+@@ -13025,7 +13036,7 @@ static int mov_read_packet(AVFormatContext *s, AVPacket *pkt)
+     }
+     sample = mov_find_next_sample(s, &st);
+     if (!sample || (mov->next_root_atom && sample->pos > mov->next_root_atom)) {
+-        if (!mov->next_root_atom)
++        if (!mov->next_root_atom || mov->next_root_atom >= file_end)
+             return AVERROR_EOF;
+         if ((ret = mov_switch_root(s, mov->next_root_atom, -1)) < 0)
+             return ret;
+@@ -13041,8 +13052,17 @@ static int mov_read_packet(AVFormatContext *s, AVPacket *pkt)
+         sample->size = FFMIN(sample->size, (mov->next_root_atom - sample->pos));
+     }
+ 
++    /* Of a file that was cut off, the samples of one stream can end before those of another. Go on
++     * with the streams that still have bytes. */
++    if (sc->pb == s->pb && sample->pos >= file_end)
++        goto retry;
++
+     if (st->discard != AVDISCARD_ALL || sc->iamf) {
+         int64_t ret64 = avio_seek(sc->pb, sample->pos, SEEK_SET);
++        if (ret64 != sample->pos && behind_the_end(s, sc, sample)) {
++            file_end = avio_size(s->pb);
++            goto retry;
++        }
+         if (ret64 != sample->pos) {
+             av_log(mov->fc, AV_LOG_ERROR, "stream %d, offset 0x%"PRIx64": partial file\n",
+                    sc->ffindex, sample->pos);
+@@ -13124,6 +13144,10 @@ static int mov_read_packet(AVFormatContext *s, AVPacket *pkt)
+             ret = av_get_packet(sc->pb, pkt, au_size);
+         } else
+             ret = av_get_packet(sc->pb, pkt, sample->size);
++        if (ret == AVERROR_EOF && behind_the_end(s, sc, sample)) {
++            file_end = avio_size(s->pb);
++            goto retry;
++        }
+         if (ret < 0) {
+             if (should_retry(sc->pb, ret)) {
+                 mov_current_sample_dec(sc);

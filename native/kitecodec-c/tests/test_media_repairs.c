@@ -435,6 +435,20 @@ static void case_a_recording_cut_inside_a_fragment_header_opens(void)
     av_free(film.bytes);
 }
 
+static void case_a_cut_recording_gives_every_packet_it_holds(void)
+{
+    memory film;
+    int size;
+    if (!linked_tree_carries("0073-")) return;
+    write_recording(&film);
+    const int at = last_box(&film, "mdat", &size);
+    for (int part = 1; part < 100; part += 7) {
+        kc_case("a recording that ends at %d %% of its last fragment", part);
+        read_cut_recording(&film, at + size * part / 100);
+    }
+    av_free(film.bytes);
+}
+
 /* ---- Matroska ---- */
 
 static void case_a_turned_picture_states_the_type_of_its_projection(void)
@@ -630,6 +644,7 @@ int main(void)
     case_a_damaged_packet_does_not_end_a_copy();
     case_a_picture_of_too_many_slices_is_not_encrypted();
     case_a_recording_cut_inside_a_fragment_header_opens();
+    case_a_cut_recording_gives_every_packet_it_holds();
     case_a_turned_picture_states_the_type_of_its_projection();
     case_the_first_page_of_vorbis_has_its_time_behind_a_seek();
     case_primaries_without_a_meaning_are_not_converted();
