@@ -1,0 +1,36 @@
+State the type of the projection of a turned picture in Matroska and WebM.
+
+matroskaenc.c writes the turn of a picture as the roll of its projection and left ProjectionType out, because rectangular is the default.
+Chrome refuses such a WebM in a DASH stream, and ExoPlayer reads the turn only behind a type. The type is written now.
+
+Applied by BuildFFmpegTask before configure, after 0063.
+
+diff --git a/libavformat/matroskaenc.c b/libavformat/matroskaenc.c
+index a795072a..4167f278 100644
+--- a/libavformat/matroskaenc.c
++++ b/libavformat/matroskaenc.c
+@@ -1502,9 +1502,6 @@ ignore:
+         return;
+     }
+     *roll = 180 / M_PI * atan2(matrix[3], matrix[4]);
+-
+-    /* We do not write a ProjectionType element indicating "rectangular",
+-     * because this is the default value. */
+ }
+ 
+ static int mkv_handle_spherical(void *logctx, EbmlWriter *writer,
+@@ -1577,8 +1574,13 @@ static void mkv_write_video_projection(void *logctx, EbmlWriter *wr,
+     ebml_writer_open_master(wr, MATROSKA_ID_VIDEOPROJECTION);
+ 
+     ret = mkv_handle_spherical(logctx, wr, par, private, &yaw, &pitch, &roll);
+-    if (!ret)
++    if (!ret) {
+         mkv_handle_rotation(logctx, par, &yaw, &roll);
++        /* this is the default value, but some readers want the type of every projection */
++        if (yaw || roll)
++            ebml_writer_add_uint(wr, MATROSKA_ID_VIDEOPROJECTIONTYPE,
++                                 MATROSKA_VIDEO_PROJECTION_TYPE_RECTANGULAR);
++    }
+ 
+     if (yaw)
+         ebml_writer_add_float(wr, MATROSKA_ID_VIDEOPROJECTIONPOSEYAW, yaw);

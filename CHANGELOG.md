@@ -375,6 +375,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   for each quality and sound, in a folder and at a path or an address alike (#540).
 - A fragmented MP4 of a song with a cover announces no track for the cover. The empty track broke a seek and a cut of the file.
 - A live smooth stream (`isml`) of a film with chapters no longer ends the process.
+- A turned picture in Matroska and WebM states the type of its projection, which the format requires.
 
 ### Security
 

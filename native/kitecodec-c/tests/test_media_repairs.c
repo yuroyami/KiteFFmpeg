@@ -256,6 +256,40 @@ static void case_the_manifest_of_a_smooth_stream_leaves_the_chapters_out(void)
     av_free(song.bytes);
 }
 
+/* ---- Matroska ---- */
+
+static void case_a_turned_picture_states_the_type_of_its_projection(void)
+{
+    static const char *const formats[] = { "matroska", "webm" };
+    static const uint8_t type[] = { 0x76, 0x71, 0x81, 0x00 }, any_projection[] = { 0x76, 0x70 };
+    if (!linked_tree_carries("0064-")) return;
+    for (int turn = 0; turn < 4; turn++) {
+        memory film;
+        kc_case("a picture turned by %d degrees in %s", turn * 90, formats[turn % 2]);
+        AVFormatContext *out = open_writer(formats[turn % 2], &film);
+        AVStream *st = add_stream(out, AVMEDIA_TYPE_VIDEO, AV_CODEC_ID_VP8, NULL, 0);
+        AVPacketSideData *side = av_packet_side_data_new(&st->codecpar->coded_side_data, &st->codecpar->nb_coded_side_data,
+                                                         AV_PKT_DATA_DISPLAYMATRIX, 9 * sizeof(int32_t), 0);
+        KC_NOT_NULL(side);
+        av_display_rotation_set((int32_t *)side->data, turn * 90);
+        KC_CHECK(avformat_write_header(out, NULL) >= 0);
+        write_packet(out, 0, 0, 0, 40);
+        end_writer(out);
+        KC_EQ_INT(times_in(&film, type, sizeof(type)), turn ? 1 : 0);
+        KC_EQ_INT(times_in(&film, any_projection, sizeof(any_projection)), turn ? 1 : 0);
+        AVFormatContext *in = open_memory(&film);
+        const AVPacketSideData *read = av_packet_side_data_get(in->streams[0]->codecpar->coded_side_data,
+                                                               in->streams[0]->codecpar->nb_coded_side_data, AV_PKT_DATA_DISPLAYMATRIX);
+        if (turn) {
+            KC_NOT_NULL(read);
+            /* The getter counts the other way round than the setter. */
+            KC_EQ_INT(((int)lrint(-av_display_rotation_get((const int32_t *)read->data)) + 360) % 360, turn * 90);
+        }
+        close_memory(&in);
+        av_free(film.bytes);
+    }
+}
+
 int main(void)
 {
     kc_suite_begin("test_media_repairs");
@@ -270,5 +304,6 @@ int main(void)
     }
     case_a_cover_is_no_track_of_a_fragmented_file();
     case_the_manifest_of_a_smooth_stream_leaves_the_chapters_out();
+    case_a_turned_picture_states_the_type_of_its_projection();
     return kc_suite_end();
 }
