@@ -37,8 +37,8 @@ echo "check-release-tag.sh: ok"
 
 # --- the files that Central serves are the attested ones (#318) -----------------------------------
 central="$work/central"
-all="kiteffmpeg kiteffmpeg-web kiteffmpeg-web-async"
-for artifact in kiteffmpeg kiteffmpeg-jvm kiteffmpeg-web kiteffmpeg-web-async; do
+all="kiteffmpeg kiteffmpeg-web kiteffmpeg-web-async kiteffmpeg-command"
+for artifact in kiteffmpeg kiteffmpeg-command kiteffmpeg-command-jvm kiteffmpeg-jvm kiteffmpeg-wasm-js kiteffmpeg-web kiteffmpeg-web-async; do
     folder="io/github/yuroyami/$artifact/1.0.0"
     mkdir -p "$central/$folder"
     echo "the POM of $artifact" > "$central/$folder/$artifact-1.0.0.pom"
@@ -47,8 +47,9 @@ for artifact in kiteffmpeg kiteffmpeg-jvm kiteffmpeg-web kiteffmpeg-web-async; d
 done
 attested="$repo/scripts/attested-files.sh"
 names() { sed 's#.*/\([^/]*\)-1.0.0.pom#\1#' | tr '\n' ' '; }
-[ "$("$attested" select "$work/list" "$all" "kiteffmpeg" | names)" = "kiteffmpeg kiteffmpeg-jvm " ] || fail "kiteffmpeg owns every artifact that no other module is named like"
+[ "$("$attested" select "$work/list" "$all" "kiteffmpeg" | names)" = "kiteffmpeg kiteffmpeg-jvm kiteffmpeg-wasm-js " ] || fail "kiteffmpeg owns every artifact that no other module is named like"
 [ "$("$attested" select "$work/list" "$all" "kiteffmpeg-web" | names)" = "kiteffmpeg-web " ] || fail "one module gives its own files only"
+[ "$("$attested" select "$work/list" "$all" "kiteffmpeg-command" | names)" = "kiteffmpeg-command kiteffmpeg-command-jvm " ] || fail "a module owns the artifact of each of its platforms"
 refuses "holds no file" "$attested" select "$work/list" "$all kiteffmpeg-other" "kiteffmpeg-other"
 export KITEFFMPEG_CENTRAL="file://$central"
 "$attested" central "$work/list" "$all" "$all" > /dev/null

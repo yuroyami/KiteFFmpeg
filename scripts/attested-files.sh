@@ -10,15 +10,16 @@
 # the second form proves that such a module was built from this commit: an upload that stopped halfway
 # and was started again from a later commit would otherwise give one version two sources (#318).
 #
-# An artifact named like a module belongs to that module. kiteffmpeg publishes all the others, one
-# for each platform. KITEFFMPEG_CENTRAL names another repository URL, for the tests.
+# A module publishes the artifact with its name and one for each platform, <module>-<platform>. So an
+# artifact belongs to the module with the longest name that it starts with. KITEFFMPEG_CENTRAL names another repository URL, for the tests.
 set -euo pipefail
 
 mode="${1:-}"
 [ $# -eq 4 ] || { echo "usage: scripts/attested-files.sh select|central <list> <all modules> <modules>" >&2; exit 2; }
 list="$2"
 lines="$(awk -v all=" $3 " -v wanted=" $4 " '{
-    split($2, path, "/"); module = index(all, " " path[4] " ") ? path[4] : "kiteffmpeg"
+    split($2, path, "/"); module = path[4]
+    while (!index(all, " " module " ") && sub(/-[^-]*$/, "", module)) { }
     if (index(wanted, " " module " ")) print
 }' "$list")"
 if [ -z "$lines" ]; then
