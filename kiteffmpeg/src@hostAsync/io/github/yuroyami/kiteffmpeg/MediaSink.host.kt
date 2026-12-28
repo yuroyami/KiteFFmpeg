@@ -60,6 +60,12 @@ public actual class MediaSink internal constructor(
 
         /** Whether the muxer took a packet of the stream. Guarded by [muxLock]. */
         var hasPackets: Boolean = false
+
+        /** The stream of the muxer, which is there from the declaration on. */
+        var output: MuxerStream? = null
+
+        /** When the last packet that said so decodes, in the time base of [output]. Guarded by [muxLock]. */
+        var decoded: Long = FrameInfo.NOPTS
     }
 
     /** Names the declared streams whose codecs this container cannot hold, or answers null when FFmpeg knows of none. */
@@ -800,6 +806,7 @@ public actual class MediaSink internal constructor(
         try {
             return configure(stream).also {
                 description.containerId?.let(stream::setContainerId)
+                description.output = stream
                 declared += description
             }
         } catch (failure: Throwable) {
@@ -1273,11 +1280,19 @@ public actual class MediaSink internal constructor(
         check(!closed) { "MediaSink is closed" }
         ensureHeaderWritten()
         if (packet.pts == FrameInfo.NOPTS) gaveNoTime = true
+        val shows = packet.pts
+        val decodes = packet.dts
         val rc = outcome(waiting { muxer.writePacket(packet) })
         // An animated PNG turns out to need its start again at the second picture.
         if (rc == AVERROR_EINVAL && muxer.name == "apng" && (byteSink as? ByteSinkBridge)?.seekable == false) throw explained(sinkHasToSeek(rc))
-        if (rc < 0) throw explained(missingTime(avError(rc)))
-        if (streamIndex != null) declared[streamIndex].hasPackets = true
+        val stream = streamIndex?.let(declared::get)
+        if (rc < 0) {
+            val refused = if (rc == AVERROR_EINVAL && stream?.output != null) refusedTimes(stream.name, stream.output!!.timeBase, shows, decodes, stream.decoded) else null
+            throw explained(refused?.let { FFmpegError.InvalidArgument(rc, it) } ?: missingTime(avError(rc)))
+        }
+        if (stream == null) return@synchronized
+        stream.hasPackets = true
+        if (decodes != FrameInfo.NOPTS) stream.decoded = decodes
     }
 
     /** True once a packet without a presentation time went to the muxer. Guarded by [muxLock]. */

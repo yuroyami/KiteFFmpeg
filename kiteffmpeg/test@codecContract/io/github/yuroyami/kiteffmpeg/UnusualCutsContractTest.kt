@@ -79,6 +79,19 @@ class UnusualCutsContractTest : ContractFiles() {
         }
     }
 
+    /** FFmpeg learns only from the pictures how many of them wait for others, and gives the first ones wrong times when they start late. */
+    @Test
+    fun aCopyThatFailsForItsTimesNamesTheStream() {
+        val input = generated(
+            "mkv", "-itsoffset", "12", "-f", "lavfi", "-i", "testsrc2=s=64x64:r=25:d=2", "-f", "lavfi", "-i", "sine=440:r=48000:d=14", "-map", "0", "-map", "1",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+        )
+        val output = contractOutput("mkv")
+        val failure = assertFailsWith<FFmpegException> { runBlocking { Remuxer.remux(input, output) } }
+        val message = assertIs<FFmpegError.InvalidArgument>(failure.error).message
+        assertTrue("stream 0 of the input (video, h264)" in message && "decodes at 12." in message, message)
+    }
+
     /** The timecode of a MOV is one packet that lasts as long as the film, and AVI stated that length for every cut. */
     @Test
     fun aCutIntoAnAviStatesItsOwnLength() {

@@ -417,6 +417,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   begins before the mark.
 - A decode of an encrypted MP4 without its key says that the key is missing, and a copy with a key takes a recording whose last picture was
   cut off. Both ended with `FFmpegError.PermissionDenied`, "Operation not permitted", and so could a read behind a seek.
+- A copy that fails because the times of a stream are out of order names the stream and the times. It said `Invalid argument` alone.
 
 ### Security
 
