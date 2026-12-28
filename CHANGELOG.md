@@ -472,6 +472,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The decoders that analyse an input take 1 GB at most together, and half of that on a 32-bit platform. Each one stayed open until the last
   stream was known, so a transport stream of 64 KB with twelve films took 6 GB. FFmpeg closes the ones that have told what it needs. A
   smaller `maxPicturePixels` gives a smaller limit: 256 bytes for each pixel, but no less than 256 MB.
+- A few hundred bytes of a header take no gigabyte any more. A Matroska file of 108 KB with twenty Vorbis tracks took 5.6 GB in the open,
+  an HEVC stream of 3 KB took 1.1 GB, and a transport stream of 508 KB with sixty H.264 films took 5.3 GB. The Vorbis decoder fails with
+  `FFmpegError.InvalidData` when the codebooks have more than 4,194,304 numbers together. The HEVC decoder leaves out a picture parameter
+  set, and the pictures that use it, when the sets have more than 4,194,304 blocks together. Of 5,733 films none needs more than 7,262 of
+  these numbers and 2,040 of these blocks.
 
 ## [0.9.0] - 2026-12-24
 

@@ -1,0 +1,239 @@
+Limit the tables that a few bytes of a header ask for.
+
+The decoders of Vorbis, HEVC and H.264 make tables from the headers of a stream, before the first picture or sound. No limit counted
+them, so small files took gigabytes when they were opened.
+
+Vorbis: a header has up to 256 codebooks, and 20 bytes ask for one with 262,144 floats. A Matroska file of 108 KB with twenty tracks took
+5.6 GB. All codebooks of a stream together have at most 4,194,304 floats now. Real encoders need some thousands.
+
+HEVC: each of up to 64 picture parameter sets has tables for every block of the picture. A stream with 846 bytes of them took 1.1 GB. The
+pictures of all sets together have at most 4,194,304 blocks now, enough for 64 sets of an 8K film with blocks of 32x32.
+
+The parsers of HEVC and H.264 made the tables of these sets too, and never read them. In H.264 they are 170 KB for each of up to 256 sets,
+so a transport stream of 508 KB with sixty films took 5.3 GB. The parsers leave the tables out now. The decoders make them as before.
+
+Above its limit, the Vorbis decoder fails with AVERROR_INVALIDDATA. The HEVC decoder leaves out the set and the pictures that use it, as it
+does with a damaged set.
+
+Applied by BuildFFmpegTask before configure, after 0079.
+
+diff --git a/libavcodec/h264_parser.c b/libavcodec/h264_parser.c
+index 1bd0be38..257defd5 100644
+--- a/libavcodec/h264_parser.c
++++ b/libavcodec/h264_parser.c
+@@ -692,6 +692,7 @@ static av_cold int init(AVCodecParserContext *s)
+ 
+     p->reference_dts = AV_NOPTS_VALUE;
+     p->last_frame_num = INT_MAX;
++    p->ps.no_tables  = 1;
+     ff_h264dsp_init(&p->h264dsp, 8, 1);
+     return 0;
+ }
+diff --git a/libavcodec/h264_ps.c b/libavcodec/h264_ps.c
+index e72d39ea..6cc3ae1e 100644
+--- a/libavcodec/h264_ps.c
++++ b/libavcodec/h264_ps.c
+@@ -28,6 +28,7 @@
+ #include <inttypes.h>
+ 
+ #include "libavutil/imgutils.h"
++#include "libavutil/mem.h"
+ #include "mathops.h"
+ #include "avcodec.h"
+ #include "h264data.h"
+@@ -646,9 +647,19 @@ static void init_dequant4_coeff_table(PPS *pps, const SPS *sps)
+     }
+ }
+ 
+-static void init_dequant_tables(PPS *pps, const SPS *sps)
++static int init_dequant_tables(PPS *pps, const SPS *sps)
+ {
+     int i, x;
++
++    pps->dequant4_buffer = av_calloc(6, sizeof(*pps->dequant4_buffer));
++    if (!pps->dequant4_buffer)
++        return AVERROR(ENOMEM);
++    if (pps->transform_8x8_mode) {
++        pps->dequant8_buffer = av_calloc(6, sizeof(*pps->dequant8_buffer));
++        if (!pps->dequant8_buffer)
++            return AVERROR(ENOMEM);
++    }
++
+     init_dequant4_coeff_table(pps, sps);
+     memset(pps->dequant8_coeff, 0, sizeof(pps->dequant8_coeff));
+ 
+@@ -663,6 +674,7 @@ static void init_dequant_tables(PPS *pps, const SPS *sps)
+                 for (x = 0; x < 64; x++)
+                     pps->dequant8_coeff[i][0][x] = 1 << 6;
+     }
++    return 0;
+ }
+ 
+ static void build_qp_table(PPS *pps, int t, int index, const int depth)
+@@ -693,6 +705,8 @@ static void pps_free(AVRefStructOpaque unused, void *obj)
+     PPS *pps = obj;
+ 
+     av_refstruct_unref(&pps->sps);
++    av_freep(&pps->dequant4_buffer);
++    av_freep(&pps->dequant8_buffer);
+ }
+ 
+ int ff_h264_decode_picture_parameter_set(GetBitContext *gb, AVCodecContext *avctx,
+@@ -816,7 +830,11 @@ int ff_h264_decode_picture_parameter_set(GetBitContext *gb, AVCodecContext *avct
+     build_qp_table(pps, 1, pps->chroma_qp_index_offset[1],
+                    sps->bit_depth_luma);
+ 
+-    init_dequant_tables(pps, sps);
++    if (!ps->no_tables) {
++        ret = init_dequant_tables(pps, sps);
++        if (ret < 0)
++            goto fail;
++    }
+ 
+     if (pps->chroma_qp_index_offset[0] != pps->chroma_qp_index_offset[1])
+         pps->chroma_qp_diff = 1;
+diff --git a/libavcodec/h264_ps.h b/libavcodec/h264_ps.h
+index f216e498..64e58ae9 100644
+--- a/libavcodec/h264_ps.h
++++ b/libavcodec/h264_ps.h
+@@ -133,8 +133,8 @@ typedef struct PPS {
+     uint8_t data[4096];
+     size_t data_size;
+ 
+-    uint32_t dequant4_buffer[6][QP_MAX_NUM + 1][16];
+-    uint32_t dequant8_buffer[6][QP_MAX_NUM + 1][64];
++    uint32_t(*dequant4_buffer)[QP_MAX_NUM + 1][16]; ///< 6 of them, or NULL when H264ParamSets.no_tables is set
++    uint32_t(*dequant8_buffer)[QP_MAX_NUM + 1][64]; ///< 6 of them, or NULL without transform_8x8_mode too
+     uint32_t(*dequant4_coeff[6])[16];
+     uint32_t(*dequant8_coeff[6])[64];
+ 
+@@ -150,6 +150,7 @@ typedef struct H264ParamSets {
+     const SPS *sps; ///< ordinary pointer, no RefStruct reference
+ 
+     int overread_warning_printed[2];
++    int no_tables; ///< set by the parser, which does not read the tables of a PPS
+ } H264ParamSets;
+ 
+ /**
+diff --git a/libavcodec/hevc/parser.c b/libavcodec/hevc/parser.c
+index 47a1ac70..2da07bfc 100644
+--- a/libavcodec/hevc/parser.c
++++ b/libavcodec/hevc/parser.c
+@@ -20,6 +20,7 @@
+  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
+  */
+ 
++#include "libavutil/attributes.h"
+ #include "libavutil/common.h"
+ #include "libavutil/mem.h"
+ 
+@@ -343,6 +344,14 @@ static int hevc_parse(AVCodecParserContext *s, AVCodecContext *avctx,
+     return next;
+ }
+ 
++static av_cold int hevc_parser_init(AVCodecParserContext *s)
++{
++    HEVCParserContext *ctx = s->priv_data;
++
++    ctx->ps.no_tables = 1;
++    return 0;
++}
++
+ static void hevc_parser_close(AVCodecParserContext *s)
+ {
+     HEVCParserContext *ctx = s->priv_data;
+@@ -357,6 +366,7 @@ static void hevc_parser_close(AVCodecParserContext *s)
+ const FFCodecParser ff_hevc_parser = {
+     PARSER_CODEC_LIST(AV_CODEC_ID_HEVC),
+     .priv_data_size = sizeof(HEVCParserContext),
++    .init           = hevc_parser_init,
+     .parse          = hevc_parse,
+     .close          = hevc_parser_close,
+ };
+diff --git a/libavcodec/hevc/ps.c b/libavcodec/hevc/ps.c
+index 9acfff92..a8adc4ce 100644
+--- a/libavcodec/hevc/ps.c
++++ b/libavcodec/hevc/ps.c
+@@ -33,6 +33,9 @@
+ #include "ps.h"
+ #include "libavcodec/profiles.h"
+ 
++/* The most CTBs in the pictures of all PPS together, which is 64 PPS for 8K with CTBs of 32x32. */
++#define MAX_PPS_CTBS (1 << 22)
++
+ static const uint8_t default_scaling_list_intra[] = {
+     16, 16, 16, 16, 17, 18, 21, 24,
+     16, 16, 16, 16, 17, 19, 22, 25,
+@@ -2449,9 +2452,23 @@ int ff_hevc_decode_nal_pps(GetBitContext *gb, AVCodecContext *avctx,
+         }
+     }
+ 
+-    ret = setup_pps(avctx, gb, pps, sps);
+-    if (ret < 0)
+-        goto err;
++    if (!ps->no_tables) {
++        int64_t ctbs = sps->ctb_width * (int64_t)sps->ctb_height;
++
++        /* The tables go by the size of the picture. */
++        for (i = 0; i < FF_ARRAY_ELEMS(ps->pps_list); i++)
++            if (i != pps_id && ps->pps_list[i])
++                ctbs += ps->pps_list[i]->sps->ctb_width * (int64_t)ps->pps_list[i]->sps->ctb_height;
++        if (ctbs > MAX_PPS_CTBS) {
++            av_log(avctx, AV_LOG_ERROR, "Too many PPS for pictures of this size\n");
++            ret = AVERROR_INVALIDDATA;
++            goto err;
++        }
++
++        ret = setup_pps(avctx, gb, pps, sps);
++        if (ret < 0)
++            goto err;
++    }
+ 
+     if (get_bits_left(gb) < 0) {
+         av_log(avctx, AV_LOG_WARNING,
+diff --git a/libavcodec/hevc/ps.h b/libavcodec/hevc/ps.h
+index f5c5f81a..f960dc39 100644
+--- a/libavcodec/hevc/ps.h
++++ b/libavcodec/hevc/ps.h
+@@ -509,6 +509,7 @@ typedef struct HEVCParamSets {
+     const HEVCVPS *vps_list[HEVC_MAX_VPS_COUNT]; ///< RefStruct references
+     const HEVCSPS *sps_list[HEVC_MAX_SPS_COUNT]; ///< RefStruct references
+     const HEVCPPS *pps_list[HEVC_MAX_PPS_COUNT]; ///< RefStruct references
++    int no_tables; ///< set by the parser, which does not read what setup_pps() makes
+ } HEVCParamSets;
+ 
+ /**
+diff --git a/libavcodec/vorbisdec.c b/libavcodec/vorbisdec.c
+index aeea1b49..6c644cba 100644
+--- a/libavcodec/vorbisdec.c
++++ b/libavcodec/vorbisdec.c
+@@ -49,6 +49,7 @@
+ #define V_NB_BITS2 11
+ #define V_MAX_VLCS (1 << 16)
+ #define V_MAX_PARTITIONS (1 << 20)
++#define V_MAX_CODEVECTORS (1 << 22) ///< floats in all codebooks together. 20 bytes of a header can ask for 1 << 18
+ 
+ typedef struct vorbis_codebook {
+     uint8_t      dimensions;
+@@ -243,7 +244,7 @@ static void vorbis_free(vorbis_context *vc)
+ 
+ static int vorbis_parse_setup_hdr_codebooks(vorbis_context *vc)
+ {
+-    unsigned cb;
++    unsigned cb, codevectors = 0;
+     uint8_t  *tmp_vlc_bits  = NULL;
+     uint32_t *tmp_vlc_codes = NULL;
+     GetBitContext *gb = &vc->gb;
+@@ -387,6 +388,12 @@ static int vorbis_parse_setup_hdr_codebooks(vorbis_context *vc)
+             }
+ 
+ // Weed out unused vlcs and build codevector vector
++            codevectors += used_entries * codebook_setup->dimensions;
++            if (codevectors > V_MAX_CODEVECTORS) {
++                av_log(vc->avctx, AV_LOG_ERROR, " The codebooks are too large. \n");
++                ret = AVERROR_INVALIDDATA;
++                goto error;
++            }
+             if (used_entries) {
+                 codebook_setup->codevectors =
+                     av_calloc(used_entries, codebook_setup->dimensions *

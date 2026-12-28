@@ -986,6 +986,197 @@ static void case_a_picture_of_a_subtitle_has_a_limit(void)
     KC_EQ_INT(subtitle_width(codec, dvd, sizeof(dvd), 10000), 100);
 }
 
+/* The bits of a Vorbis header, the lowest one first. */
+static void put_low(uint8_t *out, int *bits, int count, unsigned value)
+{
+    for (int i = 0; i < count; i++, ++*bits) out[*bits / 8] |= (uint8_t)((value >> i & 1) << (*bits % 8));
+}
+
+/* The three headers of a Vorbis stream, as Matroska keeps them. Each codebook has 16384 vectors of 16 numbers. */
+static int put_vorbis_headers(uint8_t *out, int codebooks)
+{
+    uint8_t *setup;
+    int bits = 0, size, laced;
+    static const uint8_t first[] = { 1, 'v', 'o', 'r', 'b', 'i', 's', 0, 0, 0, 0, 1, 0x80, 0xBB, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                                     0, 0, 0, 0, 0xB8, 1 };
+    static const uint8_t second[] = { 3, 'v', 'o', 'r', 'b', 'i', 's', 0, 0, 0, 0, 0, 0, 0, 0, 1 };
+    out[0] = 2;
+    out[1] = sizeof(first);
+    out[2] = sizeof(second);
+    laced = 3;
+    memcpy(out + laced, first, sizeof(first));
+    memcpy(out + laced + sizeof(first), second, sizeof(second));
+    size = laced + (int)sizeof(first) + (int)sizeof(second);
+    setup = out + size;
+    memcpy(setup, "\5vorbis", 7);
+    bits = 56;
+    put_low(setup, &bits, 8, (unsigned)codebooks - 1);
+    for (int i = 0; i < codebooks; i++) {
+        put_low(setup, &bits, 24, 0x564342);
+        put_low(setup, &bits, 16, 16);
+        put_low(setup, &bits, 24, 16384);
+        put_low(setup, &bits, 1, 1);          /* the lengths of the codes in order: 16384 of 14 bits */
+        put_low(setup, &bits, 5, 13);
+        put_low(setup, &bits, 15, 16384);
+        put_low(setup, &bits, 4, 1);          /* each vector comes from one number */
+        put_low(setup, &bits, 32, 0);
+        put_low(setup, &bits, 32, 0);
+        put_low(setup, &bits, 6, 0);
+    }
+    put_low(setup, &bits, 22, 0);             /* a time transform */
+    put_low(setup, &bits, 6, 0);              /* a floor without partitions */
+    put_low(setup, &bits, 16, 1);
+    put_low(setup, &bits, 7, 0);
+    put_low(setup, &bits, 4, 7);
+    put_low(setup, &bits, 22, 0);             /* a residue */
+    put_low(setup, &bits, 32, 0);
+    put_low(setup, &bits, 16, 0);
+    put_low(setup, &bits, 24, 31);
+    put_low(setup, &bits, 18, 0);
+    put_low(setup, &bits, 32, 0);             /* a mapping and a mode */
+    put_low(setup, &bits, 32, 0);
+    put_low(setup, &bits, 32, 0);
+    put_low(setup, &bits, 2, 2);
+    return size + (bits + 7) / 8;
+}
+
+static void case_the_codebooks_of_vorbis_have_a_limit(void)
+{
+    static const struct { int codebooks, answer; } ways[] = { { 16, 0 }, { 17, AVERROR_INVALIDDATA } };
+    const AVCodec *codec = avcodec_find_decoder(AV_CODEC_ID_VORBIS);
+    if (!linked_tree_carries("0080-")) return;
+    KC_NOT_NULL(codec);
+    for (size_t way = 0; way < sizeof(ways) / sizeof(ways[0]); way++) {
+        AVCodecContext *c = avcodec_alloc_context3(codec);
+        KC_NOT_NULL(c);
+        kc_case("a Vorbis header with %d codebooks of 1 MB", ways[way].codebooks);
+        c->extradata = av_mallocz(1024 + AV_INPUT_BUFFER_PADDING_SIZE);
+        KC_NOT_NULL(c->extradata);
+        c->extradata_size = put_vorbis_headers(c->extradata, ways[way].codebooks);
+        KC_EQ_INT(avcodec_open2(c, codec, NULL), ways[way].answer);
+        avcodec_free_context(&c);
+    }
+}
+
+/* Parameter sets of HEVC for pictures of 4112x4096 in blocks of 16x16, with many sets for a picture, and the head of one
+   picture when that is asked. */
+static int put_hevc_sets(uint8_t *out, int sets, int with_picture)
+{
+    nal_unit vps = { 0 }, sps = { 0 }, slice = { 0 };
+    int size;
+    put(&vps, 32, 0x40010C01);
+    put(&vps, 16, 0xFFFF);
+    put(&vps, 32, 0x01600000);
+    put(&vps, 32, 0x00900000);
+    put(&vps, 32, 0x000000BA);
+    put(&vps, 15, 0x5604);         /* a buffer of two pictures, and nothing else */
+    size = end_nal(&vps, out);
+    put(&sps, 24, 0x420101);
+    put(&sps, 32, 0x01600000);
+    put(&sps, 32, 0x00900000);
+    put(&sps, 32, 0x000000BA);
+    put_ue(&sps, 0);
+    put_ue(&sps, 1);
+    put_ue(&sps, 4112);
+    put_ue(&sps, 4096);
+    put(&sps, 1, 0);
+    put_ue(&sps, 0);
+    put_ue(&sps, 0);
+    put_ue(&sps, 4);
+    put(&sps, 1, 1);
+    put_ue(&sps, 1);
+    put_ue(&sps, 0);
+    put_ue(&sps, 0);
+    put_ue(&sps, 0);               /* the smallest block has 8 pixels, the largest 16 */
+    put_ue(&sps, 1);
+    put_ue(&sps, 0);
+    put_ue(&sps, 2);
+    put_ue(&sps, 0);
+    put_ue(&sps, 0);
+    put(&sps, 4, 0);
+    put_ue(&sps, 0);
+    put(&sps, 5, 0);
+    size += end_nal(&sps, out + size);
+    for (int i = 0; i < sets; i++) {
+        nal_unit pps = { 0 };
+        put(&pps, 16, 0x4401);
+        put_ue(&pps, (unsigned)i);
+        put_ue(&pps, 0);
+        put(&pps, 7, 0);
+        put(&pps, 3, 7);           /* one reference picture in both lists, and the usual quantiser */
+        put(&pps, 3, 0);
+        put(&pps, 2, 3);
+        put(&pps, 10, 0);
+        put(&pps, 1, 1);
+        put(&pps, 2, 0);
+        size += end_nal(&pps, out + size);
+    }
+    if (with_picture) {
+        put(&slice, 16, 0x2601);
+        put(&slice, 2, 2);
+        put_ue(&slice, (unsigned)sets - 1);
+        put_ue(&slice, 2);
+        put(&slice, 32, 0x55555555);
+        size += end_nal(&slice, out + size);
+    }
+    return size;
+}
+
+static void case_the_picture_sets_of_hevc_have_a_limit(void)
+{
+    static const struct { int sets, answer; } ways[] = { { 63, AVERROR(EAGAIN) }, { 64, AVERROR_INVALIDDATA } };
+    const AVCodec *codec = avcodec_find_decoder(AV_CODEC_ID_HEVC);
+    if (!linked_tree_carries("0080-")) return;
+    KC_NOT_NULL(codec);
+    for (size_t way = 0; way < sizeof(ways) / sizeof(ways[0]); way++) {
+        AVCodecContext *c = avcodec_alloc_context3(codec);
+        AVPacket *p = av_packet_alloc();
+        AVFrame *f = av_frame_alloc();
+        int answer;
+        KC_NOT_NULL(c);
+        KC_NOT_NULL(p);
+        KC_NOT_NULL(f);
+        kc_case("%d HEVC sets for pictures of 65792 blocks", ways[way].sets);
+        c->err_recognition = AV_EF_EXPLODE;
+        KC_EQ_INT(avcodec_open2(c, codec, NULL), 0);
+        KC_EQ_INT(av_new_packet(p, 4096), 0);
+        av_shrink_packet(p, put_hevc_sets(p->data, ways[way].sets, 0));
+        answer = avcodec_send_packet(c, p);
+        if (answer >= 0) answer = avcodec_receive_frame(c, f);
+        KC_EQ_INT(answer, ways[way].answer);
+        av_frame_free(&f);
+        av_packet_free(&p);
+        avcodec_free_context(&c);
+    }
+}
+
+/* The parsers of H.264 and HEVC made the tables of every set, which only a decoder reads. */
+static void case_a_parser_takes_little_memory(void)
+{
+    static const struct { const char *name; enum AVCodecID id; int width; } ways[] = {
+        { "H.264", AV_CODEC_ID_H264, 1024 },
+        { "HEVC", AV_CODEC_ID_HEVC, 4112 },
+    };
+    if (!linked_tree_carries("0080-")) return;
+    for (size_t way = 0; way < sizeof(ways) / sizeof(ways[0]); way++) {
+        AVCodecParserContext *parser = av_parser_init(ways[way].id);
+        AVCodecContext *c = avcodec_alloc_context3(NULL);
+        uint8_t data[1024 + AV_INPUT_BUFFER_PADDING_SIZE] = { 0 }, *out;
+        int size = way ? put_hevc_sets(data, 1, 1) : put_picture(data, 0, 1024, 1), out_size;
+        KC_NOT_NULL(parser);
+        KC_NOT_NULL(c);
+        kc_case("the parser of %s reads a picture with allocations of 64 KB at most", ways[way].name);
+        parser->flags |= PARSER_FLAG_COMPLETE_FRAMES;
+        av_max_alloc(64 << 10);
+        av_parser_parse2(parser, c, &out, &out_size, data, size, 0, 0, 0);
+        av_max_alloc(INT_MAX);
+        KC_EQ_INT(parser->width, ways[way].width);
+        KC_EQ_INT(parser->key_frame, 1);
+        av_parser_close(parser);
+        avcodec_free_context(&c);
+    }
+}
+
 int main(void)
 {
     kc_suite_begin("test_media_repairs");
@@ -1014,5 +1205,8 @@ int main(void)
     case_a_filter_with_the_most_inputs_keeps_their_order();
     case_the_decoders_of_the_analysis_share_a_limit();
     case_a_picture_of_a_subtitle_has_a_limit();
+    case_the_codebooks_of_vorbis_have_a_limit();
+    case_the_picture_sets_of_hevc_have_a_limit();
+    case_a_parser_takes_little_memory();
     return kc_suite_end();
 }
