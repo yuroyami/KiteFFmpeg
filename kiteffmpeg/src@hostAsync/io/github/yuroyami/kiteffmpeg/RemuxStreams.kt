@@ -299,9 +299,18 @@ private class HeaderTrial(
                 } else {
                     emptyMap()
                 }
-                // The one packet of such a track lasts as long as the film it is from, and AVI would state that length.
-                val timecodes = { track: StreamInfo, _: CodecId -> if (name == "avi" && track.isTimecode) "an AVI has no place for a track of timecodes" else null }
-                return HeaderTrial(blurayForm + withoutSecondPass(output.options), timecodes) { name }
+                val losesCover = (name == "mp4" || name == "ipod") && coverFormOf(name, output.options) == null
+                val refusalOf = { track: StreamInfo, _: CodecId ->
+                    when {
+                        // The one packet of such a track lasts as long as the film it is from, and AVI would state that length.
+                        name == "avi" && track.isTimecode -> "an AVI has no place for a track of timecodes"
+                        // FFmpeg takes the cover and writes nothing of it.
+                        losesCover && track.disposition.attachedPicture && !track.disposition.timedThumbnails ->
+                            "an MP4 whose index goes out before the media has no place for a cover picture"
+                        else -> null
+                    }
+                }
+                return HeaderTrial(blurayForm + withoutSecondPass(output.options), refusalOf) { name }
             } finally {
                 muxer.free()
             }

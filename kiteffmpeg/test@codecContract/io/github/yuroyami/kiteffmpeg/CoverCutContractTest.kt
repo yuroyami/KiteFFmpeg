@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
+import io.github.yuroyami.kiteffmpeg.dsl.Mp4Layout
+import io.github.yuroyami.kiteffmpeg.dsl.MuxOptions
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
@@ -34,6 +36,27 @@ class CoverCutContractTest {
         extension, "-f", "lavfi", "-i", "sine=r=48000:d=6", "-i", cover("red"), "-i", cover("blue"), "-map", "0", "-map", "1", "-map", "2",
         "-c:a", codec, "-c:v", "copy", "-disposition:v", "attached_pic",
     )
+
+    /** The index of such a file goes out before the picture could be in it, and nothing said that the picture was lost. */
+    @Test
+    fun aFragmentedMp4SaysThatItLeavesTheCoverOut() {
+        val input = song("m4a", "aac")
+        for ((layout, kept) in listOf(Mp4Layout.Fragmented to 0, Mp4Layout.CrashSafe to 2, null to 2)) for (extension in listOf("m4a", "mp4")) for (several in listOf(false, true)) {
+            val output = path(extension)
+            val told = mutableListOf<LeftOutStream>()
+            runBlocking {
+                val into = MediaOutput.path(output, MuxOptions(layout))
+                if (several) Remuxer.remux(listOf(RemuxInput(input)), into, onStreamLeftOut = told::add) else Remuxer.remux(MediaInput.path(input), into, onStreamLeftOut = told::add)
+            }
+            assertEquals(2 - kept, told.size, "$layout, $extension: $told")
+            assertTrue(told.all { it.stream.isPicture && "cover" in it.reason }, "$told")
+            val covers = MediaSource.open(output).use { source -> source.streams.filter { it.isPicture }.map { source.withStream(it) { cover -> cover.coverBytes() } } }
+            assertEquals(kept, covers.count { it != null }, "$layout, $extension")
+            val cut = path("m4a")
+            runBlocking { Remuxer.remux(output, cut, startMicros = 1_500_000L, endMicros = 4_000_000L) }
+            assertStartsAtZero(cut, "a cut of $layout, $extension", MediaType.Audio, 2_500_000L)
+        }
+    }
 
     private val filmed = arrayOf("-f", "lavfi", "-i", "testsrc2=s=160x120:r=25:d=6", "-f", "lavfi", "-i", "sine=r=48000:d=6")
     private val encoded = arrayOf("-c:v:0", "mpeg4", "-g:v:0", "25", "-bf:v:0", "2", "-c:a", "aac")
