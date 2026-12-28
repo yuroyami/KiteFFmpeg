@@ -410,6 +410,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   input raise the limits.
 - An HLS playlist defines 256 variables at most (GHSA-f3gc-r3ch-8qfq). Each one was compared with all others, so a playlist with 100,000
   of them held the thread for a minute.
+- The libass chain that KitePlayer embeds carries twelve memory fixes that libass published after 0.17.5, among them the six of
+  GHSA-hg89-x4rj-w99x. No KiteFFmpeg artifact has libass.
 
 ## [0.9.0] - 2026-12-24
 

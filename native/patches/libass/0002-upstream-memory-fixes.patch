@@ -1,0 +1,269 @@
+Carry upstream's memory fixes that no release of libass has yet.
+
+libass repaired these faults on its master branch after 0.17.5, the newest release and the one that the build pins. Hostile subtitles or
+fonts, a feature that is switched on again and a failed allocation could write outside a buffer, free memory twice or leave memory
+unwritten that is read afterwards.
+
+Each commit is in libass' own repository, https://github.com/libass/libass, under libass' ISC licence, and the copyright stays with its
+author. They are taken as they are. Delete this patch when the pin moves to a release that has them all:
+
+fe25f50686b1 ass: guard against size overflow in ass_read_memory copy (Zibran Khan)
+d4fa71042524 ass: fix out-of-bounds write in sub_recode on empty input (Zibran Khan)
+1f0f8e344b30 ass: guard against size overflow when growing sub_recode buffer (Zibran Khan)
+be773a5a24dc shaper: fix double free in get_reference_table (Zibran Khan)
+587bec52029c fontselect: fix double free of embedded font data on add failure (Zibran Khan)
+e8d515ae1b70 ass_render: Reject invalid video rectangles when rendering (rcombs)
+0268dc387561 shaper: track btypes size separately to fix heap overflow (Zibran Khan)
+821d4fb2c0ba render: only raise array capacity after realloc succeeds (Zibran Khan)
+a19eff6c8b5c fontselect: check font_infos realloc in ass_font_provider_add_font (Zibran Khan)
+bcfd58d07314 fontselect: fix invalid free of PostScript name on get_font_info failure (Zibran Khan)
+4f81505788fa coretext: fix unterminated buffer from cfstr2buf (Zibran Khan)
+dc5940a5f19b font: report short reads to FreeType in the stream callback (Zibran Khan)
+
+Applied by BuildAssChainTask and BuildAssChainWasmTask before configure, after 0001.
+
+diff --git a/libass/ass.c b/libass/ass.c
+index b9ce811..4162dce 100644
+--- a/libass/ass.c
++++ b/libass/ass.c
+@@ -1433,7 +1433,7 @@ static char *sub_recode(ASS_Library *library, char *data, size_t size,
+ {
+     iconv_t icdsc;
+     char *tocp = "UTF-8";
+-    char *outbuf;
++    char *outbuf = NULL;
+     assert(codepage);
+ 
+     if ((icdsc = iconv_open(tocp, codepage)) != (iconv_t) (-1)) {
+@@ -1443,10 +1443,13 @@ static char *sub_recode(ASS_Library *library, char *data, size_t size,
+         return NULL;
+     }
+ 
++    if (size == SIZE_MAX)
++        goto out;
++
+     {
+-        size_t osize = size;
++        size_t osize = size + 1;
+         size_t ileft = size;
+-        size_t oleft = size - 1;
++        size_t oleft = size;
+         char *ip;
+         char *op;
+         size_t rc;
+@@ -1468,7 +1471,9 @@ static char *sub_recode(ASS_Library *library, char *data, size_t size,
+             if (rc == (size_t) (-1)) {
+                 if (errno == E2BIG) {
+                     size_t offset = op - outbuf;
+-                    char *nbuf = realloc(outbuf, osize + size);
++                    char *nbuf = NULL;
++                    if (size <= SIZE_MAX - osize)
++                        nbuf = realloc(outbuf, osize + size);
+                     if (!nbuf) {
+                         free(outbuf);
+                         outbuf = 0;
+@@ -1615,6 +1620,8 @@ ASS_Track *ass_read_memory(ASS_Library *library, char *buf,
+     }
+ #endif
+     if (!copied) {
++        if (bufsize == SIZE_MAX)
++            return 0;
+         char *newbuf = malloc(bufsize + 1);
+         if (!newbuf)
+             return 0;
+diff --git a/libass/ass_coretext.c b/libass/ass_coretext.c
+index 030ff8e..cf2d5bd 100644
+--- a/libass/ass_coretext.c
++++ b/libass/ass_coretext.c
+@@ -57,9 +57,18 @@ static char *cfstr2buf(CFStringRef string)
+     } else {
+         size_t len = CFStringGetLength(string);
+         CFIndex buf_len = CFStringGetMaximumSizeForEncoding(len, encoding);
++        if (buf_len < 0)
++            return NULL;
++        // CFStringGetMaximumSizeForEncoding excludes the terminating NUL,
++        // which must still fit into the buffer given to CFStringGetCString
++        buf_len++;
+         char *buf = malloc(buf_len);
+-        if (buf)
+-            CFStringGetCString(string, buf, buf_len, encoding);
++        if (!buf)
++            return NULL;
++        if (!CFStringGetCString(string, buf, buf_len, encoding)) {
++            free(buf);
++            return NULL;
++        }
+         return buf;
+     }
+ }
+diff --git a/libass/ass_font.c b/libass/ass_font.c
+index aa12ca1..b503669 100644
+--- a/libass/ass_font.c
++++ b/libass/ass_font.c
+@@ -376,8 +376,10 @@ read_stream_font(FT_Stream stream, unsigned long offset, unsigned char *buffer,
+ {
+     ASS_FontStream *font = (ASS_FontStream *)stream->descriptor.pointer;
+ 
+-    font->func(font->priv, buffer, offset, count);
+-    return count;
++    // FreeType passes count == 0 to seek; zero signals success there
++    if (!count)
++        return 0;
++    return font->func(font->priv, buffer, offset, count);
+ }
+ 
+ static void
+diff --git a/libass/ass_fontselect.c b/libass/ass_fontselect.c
+index e2b0607..f371aa3 100644
+--- a/libass/ass_fontselect.c
++++ b/libass/ass_fontselect.c
+@@ -346,6 +346,7 @@ error:
+ 
+     info->families = info->fullnames = NULL;
+     info->n_family = info->n_fullname = 0;
++    info->postscript_name = NULL;
+ 
+     return false;
+ }
+@@ -448,9 +449,12 @@ ass_font_provider_add_font(ASS_FontProvider *provider,
+ 
+     // check size
+     if (selector->n_font >= selector->alloc_font) {
+-        selector->alloc_font = FFMAX(1, 2 * selector->alloc_font);
+-        selector->font_infos = realloc(selector->font_infos,
+-                selector->alloc_font * sizeof(ASS_FontInfo));
++        if (selector->alloc_font > INT_MAX / 2)
++            goto error;
++        int alloc_font = FFMAX(1, 2 * selector->alloc_font);
++        if (!ASS_REALLOC_ARRAY(selector->font_infos, alloc_font))
++            goto error;
++        selector->alloc_font = alloc_font;
+     }
+ 
+     // copy over metadata
+@@ -1047,7 +1051,6 @@ static void process_fontdata(ASS_FontProvider *priv, int idx)
+         if (!ass_font_provider_add_font(priv, &info, NULL, face_index, ft)) {
+             ass_msg(library, MSGL_WARN, "Failed to add embedded font '%s'",
+                     name);
+-            free(ft);
+         }
+ 
+         free_font_info(&info);
+diff --git a/libass/ass_render.c b/libass/ass_render.c
+index 18f856a..3647107 100644
+--- a/libass/ass_render.c
++++ b/libass/ass_render.c
+@@ -1772,8 +1772,9 @@ wrap_lines_naive(RenderContext *state, double max_text_width, char *unibrks)
+                 // Try to raise the maximum number of lines
+                 bool success = false;
+                 if (text_info->max_lines <= INT_MAX / 2) {
+-                    text_info->max_lines *= 2;
+-                    success = ASS_REALLOC_ARRAY(text_info->lines, text_info->max_lines);
++                    success = ASS_REALLOC_ARRAY(text_info->lines, 2 * text_info->max_lines);
++                    if (success)
++                        text_info->max_lines *= 2;
+                 }
+                 // If realloc fails it's screwed and due to error-info not propagating (FIXME),
+                 // the best we can do is to avoid UB by discarding the previous break
+@@ -3051,6 +3052,9 @@ ass_start_frame(ASS_Renderer *render_priv, ASS_Track *track,
+         && !render_priv->settings.frame_height)
+         return false;               // library not initialized
+ 
++    if (!render_priv->frame_content_width || !render_priv->frame_content_height)
++        return false;               // invalid video rectangle
++
+     if (!render_priv->fontselect)
+         return false;
+ 
+@@ -3384,10 +3388,12 @@ ASS_Image *ass_render_frame(ASS_Renderer *priv, ASS_Track *track,
+         if ((event->Start <= now)
+             && (now < (event->Start + event->Duration))) {
+             if (cnt >= priv->eimg_size) {
+-                priv->eimg_size += 100;
+-                priv->eimg =
+-                    realloc(priv->eimg,
+-                            priv->eimg_size * sizeof(EventImages));
++                if (priv->eimg_size > INT_MAX / 2)
++                    break;
++                int eimg_size = FFMAX(100, 2 * priv->eimg_size);
++                if (!ASS_REALLOC_ARRAY(priv->eimg, eimg_size))
++                    break;
++                priv->eimg_size = eimg_size;
+             }
+             if (ass_render_event(&priv->state, event, priv->eimg + cnt))
+                 cnt++;
+diff --git a/libass/ass_render_api.c b/libass/ass_render_api.c
+index ee1620a..bd7e923 100644
+--- a/libass/ass_render_api.c
++++ b/libass/ass_render_api.c
+@@ -37,10 +37,15 @@ static void ass_reconfigure(ASS_Renderer *priv)
+ 
+     priv->width = settings->frame_width;
+     priv->height = settings->frame_height;
+-    priv->frame_content_width = settings->frame_width - settings->left_margin -
+-        settings->right_margin;
+-    priv->frame_content_height = settings->frame_height - settings->top_margin -
+-        settings->bottom_margin;
++    long long content_width = (long long) settings->frame_width -
++        settings->left_margin - settings->right_margin;
++    long long content_height = (long long) settings->frame_height -
++        settings->top_margin - settings->bottom_margin;
++    if (content_width <= 0 || content_width > INT_MAX ||
++        content_height <= 0 || content_height > INT_MAX)
++        content_width = content_height = 0;
++    priv->frame_content_width = content_width;
++    priv->frame_content_height = content_height;
+     priv->fit_width =
+         (long long) priv->frame_content_width * priv->height >=
+         (long long) priv->frame_content_height * priv->width ?
+diff --git a/libass/ass_shaper.c b/libass/ass_shaper.c
+index d733d5d..fc4a3d5 100644
+--- a/libass/ass_shaper.c
++++ b/libass/ass_shaper.c
+@@ -71,6 +71,7 @@ struct ass_shaper {
+ 
+ #ifdef USE_FRIBIDI_EX_API
+     FriBidiBracketType *btypes;
++    int n_btypes;
+     bool bidi_brackets;
+ #endif
+ 
+@@ -101,14 +102,21 @@ static bool check_codepoint_allocations(ASS_Shaper *shaper, size_t new_size)
+ {
+     if (new_size > shaper->n_codepoints) {
+         if (!ASS_REALLOC_ARRAY(shaper->ctypes, new_size) ||
+-#ifdef USE_FRIBIDI_EX_API
+-            (shaper->bidi_brackets && !ASS_REALLOC_ARRAY(shaper->btypes, new_size)) ||
+-#endif
+             !ASS_REALLOC_ARRAY(shaper->emblevels, new_size) ||
+             !ASS_REALLOC_ARRAY(shaper->cmap, new_size))
+             return false;
+         shaper->n_codepoints = new_size;
+     }
++#ifdef USE_FRIBIDI_EX_API
++    // btypes is only grown while bracket matching is enabled, so it must
++    // track its own size: n_codepoints can have advanced past it during
++    // frames rendered with the feature off.
++    if (shaper->bidi_brackets && new_size > shaper->n_btypes) {
++        if (!ASS_REALLOC_ARRAY(shaper->btypes, new_size))
++            return false;
++        shaper->n_btypes = new_size;
++    }
++#endif
+     return true;
+ }
+ 
+@@ -291,11 +299,8 @@ get_reference_table(hb_face_t *hbface, hb_tag_t tag, void *font_data)
+     return NULL;
+   }
+ 
+-  hb_blob_t *blob = hb_blob_create(buf, len, HB_MEMORY_MODE_WRITABLE, buf, free);
+-  if (len > 0 && hb_blob_is_immutable(blob))
+-      free(buf);
+-
+-  return blob;
++  // HarfBuzz frees buf itself if the blob cannot be created
++  return hb_blob_create(buf, len, HB_MEMORY_MODE_WRITABLE, buf, free);
+ }
+ 
+ static hb_bool_t
