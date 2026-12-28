@@ -23,7 +23,7 @@ internal class RemuxReport(private val sources: List<MediaSource>) {
  * The copy of one input of a remux: which of its packets go into the output, up to the end of its cut.
  *
  * @param outputs what writes the packets of each stream, by its index, and answers whether the output got one.
- * @param landed whether the source stands where a seek to [startMicros] put it. Otherwise it stands at its first byte.
+ * @param landing the seek to [startMicros] that put the source where it stands, or null when it stands at its first byte.
  * @param placedMicros how far the clock of [report] is ahead of the start of this input's content.
  * @param trimsBefore what ends by then is left out, because the start of an input without a picture need not wait for a
  *                    keyframe: see [soundStartsAt].
@@ -36,7 +36,7 @@ internal class InputCopy(
     private val startMicros: Long,
     private val endMicros: Long,
     private val outputs: Map<Int, (PacketHandle) -> Boolean>,
-    private val landed: Boolean,
+    private val landing: Landing?,
     private val report: RemuxReport,
     private val placedMicros: Long = 0L,
     private val trimsBefore: Long = Long.MIN_VALUE,
@@ -47,7 +47,7 @@ internal class InputCopy(
     private val cut = CutEnd.of(selected, endMicros)
     private val picture = selected.leadingPicture?.index
     private val progress = InputProgress.of(source, selected, startMicros, endMicros)
-    private val fromFirstByte = CopyFromFirstByte(picture, startMicros) { packet, stream, time -> leadIn.accept(packet, stream, time) }
+    private val fromFirstByte = CopyFromFirstByte(selected.movingPictures.map { it.index }, startMicros) { packet, stream, time -> leadIn.accept(packet, stream, time) }
 
     /** One for each stream of moving pictures, by its index. */
     private val evenEnds = if (endMicros == Long.MAX_VALUE) emptyMap() else {
@@ -56,13 +56,16 @@ internal class InputCopy(
 
     private val soundSays = LatestSoundHeaders()
 
-    private val untilReached = reach?.takeIf { landed || picture == null }?.let { HeldUntilReached(it, ::write) }
+    private val untilReached = reach?.takeIf { landing != null || picture == null }?.let { HeldUntilReached(it, ::write) }
 
     /** The streams of which something is in the output. Their clock may start again from there on. */
     private val begun = HashSet<Int>()
 
-    private val leadIn = LeadIn(picture, startMicros) { packet, stream, time ->
-        untilReached?.accept(packet, stream, time) ?: write(packet, stream, time)
+    /** Made for the first packet, because what is read from the first byte tells only then which track leads. */
+    private val leadIn: LeadIn by lazy {
+        LeadIn(if (landing != null) landing.leadingOf(selected)?.index else fromFirstByte.leading, startMicros) { packet, stream, time ->
+            untilReached?.accept(packet, stream, time) ?: write(packet, stream, time)
+        }
     }
 
     /** How much of this input is read, from 0.0 to 1.0, or null when nothing states its length. */
@@ -74,7 +77,7 @@ internal class InputCopy(
         soundSays.remind(packet, stream)
         reach?.note(stream, time.shows, rescaleQ(packet.duration, stream.timeBase, Rational.Microseconds))
         when {
-            landed -> leadIn.accept(packet, stream, time)
+            landing != null -> leadIn.accept(packet, stream, time)
             picture != null -> fromFirstByte.accept(packet, stream, time)
             // Sound starts anywhere, so what comes before the cut need not wait for it.
             stream.type == MediaType.Subtitle || !isBeforeStart(packet, stream, time.shows) -> leadIn.accept(packet, stream, time)
@@ -140,9 +143,13 @@ internal class InputCopy(
     }
 }
 
+/** Those of these streams whose pictures move. */
+internal val List<StreamInfo>.movingPictures: List<StreamInfo>
+    get() = filter { it.type == MediaType.Video && !it.disposition.attachedPicture }
+
 /** The first of these streams whose pictures move, or null. */
 internal val List<StreamInfo>.leadingPicture: StreamInfo?
-    get() = firstOrNull { it.type == MediaType.Video && !it.disposition.attachedPicture }
+    get() = movingPictures.firstOrNull()
 
 /** What a run reports each time it wrote a hundred packets more, with the [fraction] that is done then. */
 internal fun reporting(report: RemuxReport, publish: ((RemuxProgress) -> Unit)?, fraction: () -> Double?): () -> Unit = {

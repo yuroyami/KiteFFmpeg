@@ -95,19 +95,25 @@ private val MediaSource.countsFromSeek: Boolean
 /** Whether this is a file of subtitles. It is in memory since the open, and refuses a seek before its first line. */
 private val MediaSource.isLinesOnly: Boolean get() = streams.all { it.type == MediaType.Subtitle }
 
+/** A seek that put the read at a keyframe. The tracks of pictures [without] one there did not lead it. */
+internal class Landing(private val without: List<Int> = emptyList()) {
+    /** The stream of [selected] whose pictures start the copy, or null when none does. */
+    fun leadingOf(selected: List<StreamInfo>): StreamInfo? = selected.filter { it.index !in without }.leadingPicture
+}
+
 /**
  * [seekOrRewindMicros] to the start of a cut of which [copied] are copied. [aimMicros] lies before [startMicros] when
  * the read has to begin earlier. An input that refuses a seek past its end, as HLS does, fails as every other one (#592).
  *
- * An input that cannot seek is read from its first byte. FFmpeg answers some seeks there with success, and stands
- * anywhere afterwards. The same goes for one whose times would be wrong behind a seek.
+ * An input that cannot seek is read from its first byte, and the answer is null. FFmpeg answers some seeks there with
+ * success, and stands anywhere afterwards. The same goes for one whose times would be wrong behind a seek.
  */
-internal fun MediaSource.seekToCut(startMicros: Long, inputName: String, copied: List<StreamInfo>, aimMicros: Long = startMicros): Boolean = try {
+internal fun MediaSource.seekToCut(startMicros: Long, inputName: String, copied: List<StreamInfo>, aimMicros: Long = startMicros): Landing? = try {
     // Before the seek, which reads the first packets.
     if (copied.copiesPictures) fillTimes()
     // What comes too early is left out, but only where no keyframe comes first.
     val early = if (copied.isNotEmpty() && copied.leadingPicture == null && formatName !in EXACT_SEEK) LATE_LANDING_MICROS else 0L
-    if (isSeekable && !countsFromSeek && !isLinesOnly) seekOrRewindMicros((aimMicros - early).coerceAtLeast(0L), referenceFor(copied)) else false
+    if (isSeekable && !countsFromSeek && !isLinesOnly) landAt((aimMicros - early).coerceAtLeast(0L), referencesFor(copied)) else null
 } catch (refusal: FFmpegException) {
     val end = durationMicros
     if (refusal.error is FFmpegError.SeekRefused && end != null && startMicros >= end) throw startsPastEnd(startMicros, inputName, end)
@@ -115,13 +121,27 @@ internal fun MediaSource.seekToCut(startMicros: Long, inputName: String, copied:
 }
 
 /**
- * The stream whose keyframes a seek for a copy of [copied] goes by, or -1 for the one that FFmpeg picks. It picks the largest
- * picture, which is not always the one that is copied. HLS starts every segment with a keyframe, and seeks by segments.
+ * Seeks to [micros] by the first of [references] that has a keyframe there, and at last by the stream that FFmpeg picks. A
+ * file can declare a track of pictures and give it none, and no seek goes by that one.
  */
-private fun MediaSource.referenceFor(copied: List<StreamInfo>): Int {
-    val pictures = streams.count { it.type == MediaType.Video && !it.disposition.attachedPicture }
-    return copied.leadingPicture?.index?.takeIf { pictures > 1 && "hls" !in formatName.split(',') } ?: -1
+private fun MediaSource.landAt(micros: Long, references: List<Int>): Landing? {
+    for ((at, reference) in references.withIndex()) {
+        try {
+            if (seekOrRewindMicros(micros, reference)) return Landing(references.take(at))
+        } catch (refusal: FFmpegException) {
+            // An MP4 file has no way back to its first byte.
+            if (refusal.error !is FFmpegError.SeekRefused) throw refusal
+        }
+    }
+    return if (seekOrRewindMicros(micros)) Landing(references) else null
 }
+
+/**
+ * The streams whose keyframes a seek for a copy of [copied] goes by. FFmpeg picks the first one that gave a picture at the
+ * open, which is not always one that is copied. HLS starts every segment with a keyframe, and seeks by segments.
+ */
+private fun MediaSource.referencesFor(copied: List<StreamInfo>): List<Int> =
+    if (countMovingPictures(null) > 1 && "hls" !in formatName.split(',')) copied.movingPictures.map { it.index } else emptyList()
 
 /**
  * Has a stream say its sample rate whose sound begins after the open has looked. MPEG-TS states it only in the
@@ -148,7 +168,7 @@ internal fun MediaSource.learnLateSound(streams: List<StreamInfo>) {
  * raw AAC file is a guess, and can be eight times too long. For an input that is read after the output is opened. The caller seeks afterwards.
  */
 internal suspend fun MediaSource.requireContentAt(startMicros: Long, inputName: String, streams: List<StreamInfo>) {
-    if (startMicros <= 0L || !seekToCut(startMicros, inputName, streams)) return
+    if (startMicros <= 0L || seekToCut(startMicros, inputName, streams) == null) return
     val reach = CutReach.of(this, streams, startMicros, inputName)
     val times = CopyTimes(this)
     demux(

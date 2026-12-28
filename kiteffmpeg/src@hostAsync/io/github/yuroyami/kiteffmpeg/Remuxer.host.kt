@@ -289,7 +289,7 @@ public actual object Remuxer {
         input.open().use { source ->
             val choice = RemuxChoice.of(source, input.name, streamIndices, replacesTimecode = source.countMovingPictures(streamIndices) > 1 || startMicros > 0 || metadata.timecodeText != null)
             // Before the choice of the streams, which asks what each of them is.
-            val landed = startMicros <= 0 || source.seekToCut(startMicros, input.name, choice.wanted, aimMicros = (choice.wanted.soundStartsAt(startMicros, isAlone = true) ?: startMicros).coerceAtLeast(0L))
+            val landing = if (startMicros <= 0) Landing() else source.seekToCut(startMicros, input.name, choice.wanted, aimMicros = (choice.wanted.soundStartsAt(startMicros, isAlone = true) ?: startMicros).coerceAtLeast(0L))
             if (startMicros <= 0) source.learnLateSound(choice.wanted)
             val streams = RemuxStreams.of(listOf(choice), output)
             val selected = streams.copied.map { it.stream }
@@ -306,7 +306,7 @@ public actual object Remuxer {
                 val times = CopyTimes(source)
                 lateinit var copy: InputCopy
                 copy = InputCopy(
-                    source, selected, startMicros, endMicros, copies.mapValues { it.value::writeCopyPacket }, landed, report,
+                    source, selected, startMicros, endMicros, copies.mapValues { it.value::writeCopyPacket }, landing, report,
                     trimsBefore = selected.soundStartsAt(startMicros, isAlone = true) ?: Long.MIN_VALUE,
                     reach = CutReach.of(source, selected, startMicros, input.name),
                     afterWrite = reporting(report, publish) { copy.fraction },

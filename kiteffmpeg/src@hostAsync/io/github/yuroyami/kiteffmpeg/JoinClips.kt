@@ -30,21 +30,21 @@ internal suspend fun joinClips(
         currentCoroutineContext().ensureActive()
         val cut = inputs[number]
         val streams = clips[number]
-        if (cut.startMicros > 0) source.requireSeekTo(cut.startMicros, number, streams)
+        val landing = if (cut.startMicros > 0) source.requireSeekTo(cut.startMicros, number, streams) else Landing()
         if (number > 0) {
             sink.finishClip()
             copies = copies.mapIndexed { at, before -> sink.continueCopy(before, source, streams[at], clips[0][at].takeIf { joined.mixed[at] }) }
         }
         if (cut.startMicros > 0) copies.forEach(CopyStream::startsAtCut)
         readingAhead(interrupt) {
-            val clip = ClipPackets(PacketsAhead(this, source, streams, startsInside = cut.startMicros > 0), streams, copies, cut.startMicros, followsAnother = number > 0)
+            val clip = ClipPackets(PacketsAhead(this, source, streams, startsInside = cut.startMicros > 0), streams, landing.leadingOf(streams), copies, cut.startMicros, followsAnother = number > 0)
             try {
                 clip.readStart()
                 val placed = if (number == 0) 0L else sink.placeClip(source, streams, copies, clip) + sink.originMicros - sources[0].startTimeMicros
                 val outputs = streams.indices.associate { at -> streams[at].index to { packet: PacketHandle -> namingClip(number, streams, copies, at) { copies[at].writeCopyPacket(packet) } } }
                 lateinit var copy: InputCopy
                 copy = InputCopy(
-                    source, streams, cut.startMicros, cut.endMicros, outputs, landed = true, report, placed,
+                    source, streams, cut.startMicros, cut.endMicros, outputs, landing, report, placed,
                     trimsBefore = streams.soundStartsAt(cut.startMicros, isAlone = false) ?: Long.MIN_VALUE,
                     reach = CutReach.of(source, streams, cut.startMicros, "input $number"),
                     afterWrite = reporting(report, publish) { joinedFraction(lengths, number, copy.fraction) },
@@ -91,8 +91,9 @@ internal fun MediaSource.cutLengthMicros(startMicros: Long, endMicros: Long): Lo
  * A film that starts inside a stream which has no way to go there by time would start anywhere, so it is refused. Sound
  * is read from its first byte then.
  */
-private fun MediaSource.requireSeekTo(micros: Long, number: Int, streams: List<StreamInfo>) {
-    if (seekToCut(micros, "input $number", streams) || streams.leadingPicture == null) return
+private fun MediaSource.requireSeekTo(micros: Long, number: Int, streams: List<StreamInfo>): Landing {
+    val landing = seekToCut(micros, "input $number", streams)
+    if (landing != null || streams.leadingPicture == null) return landing ?: Landing()
     throw FFmpegException(
         FFmpegError.SeekRefused(
             FFmpegError.KC_SEEK_REFUSED,
@@ -112,6 +113,7 @@ private class SoundStart(val shownMicros: Long, val hidden: Long)
 private class ClipPackets(
     private val packets: PacketsAhead,
     private val streams: List<StreamInfo>,
+    private val leading: StreamInfo?,
     private val copies: List<CopyStream>,
     private val startMicros: Long,
     private val followsAnother: Boolean,
@@ -124,7 +126,6 @@ private class ClipPackets(
 
     /** Where the sound of each stream starts, by the stream's index. */
     val sounds = HashMap<Int, SoundStart>()
-    private val leading = streams.leadingPicture
     private var pictureCame = false
     private var pictureMicros: Long? = null
     /** Before the first picture shows, no sound is kept. A clip without one starts on its time. */

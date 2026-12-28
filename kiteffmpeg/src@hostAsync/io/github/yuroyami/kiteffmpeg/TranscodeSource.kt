@@ -71,7 +71,7 @@ internal fun MediaSource.toRelativeMicros(timestamp: Long, timeBase: Rational): 
  * as real content.
  */
 internal fun MediaSource.seekForDecode(micros: Long, inputName: String, stream: StreamInfo?, prerollMicros: Long): Boolean =
-    seekToCut(micros, inputName, emptyList(), (micros - prerollMicros - decodeSeekBackoffMicros(streams, stream)).coerceAtLeast(0L))
+    seekToCut(micros, inputName, emptyList(), (micros - prerollMicros - decodeSeekBackoffMicros(streams, stream)).coerceAtLeast(0L)) != null
 
 /**
  * An owned copy that presents at [pts], counted in [timeBase], for a frame a constant-rate output

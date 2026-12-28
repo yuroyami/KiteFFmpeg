@@ -219,9 +219,9 @@ internal fun seekToStart(source: MediaSource, inputName: String, runs: List<Pair
         // A copied video stream deliberately keeps EVERY packet from the landing keyframe onwards,
         // so seeking extra-early would put that pre-roll in the output as real content. Take the
         // exact keyframe seek and its documented keyframe snap.
-        source.seekToCut(startMicros, inputName, copied)
+        source.seekToCut(startMicros, inputName, copied) != null
     } else if (video == null && runs.any { (request, _) -> request.audioCopy }) {
-        source.seekToCut(startMicros, inputName, runs.flatMap { (_, streams) -> streams.audio }, (startMicros - preroll).coerceAtLeast(0L))
+        source.seekToCut(startMicros, inputName, runs.flatMap { (_, streams) -> streams.audio }, (startMicros - preroll).coerceAtLeast(0L)) != null
     } else {
         // Decoding paths discard forward to the exact start, so landing early is free. Landing late
         // (which indexless containers do) would silently cut content the caller asked for. Copied
@@ -337,7 +337,7 @@ private class TranscodeRun(
     private val untilReached = if (landed && outputs.videoCopy != null) HeldUntilReached(reach, ::copy) else null
     private val evenEnd = streams.video?.takeIf { outputs.videoCopy != null && endMicros != Long.MAX_VALUE && !it.disposition.attachedPicture }
         ?.let { EvenEnd(it, endMicros, ::writeCopied) }
-    private val fromFirstByte = if (landed || outputs.videoCopy == null) null else CopyFromFirstByte(videoIndex, startMicros, ::copy)
+    private val fromFirstByte = if (landed || outputs.videoCopy == null) null else CopyFromFirstByte(listOfNotNull(videoIndex), startMicros, ::copy)
 
     init {
         if (startMicros > 0L) outputs.videoCopy?.startsAtCut()
@@ -393,7 +393,11 @@ private class TranscodeRun(
         if (!stoppedAtEnd) soundWithoutTimes.finish(::take)
         requireDecoded()
         if (!stoppedAtEnd) reach.requireReached()
-        fromFirstByte?.flush()
+        try {
+            fromFirstByte?.flush()
+        } catch (_: StopDemux) {
+            // The input ended past the end of its cut.
+        }
         untilReached?.open()
         evenEnd?.finish()
     }
