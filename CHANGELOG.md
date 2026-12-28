@@ -383,6 +383,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A Vorbis stream that begins after the pictures of an Ogg film keeps its time behind a seek. Its first page got the time of the pictures
   before it.
 - A filter text with thousands of inputs, such as `amix=inputs=32767`, is built in 0.05 seconds. It took 2.
+- One damaged packet of ADTS sound no longer ends a copy into an MP4. The packet is left out, and the log names it. A stream whose first
+  packet is damaged, or more than ten in a row, still fails.
 
 ### Security
 

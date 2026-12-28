@@ -256,6 +256,67 @@ static void case_the_manifest_of_a_smooth_stream_leaves_the_chapters_out(void)
     av_free(song.bytes);
 }
 
+/* Writes 94 packets of sound with ADTS headers, of which `damaged` from `from` on name no sample rate, and answers what
+   the writer said to the packet that ended it, or 0. */
+static int write_adts(int from, int damaged, memory *song)
+{
+    static const uint8_t header[7] = { 0xFF, 0xF1, 0x4C, 0x40, 0x05, 0x1F, 0xFC };
+    AVFormatContext *out = open_writer("mp4", song);
+    AVPacket *p = av_packet_alloc();
+    int ret = 0;
+    KC_NOT_NULL(p);
+    add_stream(out, AVMEDIA_TYPE_AUDIO, AV_CODEC_ID_AAC, NULL, 0)->codecpar->frame_size = 1024;
+    KC_CHECK(avformat_write_header(out, NULL) >= 0);
+    for (int i = 0; i < 94 && ret >= 0; i++) {
+        KC_EQ_INT(av_new_packet(p, 40), 0);
+        memset(p->data, 0, 40);
+        memcpy(p->data, header, sizeof(header));
+        if (i >= from && i < from + damaged) p->data[2] |= 0x3C;
+        p->pts = p->dts = i * 1024;
+        p->duration = 1024;
+        p->flags = AV_PKT_FLAG_KEY;
+        ret = av_interleaved_write_frame(out, p);
+    }
+    av_packet_free(&p);
+    if (ret >= 0) {
+        end_writer(out);
+        return 0;
+    }
+    close_io(out->pb);
+    out->pb = NULL;
+    avformat_free_context(out);
+    return ret;
+}
+
+static void case_a_damaged_packet_does_not_end_a_copy(void)
+{
+    static const struct { const char *why; int from, damaged, ends; } ways[] = {
+        { "one packet", 30, 1, 0 },
+        { "ten packets in a row", 30, 10, 0 },
+        { "eleven packets in a row", 30, 11, 1 },
+        { "the first packet", 0, 1, 1 },
+        { "every packet", 0, 94, 1 },
+    };
+    if (!linked_tree_carries("0070-")) return;
+    for (size_t way = 0; way < sizeof(ways) / sizeof(ways[0]); way++) {
+        memory song;
+        int sounds = 0;
+        kc_case("a copy of ADTS sound into MP4 where %s cannot be read", ways[way].why);
+        const int ret = write_adts(ways[way].from, ways[way].damaged, &song);
+        KC_EQ_INT(ret, ways[way].ends ? AVERROR_INVALIDDATA : 0);
+        if (!ways[way].ends) {
+            AVPacket *p = av_packet_alloc();
+            KC_NOT_NULL(p);
+            AVFormatContext *in = open_memory(&song);
+            for (; av_read_frame(in, p) >= 0; av_packet_unref(p)) sounds++;
+            KC_EQ_INT(sounds, 94 - ways[way].damaged);
+            av_packet_free(&p);
+            close_memory(&in);
+        }
+        av_free(song.bytes);
+    }
+}
+
 /* ---- Matroska ---- */
 
 static void case_a_turned_picture_states_the_type_of_its_projection(void)
@@ -448,6 +509,7 @@ int main(void)
     }
     case_a_cover_is_no_track_of_a_fragmented_file();
     case_the_manifest_of_a_smooth_stream_leaves_the_chapters_out();
+    case_a_damaged_packet_does_not_end_a_copy();
     case_a_turned_picture_states_the_type_of_its_projection();
     case_the_first_page_of_vorbis_has_its_time_behind_a_seek();
     case_primaries_without_a_meaning_are_not_converted();

@@ -1,0 +1,66 @@
+Go on with a stream behind a packet that its bitstream filter refuses.
+
+A copy of ADTS sound into MP4 ended with the first packet whose header was damaged. mux.c means to go on after such a packet, but its
+`continue` in a do-while loop goes to the condition, which held the error. The loop now goes on, and the packet is left out. Writing
+still fails when the filter refuses the first packet of a stream or more than ten in a row, because the format is wrong then, and
+when `explode` is set.
+
+Applied by BuildFFmpegTask before configure, after 0069.
+
+diff --git a/libavformat/internal.h b/libavformat/internal.h
+index f6c872db..789e4802 100644
+--- a/libavformat/internal.h
++++ b/libavformat/internal.h
+@@ -157,6 +157,12 @@ typedef struct FFStream {
+      */
+     struct AVBSFContext *bsfc;
+ 
++    /**
++     * How many more packets in a row bsfc may refuse as damaged before writing fails.
++     * 0 until it has passed a packet.
++     */
++    int refusals_left;
++
+     /**
+      * Whether or not check_bitstream should still be run on each packet
+      */
+diff --git a/libavformat/mux.c b/libavformat/mux.c
+index ba648882..0d731dcb 100644
+--- a/libavformat/mux.c
++++ b/libavformat/mux.c
+@@ -1160,11 +1160,14 @@ static int write_packet_common(AVFormatContext *s, AVStream *st, AVPacket *pkt,
+     }
+ }
+ 
++/* The number of packets in a row that a bitstream filter may refuse before writing ends */
++#define MAX_REFUSED_PACKETS 10
++
+ static int write_packets_from_bsfs(AVFormatContext *s, AVStream *st, AVPacket *pkt, int interleaved)
+ {
+     FFStream *const sti = ffstream(st);
+     AVBSFContext *const bsfc = sti->bsfc;
+-    int ret;
++    int refused = 0, ret;
+ 
+     if ((ret = av_bsf_send_packet(bsfc, pkt)) < 0) {
+         av_log(s, AV_LOG_ERROR,
+@@ -1180,10 +1183,18 @@ static int write_packets_from_bsfs(AVFormatContext *s, AVStream *st, AVPacket *p
+                 return 0;
+             av_log(s, AV_LOG_ERROR, "Error applying bitstream filters to an output "
+                    "packet for stream #%d: %s\n", st->index, av_err2str(ret));
+-            if (!(s->error_recognition & AV_EF_EXPLODE) && ret != AVERROR(ENOMEM))
++            /* Go on behind a damaged packet. When the first packet of a stream is refused, or many
++             * in a row, the format is wrong. A filter that gives two errors for one packet might
++             * give them for ever. */
++            if (!(s->error_recognition & AV_EF_EXPLODE) && ret == AVERROR_INVALIDDATA &&
++                !refused++ && sti->refusals_left > 0) {
++                sti->refusals_left--;
++                ret = 0;
+                 continue;
++            }
+             return ret;
+         }
++        sti->refusals_left = MAX_REFUSED_PACKETS;
+         av_packet_rescale_ts(pkt, bsfc->time_base_out, st->time_base);
+         ret = write_packet_common(s, st, pkt, interleaved);
+         if (ret >= 0 && !interleaved) // a successful write_packet_common already unrefed pkt for interleaved
