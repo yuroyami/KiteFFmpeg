@@ -80,6 +80,34 @@ class SoundFileFormatsContractTest : ContractFiles() {
     }
 
     /** The bytes of a sample turn around on the way, and its value stays. */
+    /** Copies `cafenc.c` refuses at the header, which was also the first that a caller heard of it. */
+    @Test
+    fun aCafTakesNoAacAndNoOpus() {
+        for (codec in listOf("aac", "opus")) assertEquals(false, FFmpeg.canStore(CodecId(codec), "caf"), codec)
+        for (codec in listOf("alac", "mp3", "flac", "pcm_s16le")) assertEquals(true, FFmpeg.canStore(CodecId(codec), "caf"), codec)
+    }
+
+    /** The size in the header would begin again at 0, and the file would end well. */
+    @Test
+    @OptIn(KiteFFmpegLowLevelApi::class)
+    fun anAiffEndsBeforeFourGigabytes() {
+        val nowhere = object : MediaByteSink {
+            override val seekable: Boolean get() = true
+            override fun write(bytes: ByteArray, offset: Int, length: Int) = Unit
+            override fun seek(position: Long) = Unit
+            override fun close() = Unit
+        }
+        val samples = ByteArray(16 shl 20)
+        val told = MediaSink.open(nowhere, "aiff").use { sink ->
+            val sound = sink.addAudioEncoder(AudioEncoderSpec(CodecId.PcmS16Be, sampleRate = 192_000, channels = 8))
+            assertFailsWith<FFmpegException> {
+                repeat(300) { sound.encode(Frame.ofAudio(samples, 1 shl 20, 192_000, 8, SampleFormat.S16, ptsMicros = it * (1L shl 20) * 1_000_000 / 192_000)) }
+            }
+        }
+        assertIs<FFmpegError.Unsupported>(told.error)
+        assertTrue("4 GB" in told.error.message, told.error.message)
+    }
+
     @Test
     fun soundWithoutLossStaysTheSame() {
         val film = film()

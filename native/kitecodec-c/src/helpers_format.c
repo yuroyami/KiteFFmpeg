@@ -1652,7 +1652,8 @@ static int kc_mux_loses(const char *muxer, enum AVCodecID id, enum AVMediaType t
     /* The packets of AAC lose their bounds there, and those of Vorbis their headers. */
     if (!strcmp(muxer, "wav") || !strcmp(muxer, "w64")) return id == AV_CODEC_ID_AAC || id == AV_CODEC_ID_VORBIS;
     /* The reader makes packets of 64 blocks from it, and the decoder takes one block at a time. */
-    if (!strcmp(muxer, "caf")) return id == AV_CODEC_ID_ADPCM_IMA_QT;
+    if (!strcmp(muxer, "caf")) return id == AV_CODEC_ID_ADPCM_IMA_QT ||
+        id == AV_CODEC_ID_AAC || id == AV_CODEC_ID_OPUS; /* cafenc.c lists these two and refuses them at the header. */
     /* It goes in under a name of AVI, and the bits that say how to read it are not there. */
     if (!strcmp(muxer, "matroska")) return id == AV_CODEC_ID_GIF;
     return 0;
@@ -1775,7 +1776,6 @@ static void kc_mux_settle_avi_rate(AVFormatContext *ctx) {
     }
 }
 
-/* A copy brings the size of a block along that its AVI or WAV file states. For these formats that is no size of a packet, or
 /* MXF knows the rates of television by their exact number. A Matroska file gives the length of a picture in nanoseconds, from which
    FFmpeg makes 19001/317 for 60000/1001, and mxfenc.c refuses that. */
 static void kc_mux_settle_mxf_rate(AVFormatContext *ctx) {
@@ -1793,6 +1793,7 @@ static void kc_mux_settle_mxf_rate(AVFormatContext *ctx) {
     }
 }
 
+/* A copy brings the size of a block along that its AVI or WAV file states. For these formats that is no size of a packet, or
    the largest one. With a writer that divides by it the sound lies at wrong times, and CAF cuts every packet to it, so
    nothing decodes. FFmpeg's command line clears it for MP3 and AC-3 too (#565). */
 static void kc_mux_settle_block_sizes(AVFormatContext *ctx) {
@@ -1912,8 +1913,8 @@ KC_API int ffkmp_fmt_write_header(AVFormatContext *ctx) {
     if ((rc = kc_mov_lead_chapters(ctx)) < 0) return rc;
     kc_mux_settle_codec_tags(ctx);
     kc_mux_settle_avi_rate(ctx);
-    kc_mux_settle_block_sizes(ctx);
     kc_mux_settle_mxf_rate(ctx);
+    kc_mux_settle_block_sizes(ctx);
     if ((rc = kc_mov_prepare_text(ctx)) < 0) return rc;
     kc_mov_settle_clock(ctx, 0);
     if ((rc = kc_mux_chapters_to_tags(ctx)) < 0) return rc;

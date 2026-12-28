@@ -1280,6 +1280,13 @@ public actual class MediaSink internal constructor(
         check(!closed) { "MediaSink is closed" }
         ensureHeaderWritten()
         if (packet.pts == FrameInfo.NOPTS) gaveNoTime = true
+        if (isAiff) {
+            // The size in its header has 32 bits, and FFmpeg writes what is left of a larger one. The tags come at the end.
+            if (aiffBytes + packet.size > UInt.MAX_VALUE.toLong() - AIFF_END) {
+                throw FFmpegException(FFmpegError.Unsupported(0, "An AIFF holds 4 GB at most. A CAF and a Wave64 hold sound of any length"))
+            }
+            aiffBytes += packet.size
+        }
         val shows = packet.pts
         val decodes = packet.dts
         val rc = outcome(waiting { muxer.writePacket(packet) })
@@ -1294,6 +1301,9 @@ public actual class MediaSink internal constructor(
         stream.hasPackets = true
         if (decodes != FrameInfo.NOPTS) stream.decoded = decodes
     }
+
+    private val isAiff = muxer.name == "aiff"
+    private var aiffBytes = 0L
 
     /** True once a packet without a presentation time went to the muxer. Guarded by [muxLock]. */
     private var gaveNoTime = false
@@ -1617,3 +1627,6 @@ private fun takesEncryption(type: MediaType, codec: CodecId): Boolean = when (ty
 
 private val ENCRYPTED_PICTURES = setOf("h264", "hevc", "av1", "vp9", "mpeg4", "mpeg2video", "prores", "dnxhd", "mjpeg", "ffv1")
 private val ENCRYPTED_SOUNDS = setOf("aac", "mp3", "mp2", "opus", "flac", "vorbis", "alac", "dts", "pcm_alaw", "pcm_mulaw")
+
+/** What an AIFF keeps free for its header, its tags and its cover. */
+private const val AIFF_END = 16L shl 20
