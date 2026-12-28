@@ -16,6 +16,9 @@
  * Playlist variables (#166) need the patch that substitutes them, so their cases run only against
  * a tree that lists it among the patches it was built with.
  *
+ * The playlists of one input keep a limited amount of memory. Those cases too need the patch that sets the
+ * limit.
+ *
  * A segment or an initialization section cut by a byte range reaches the opener's open_range_fn
  * with its range (#282), and every other URL reaches open_fn. The source still reads from byte 0.
  */
@@ -35,6 +38,7 @@
 #include <libavutil/frame.h>
 #include <libavutil/log.h>
 #include <stdarg.h>
+#include <sys/resource.h>
 
 #include "kc_test_seams.h"
 
@@ -794,6 +798,7 @@ static void case_a_failed_location_fails_that_address(void)
 #define KC_PARTS_PATCH "0022-hls-place-each-part-by-the-playlist.patch"
 #define KC_BUFFERS_PATCH "0023-seek-fit-the-buffer-of-a-custom-input-to-its-tracks.patch"
 #define KC_ENCRYPTION_PATCH "0038-mov-free-the-encryption-tables-of-a-moved-input.patch"
+#define KC_MEMORY_PATCH "0060-hls-limit-the-memory-of-the-playlists.patch"
 
 /* 1 when the linked FFmpeg's tree lists [patch] among the patches it was built with. */
 static int linked_tree_carries(const char *patch)
@@ -1000,6 +1005,162 @@ static void case_a_playlist_the_specification_refuses_fails_the_open(const faili
     if (f->says) KC_CHECKF(strstr(kc_logged, f->says) != NULL, "the error does not say %s: %s", f->says, kc_logged);
     KC_CHECK(!was_asked(&net, KC_BASE "seg0.wav"));
     KC_EQ_INT(net.closed, net.opened);
+    free(wav);
+}
+
+/* ---- What the playlists of one input may keep ---- */
+
+/* open_playlist with one more option of the demuxer. */
+static int open_limited(kc_fmt_ctx **ctx, cursor *top, const char *playlist, const char *url, const kc_io_opener *opener,
+                        const char *key, const char *value)
+{
+    const char *keys[] = { "extension_picky", key };
+    const char *values[] = { "0", value };
+    *top = (cursor){ (const unsigned char *)playlist, (int64_t)strlen(playlist), 0, 0 };
+    return ffkmp_fmt_open_input_io2(ctx, top, cursor_read, cursor_seek, NULL, top->size, url, NULL, NULL, opener,
+                                    keys, values, key ? 2 : 1, NULL, NULL);
+}
+
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+#define KC_SANITIZED 1
+#endif
+#endif
+#ifndef KC_SANITIZED
+#define KC_SANITIZED 0
+#endif
+
+/* The most memory that the process ever held, in bytes. */
+static int64_t peak_memory(void)
+{
+    struct rusage usage;
+    KC_EQ_INT(getrusage(RUSAGE_SELF, &usage), 0);
+#ifdef __APPLE__
+    return usage.ru_maxrss;
+#else
+    return (int64_t)usage.ru_maxrss * 1024;
+#endif
+}
+
+/* A playlist of so many segments, whose addresses and the one of their key have the given lengths. */
+static char *make_long_playlist(int segments, int address, int key_address)
+{
+    const size_t line = (size_t)address + 32, size = 512 + (size_t)key_address + (size_t)segments * line;
+    char *text = malloc(size);
+    size_t at;
+    KC_NOT_NULL(text);
+    at = (size_t)snprintf(text, size, KC_MEDIA_HEAD);
+    if (key_address) {
+        at += (size_t)snprintf(text + at, size - at, "#EXT-X-KEY:METHOD=AES-128,URI=\"https://k.example/");
+        memset(text + at, 'a', (size_t)key_address);
+        at += (size_t)key_address;
+        at += (size_t)snprintf(text + at, size - at, "\"\n");
+    }
+    for (int i = 0; i < segments; i++)
+        at += (size_t)snprintf(text + at, size - at, "#EXTINF:2,\n%0*d.wav\n", address, i);
+    snprintf(text + at, size - at, "#EXT-X-ENDLIST\n");
+    return text;
+}
+
+static void case_the_playlists_of_an_input_keep_a_limited_amount(void)
+{
+    static const char *const key_line = "max_playlist_memory";
+    unsigned char *wav = make_wav();
+    char first[512], *text;
+    resource resources[] = { { first, wav, KC_WAV_BYTES } };
+    network net = { .resources = resources, .count = 1 };
+    kc_io_opener opener = opener_for(&net);
+    kc_fmt_ctx *ctx = NULL;
+    cursor top;
+    int rc;
+
+    kc_case("a day of segments with addresses of 300 characters opens");
+    text = make_long_playlist(43200, 300 - (int)strlen(KC_BASE ".wav"), 0);
+    snprintf(first, sizeof(first), KC_BASE "%0*d.wav", 300 - (int)strlen(KC_BASE ".wav"), 0);
+    KC_EQ_INT((int)strlen(first), 300);
+    KC_EQ_INT(open_playlist(&ctx, &top, text, KC_BASE "index.m3u8", NULL, &opener, NULL, NULL), 0);
+    KC_EQ_I64(ctx->duration, 86400 * (int64_t)AV_TIME_BASE);
+    ffkmp_fmt_close_input_io(&ctx);
+
+    kc_case("the caller can set the limit, and the same playlist fails at 10 MB");
+    kc_logged[0] = 0;
+    av_log_set_callback(capture_errors);
+    rc = open_limited(&ctx, &top, text, KC_BASE "index.m3u8", &opener, key_line, "10000000");
+    av_log_set_callback(av_log_default_callback);
+    kc_detail("rc=%d logged: %s", rc, kc_logged);
+    KC_EQ_INT(rc, AVERROR_INVALIDDATA);
+    KC_CHECK(strstr(kc_logged, "10000000") && strstr(kc_logged, key_line));
+    free(text);
+
+    /* 2 MB of text, which took 600 MB. */
+    for (int segments = 71000; segments <= 142000; segments += 71000) {
+        const int64_t before = peak_memory();
+        kc_case("%d segments with a key address of 3,980 characters fail at the limit", segments);
+        text = make_long_playlist(segments, 1, 3980);
+        kc_logged[0] = 0;
+        av_log_set_callback(capture_errors);
+        rc = open_playlist(&ctx, &top, text, KC_BASE "index.m3u8", NULL, &opener, NULL, NULL);
+        av_log_set_callback(av_log_default_callback);
+        kc_detail("rc=%d, %lld MB more, logged: %s", rc, (long long)(peak_memory() - before) >> 20, kc_logged);
+        KC_EQ_INT(rc, AVERROR_INVALIDDATA);
+        KC_CHECKF(strstr(kc_logged, key_line) != NULL, "the error does not name the limit: %s", kc_logged);
+        /* AddressSanitizer keeps what was freed. */
+        KC_CHECKF(KC_SANITIZED || peak_memory() - before < 320 << 20, "the open took %lld MB", (long long)(peak_memory() - before) >> 20);
+        free(text);
+    }
+    KC_EQ_INT(net.closed, net.opened);
+    free(wav);
+}
+
+static void case_a_master_names_a_limited_number_of_playlists(void)
+{
+    enum { VARIANTS = 1001 };
+    static const char good[] = KC_MEDIA_HEAD KC_MEDIA_TAIL;
+    unsigned char *wav = make_wav(), *out = malloc(KC_WAV_BYTES);
+    char *text = malloc(64 * (VARIANTS + 1)), *big = make_long_playlist(2000, 100, 0);
+    resource resources[] = {
+        { KC_BASE "m0000.m3u8", (const unsigned char *)good, (int64_t)strlen(good) },
+        { KC_BASE "seg0.wav", wav, KC_WAV_BYTES },
+        { KC_BASE "big.m3u8", (const unsigned char *)big, (int64_t)strlen(big) },
+    };
+    network net = { .resources = resources, .count = 3 };
+    kc_io_opener opener = opener_for(&net);
+    kc_fmt_ctx *ctx = NULL;
+    cursor top;
+    int rc, at = 0;
+    KC_NOT_NULL(text);
+    KC_NOT_NULL(out);
+    at = snprintf(text, 64, "#EXTM3U\n");
+    for (int i = 0; i < VARIANTS; i++)
+        at += snprintf(text + at, 64, "#EXT-X-STREAM-INF:BANDWIDTH=%d\nm%04d.m3u8\n", i + 1, i);
+
+    kc_case("a master playlist with 1001 variants fails before it asks for one");
+    kc_logged[0] = 0;
+    av_log_set_callback(capture_errors);
+    rc = open_playlist(&ctx, &top, text, KC_BASE "master.m3u8", NULL, &opener, NULL, NULL);
+    av_log_set_callback(av_log_default_callback);
+    kc_detail("rc=%d asked=%d logged: %s", rc, net.asked_count, kc_logged);
+    KC_EQ_INT(rc, AVERROR_INVALIDDATA);
+    KC_CHECKF(strstr(kc_logged, "max_playlists") != NULL, "the error does not name the limit: %s", kc_logged);
+    KC_EQ_INT(net.asked_count, 0);
+
+    kc_case("the caller can raise that limit, and 1000 variants open without it");
+    KC_EQ_INT(open_limited(&ctx, &top, text, KC_BASE "master.m3u8", &opener, "max_playlists", "1001"), 0);
+    ffkmp_fmt_close_input_io(&ctx);
+    *strstr(text, "#EXT-X-STREAM-INF:BANDWIDTH=1001") = 0;
+    KC_EQ_INT(open_playlist(&ctx, &top, text, KC_BASE "master.m3u8", NULL, &opener, NULL, NULL), 0);
+    ffkmp_fmt_close_input_io(&ctx);
+
+    kc_case("a variant over the memory limit gives it back, and the other one plays");
+    snprintf(text, 256, "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2\nbig.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nm0000.m3u8\n");
+    KC_EQ_INT(open_limited(&ctx, &top, text, KC_BASE "master.m3u8", &opener, "max_playlist_memory", "200000"), 0);
+    KC_EQ_I64(read_all(ctx, out, KC_WAV_BYTES), KC_PCM_BYTES);
+    KC_EQ_MEM(out, wav + 44, KC_PCM_BYTES);
+    ffkmp_fmt_close_input_io(&ctx);
+    KC_EQ_INT(net.closed, net.opened);
+    free(big);
+    free(text);
+    free(out);
     free(wav);
 }
 
@@ -2209,6 +2370,55 @@ static void case_a_live_window_keeps_the_places_of_its_parts(AVPacket **pictures
     for (int i = 0; i < 5; i++) free(pieces[i]);
 }
 
+/* Each load names 60 initialization sections with long addresses. All of those of the loads before stayed until the close. */
+static void case_a_live_playlist_keeps_the_initialization_sections_of_one_load(AVPacket **pictures, const AVCodecParameters *video)
+{
+    enum { LOADS = KC_PIECES, MAPS = 60, PAD = 250, SIZE = 1024 + MAPS * (PAD + 64) };
+    unsigned char *bytes[KC_PIECES + 1];
+    int sizes[KC_PIECES + 1], pictures_read = 0, rc;
+    char *loads[LOADS], urls[KC_PIECES + 1][PAD + 64], pad[PAD + 1];
+    resource resources[KC_PIECES + 1];
+    AVPacket *packet = av_packet_alloc();
+    kc_fmt_ctx *ctx = NULL;
+    cursor top;
+    KC_NOT_NULL(packet);
+    memset(pad, 'p', PAD);
+    pad[PAD] = 0;
+    make_fragments(pictures, video, NULL, bytes, sizes);
+    snprintf(urls[0], sizeof(urls[0]), KC_BASE "%s.mp4", pad);
+    for (int i = 0; i < KC_PIECES; i++) snprintf(urls[i + 1], sizeof(urls[i + 1]), KC_BASE "f%d.m4s", i);
+    for (int i = 0; i <= KC_PIECES; i++) resources[i] = (resource){ urls[i], bytes[i], sizes[i] };
+    for (int n = 0; n < LOADS; n++) {
+        int at;
+        loads[n] = malloc(SIZE);
+        KC_NOT_NULL(loads[n]);
+        at = snprintf(loads[n], SIZE, "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:%d\n", n);
+        for (int i = 0; i < MAPS; i++) at += snprintf(loads[n] + at, (size_t)(SIZE - at), "#EXT-X-MAP:URI=\"%s.mp4\"\n", pad);
+        snprintf(loads[n] + at, (size_t)(SIZE - at), "#EXTINF:1.0,\nf%d.m4s\n%s", n, n == LOADS - 1 ? "#EXT-X-ENDLIST\n" : "");
+    }
+    live_network live = { .net = { .resources = resources, .count = KC_PIECES + 1 }, .loads = (const char *const *)loads,
+                          .load_count = LOADS };
+    kc_io_opener opener = opener_for(&live.net);
+    opener.opaque = &live;
+    opener.open_fn = live_open;
+    opener.open_range_fn = NULL;
+
+    kc_case("a live playlist whose loads name 60 initialization sections each stays below the limit");
+    KC_EQ_INT(open_limited(&ctx, &top, loads[0], KC_BASE "live.m3u8", &opener, "max_playlist_memory", "100000"), 0);
+    while ((rc = av_read_frame(ctx, packet)) >= 0) {
+        pictures_read++;
+        av_packet_unref(packet);
+    }
+    kc_detail("rc=%d, %d pictures, load %d", rc, pictures_read, live.load);
+    KC_EQ_INT(rc, AVERROR_EOF);
+    KC_EQ_INT(pictures_read, KC_PIECES * KC_FILM_RATE);
+    av_packet_free(&packet);
+    ffkmp_fmt_close_input_io(&ctx);
+    KC_EQ_INT(live.net.closed, live.net.opened);
+    for (int n = 0; n < LOADS; n++) free(loads[n]);
+    for (int i = 0; i <= KC_PIECES; i++) free(bytes[i]);
+}
+
 static void cases_of_parts(void)
 {
     AVPacket *pictures[KC_FILM_FRAMES] = { NULL };
@@ -2220,6 +2430,8 @@ static void cases_of_parts(void)
         case_every_rendition_moves_with_its_part(&kc_joined[i], pictures, video);
     }
     case_a_live_window_keeps_the_places_of_its_parts(pictures, video);
+    if (linked_tree_carries(KC_MEMORY_PATCH))
+        case_a_live_playlist_keeps_the_initialization_sections_of_one_load(pictures, video);
     for (int i = 0; i < KC_FILM_FRAMES; i++) av_packet_free(&pictures[i]);
     avcodec_parameters_free(&video);
 }
@@ -2459,6 +2671,12 @@ int main(void)
     } else {
         kc_note("the linked FFmpeg's tree lacks %s, so its cases did not run", KC_BUFFERS_PATCH);
     }
+    if (linked_tree_carries(KC_MEMORY_PATCH)) {
+        case_the_playlists_of_an_input_keep_a_limited_amount();
+        case_a_master_names_a_limited_number_of_playlists();
+    } else {
+        kc_note("the linked FFmpeg's tree lacks %s, so the cases of the memory limit did not run", KC_MEMORY_PATCH);
+    }
     if (linked_tree_carries(KC_PARTS_PATCH)) cases_of_parts();
     else kc_note("the linked FFmpeg's tree lacks %s, so the cases of parts did not run", KC_PARTS_PATCH);
 
@@ -2470,6 +2688,7 @@ int main(void)
     case_a_value_is_substituted_once_and_names_keep_their_case();
     for (size_t i = 0; i < sizeof(kc_failing) / sizeof(kc_failing[0]); i++)
         case_a_playlist_the_specification_refuses_fails_the_open(&kc_failing[i]);
+
 
     return kc_suite_end();
 }

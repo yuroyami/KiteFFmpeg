@@ -1,0 +1,302 @@
+Limit the memory that the playlists of one HLS input keep.
+
+hls.c keeps a full address and a full key address for each segment, and a server chooses how long they are: a playlist of 1 MB with a
+key address of 4,000 characters took 300 MB, and a master playlist of 0.3 MB with 10,000 variants took 107 MB and made as many
+requests. Nothing limited either, so a server could end an app that opened its stream.
+
+The demuxer now counts what its playlists keep: segments, addresses, key addresses, initialization sections, variants, renditions and
+the playlists themselves. Past max_playlist_memory the playlist fails with AVERROR_INVALIDDATA and an error that names the limit, and
+gives back what it kept, so the other playlists of a master can still be read. The default is 256 MiB, and 64 MiB on the web, where the
+memory of a module never shrinks. A day of segments of two seconds with addresses of 300 characters needs about 17 MB. A master
+playlist fails when it names more than max_playlists different playlists, 1000 by default. Both are options of the demuxer.
+
+A reload of a playlist also frees the initialization sections of the load before, which stayed until the input was closed. A long live
+stream would have reached the limit with them.
+
+Applied by BuildFFmpegTask before configure, after 0059.
+
+diff --git a/libavformat/hls.c b/libavformat/hls.c
+index ccbcfcfd..a5e0d49c 100644
+--- a/libavformat/hls.c
++++ b/libavformat/hls.c
+@@ -62,6 +62,14 @@
+ 
+ #define PACKED_AUDIO_FORMATS "aac,ac3,eac3,mp3"
+ 
++/* KiteFFmpeg: a day of segments of two seconds with addresses of 300 characters needs about 17 MB.
++ * The memory of a web module is at most 2 GiB and never shrinks. */
++#ifdef __EMSCRIPTEN__
++#define MAX_PLAYLIST_MEMORY (64 << 20)
++#else
++#define MAX_PLAYLIST_MEMORY (256 << 20)
++#endif
++
+ /*
+  * An apple http stream consists of a playlist with media segment files,
+  * played sequentially. There may be several playlists with the same
+@@ -338,35 +346,71 @@ typedef struct HLSContext {
+     int n_part_shifts;
+     AVIOContext *playlist_pb;
+     HLSCryptoContext  crypto_ctx;
++    /* KiteFFmpeg: the bytes that the playlists of this input keep, and the limits a server cannot
++     * pass. */
++    int64_t kept;
++    int64_t max_playlist_memory;
++    int max_playlists;
+ } HLSContext;
+ 
+-static void free_segment_dynarray(struct segment **segments, int n_segments)
++/* KiteFFmpeg: fails once the playlists of this input keep too much. */
++static int check_limits(HLSContext *c)
++{
++    if (c->kept > c->max_playlist_memory) {
++        av_log(c->ctx, AV_LOG_ERROR, "The playlists need more than %"PRId64" bytes of memory, "
++               "the limit that max_playlist_memory sets\n", c->max_playlist_memory);
++        return AVERROR_INVALIDDATA;
++    }
++    if (c->n_playlists > c->max_playlists) {
++        av_log(c->ctx, AV_LOG_ERROR, "The master playlist names more than %d playlists, "
++               "the limit that max_playlists sets\n", c->max_playlists);
++        return AVERROR_INVALIDDATA;
++    }
++    return 0;
++}
++
++/* KiteFFmpeg: what a segment or an initialization section keeps, its place in the list included. */
++static int64_t segment_bytes(const struct segment *seg)
++{
++    return sizeof(*seg) + sizeof(seg) + strlen(seg->url) + 1 + (seg->key ? strlen(seg->key) + 1 : 0);
++}
++
++static void free_segment_dynarray(HLSContext *c, struct segment **segments, int n_segments)
+ {
+     int i;
+     for (i = 0; i < n_segments; i++) {
++        c->kept -= segment_bytes(segments[i]);
+         av_freep(&segments[i]->key);
+         av_freep(&segments[i]->url);
+         av_freep(&segments[i]);
+     }
+ }
+ 
+-static void free_segment_list(struct playlist *pls)
++static void free_segment_list(HLSContext *c, struct playlist *pls)
+ {
+-    free_segment_dynarray(pls->segments, pls->n_segments);
++    free_segment_dynarray(c, pls->segments, pls->n_segments);
+     av_freep(&pls->segments);
+     pls->n_segments = 0;
+ }
+ 
+-static void free_init_section_list(struct playlist *pls)
++/* KiteFFmpeg: frees the first count initialization sections, but not the one being read. */
++static void free_init_sections(HLSContext *c, struct playlist *pls, int count)
+ {
+-    int i;
+-    for (i = 0; i < pls->n_init_sections; i++) {
+-        av_freep(&pls->init_sections[i]->key);
+-        av_freep(&pls->init_sections[i]->url);
+-        av_freep(&pls->init_sections[i]);
++    int left = 0;
++    for (int i = 0; i < pls->n_init_sections; i++) {
++        struct segment *sec = pls->init_sections[i];
++        if (i >= count || sec == pls->cur_init_section) {
++            pls->init_sections[left++] = sec;
++            continue;
++        }
++        c->kept -= segment_bytes(sec);
++        av_freep(&sec->key);
++        av_freep(&sec->url);
++        av_free(sec);
+     }
+-    av_freep(&pls->init_sections);
+-    pls->n_init_sections = 0;
++    pls->n_init_sections = left;
++    if (!left)
++        av_freep(&pls->init_sections);
+ }
+ 
+ static void free_playlist_list(HLSContext *c)
+@@ -374,8 +418,9 @@ static void free_playlist_list(HLSContext *c)
+     int i;
+     for (i = 0; i < c->n_playlists; i++) {
+         struct playlist *pls = c->playlists[i];
+-        free_segment_list(pls);
+-        free_init_section_list(pls);
++        free_segment_list(c, pls);
++        pls->cur_init_section = NULL;
++        free_init_sections(c, pls, pls->n_init_sections);
+         av_freep(&pls->main_streams);
+         av_freep(&pls->renditions);
+         av_freep(&pls->id3_buf);
+@@ -490,6 +535,7 @@ static struct playlist *new_playlist(HLSContext *c, const char *url,
+     if (av_dynarray_add_nofree(&c->playlists, &c->n_playlists, pls) < 0)
+         goto fail;
+     av_tree_insert(&c->playlists_by_url, pls, cmp_playlist_url, &node);
++    c->kept += sizeof(*pls) + sizeof(pls) + sizeof(*pls->pkt);
+     return pls;
+ 
+ fail:
+@@ -531,6 +577,8 @@ static struct variant *new_variant(HLSContext *c, struct variant_info *info,
+ 
+     dynarray_add(&c->variants, &c->n_variants, var);
+     dynarray_add(&var->playlists, &var->n_playlists, pls);
++    /* each variant becomes a program too */
++    c->kept += sizeof(*var) + 2 * sizeof(var) + sizeof(AVProgram);
+     return var;
+ }
+ 
+@@ -691,6 +739,7 @@ static struct rendition_group *new_rendition_group(HLSContext *c,
+         av_free(node);
+         return NULL;
+     }
++    c->kept += sizeof(*group) + sizeof(group);
+     group->type = type;
+     av_strlcpy(group->id, id, sizeof(group->id));
+     av_tree_insert(&c->rendition_groups_by_id, group, cmp_rendition_group, &node);
+@@ -744,6 +793,8 @@ static int new_rendition(HLSContext *c, struct rendition_info *info,
+         return ret;
+     }
+ 
++    /* the rendition is in the list of its playlist or of its group too */
++    c->kept += sizeof(*rend) + 3 * sizeof(rend);
+     rend->type = type;
+     strcpy(rend->language, info->language);
+     strcpy(rend->name, info->name);
+@@ -1284,6 +1335,8 @@ static int parse_playlist(HLSContext *c, const char *url,
+     int64_t start_time_offset = 0;
+     int time_offset_flag = 0;
+     int finished = 0;
++    /* KiteFFmpeg: how many initialization sections are those of the load before. */
++    int old_init_sections = 0;
+     /* KiteFFmpeg: the part of the next segment, and whether the playlist numbers its parts. */
+     int64_t part = 0;
+     int has_part_number = 0;
+@@ -1338,6 +1391,7 @@ static int parse_playlist(HLSContext *c, const char *url,
+         prev_n_segments = pls->n_segments;
+         pls->segments = NULL;
+         pls->n_segments = 0;
++        old_init_sections = pls->n_init_sections;
+ 
+         pls->finished = 0;
+         pls->type = PLS_TYPE_UNSPECIFIED;
+@@ -1390,7 +1444,7 @@ static int parse_playlist(HLSContext *c, const char *url,
+             }
+             ff_parse_key_value(ptr, handle_rendition_args, &info);
+             ret = new_rendition(c, &info, url);
+-            if (ret < 0)
++            if (ret < 0 || (ret = check_limits(c)) < 0)
+                 goto fail;
+         } else if (av_strstart(line, "#EXT-X-TARGETDURATION:", &ptr)) {
+             int64_t t;
+@@ -1439,6 +1493,7 @@ static int parse_playlist(HLSContext *c, const char *url,
+                 ret = AVERROR(ENOMEM);
+                 goto fail;
+             }
++            c->kept += segment_bytes(cur_init_section);
+             cur_init_section->key_type = key_type;
+             if (has_iv) {
+                 memcpy(cur_init_section->iv, iv, sizeof(iv));
+@@ -1459,9 +1514,13 @@ static int parse_playlist(HLSContext *c, const char *url,
+                     ret = AVERROR(ENOMEM);
+                     goto fail;
+                 }
++                c->kept += strlen(tmp_str) + 1;
+             } else {
+                 cur_init_section->key = NULL;
+             }
++            ret = check_limits(c);
++            if (ret < 0)
++                goto fail;
+ 
+         } else if (av_strstart(line, "#EXT-X-START:", &ptr)) {
+             const char *time_offset_value = NULL;
+@@ -1508,6 +1567,9 @@ static int parse_playlist(HLSContext *c, const char *url,
+                     goto fail;
+                 }
+                 is_variant = 0;
++                ret = check_limits(c);
++                if (ret < 0)
++                    goto fail;
+             }
+             if (is_segment) {
+                 struct segment *seg;
+@@ -1590,6 +1652,10 @@ static int parse_playlist(HLSContext *c, const char *url,
+                 }
+ 
+                 seg->init_section = cur_init_section;
++                c->kept += segment_bytes(seg);
++                ret = check_limits(c);
++                if (ret < 0)
++                    goto fail;
+             }
+         }
+     }
+@@ -1652,8 +1718,16 @@ static int parse_playlist(HLSContext *c, const char *url,
+     }
+ 
+ fail:
+-    free_segment_dynarray(prev_segments, prev_n_segments);
++    free_segment_dynarray(c, prev_segments, prev_n_segments);
+     av_freep(&prev_segments);
++    /* KiteFFmpeg: a playlist that is over the limit keeps nothing, so that the others can be read.
++     * The initialization sections of the load before went with its segments. */
++    if (pls && ret < 0 && c->kept > c->max_playlist_memory) {
++        free_segment_list(c, pls);
++        old_init_sections = pls->n_init_sections;
++    }
++    if (old_init_sections)
++        free_init_sections(c, pls, old_init_sections);
+     if (pls)
+         pls->last_load_time = load_start;
+     av_dict_free(&vars);
+@@ -2674,16 +2748,20 @@ static int add_renditions_to_variant(HLSContext *c, struct variant *var,
+             ret = av_dynarray_add_nofree(&var->playlists, &var->n_playlists, pls);
+             if (ret < 0)
+                 return ret;
++            c->kept += sizeof(pls);
+             pls->last_variant = var;
+         }
+     }
+-    return 0;
++    c->kept += sizeof(var);
++    return check_limits(c);
+ }
+ 
+ /* The renditions without a playlist are part of the main Media Playlist of
+  * every variant that references their group. */
+ static int add_renditions_to_playlists(HLSContext *c, enum AVMediaType type)
+ {
++    int ret;
++
+     for (int i = 0; i < c->n_rendition_groups; i++) {
+         struct rendition_group *group = c->rendition_groups[i];
+ 
+@@ -2697,11 +2775,14 @@ static int add_renditions_to_playlists(HLSContext *c, enum AVMediaType type)
+                 continue;
+ 
+             for (int k = 0; k < group->n_renditions; k++) {
+-                int ret = av_dynarray_add_nofree(&pls->renditions, &pls->n_renditions,
+-                                                 group->renditions[k]);
++                ret = av_dynarray_add_nofree(&pls->renditions, &pls->n_renditions,
++                                             group->renditions[k]);
+                 if (ret < 0)
+                     return ret;
+             }
++            c->kept += group->n_renditions * sizeof(*group->renditions);
++            if ((ret = check_limits(c)) < 0)
++                return ret;
+             pls->last_group = group;
+         }
+     }
+@@ -4159,6 +4240,10 @@ static const AVOption hls_options[] = {
+      OFFSET(seg_max_retry), AV_OPT_TYPE_INT, {.i64 = 0}, 0, INT_MAX, FLAGS},
+     {"trust_io_open", "Hand every URL to io_open unchecked, for a caller whose own io_open decides",
+         OFFSET(trust_io_open), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, FLAGS},
++    {"max_playlist_memory", "Maximum number of bytes that the playlists of one input may keep",
++        OFFSET(max_playlist_memory), AV_OPT_TYPE_INT64, {.i64 = MAX_PLAYLIST_MEMORY}, 0, INT64_MAX, FLAGS},
++    {"max_playlists", "Maximum number of playlists that one master playlist may name",
++        OFFSET(max_playlists), AV_OPT_TYPE_INT, {.i64 = 1000}, 1, INT_MAX, FLAGS},
+     {NULL}
+ };
+ 

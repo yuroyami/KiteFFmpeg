@@ -405,6 +405,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - FFmpeg carries 169 memory fixes that its developers published after n9.1, among them the 43 of GHSA-597g-jqxg-97qm and the one of
   CVE-2026-125243. A damaged or hostile file could write or read outside a buffer in the decoders of HEVC, VVC, AAC, JPEG XL and others,
   in the readers of MP4, HLS, RTSP and RTMP, and in some encoders and filters. The patches `0048` to `0059` name each fix and its author.
+- The playlists of one HLS input take 256 MiB of memory at most, and 64 MiB on the web, and a master playlist names 1000 others at most
+  (GHSA-2p46-jqpg-9m4c). A playlist of 2 MB could take 600 MB before. The options `max_playlist_memory` and `max_playlists` of the
+  input raise the limits.
 
 ## [0.9.0] - 2026-12-24
 
