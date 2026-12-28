@@ -130,6 +130,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The decoder option `heavy_compr` applies the gain for late hours to E-AC-3 too. It did nothing there, and it worked for AC-3 (#601).
 - A photo of a phone is upright in every output, in a join and in an `ffmpeg` command. Its turn stands in the EXIF data of the JPEG or
   the PNG, and `StreamInfo.rotationDegrees` was 0 for it, so a portrait photo lay on its side.
 - `MediaSource.extractFrame`, a `FrameExtractor` and a seek work on a JPEG that is opened by its path. They found no picture after the

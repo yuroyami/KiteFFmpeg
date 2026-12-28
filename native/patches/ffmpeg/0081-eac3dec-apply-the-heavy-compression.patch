@@ -1,0 +1,20 @@
+Apply the late gain of E-AC-3.
+
+The option heavy_compr applies the gain for late hours that each frame of the AC-3 family can carry (compr). The decoder asks
+compression_exists for it. The path of AC-3 copies that flag from the header, and the path of E-AC-3 copied the gain alone, so the
+option did nothing for E-AC-3.
+
+Applied by BuildFFmpegTask before configure, after 0080.
+
+diff --git a/libavcodec/eac3dec.c b/libavcodec/eac3dec.c
+index c5095b1..ff89650 100644
+--- a/libavcodec/eac3dec.c
++++ b/libavcodec/eac3dec.c
+@@ -332,6 +332,7 @@ static int ff_eac3_parse_header(AC3DecodeContext *s, const AC3HeaderInfo *hdr)
+             s->level_gain[i] = powf(2.0f,
+                 (float)(s->target_level - s->dialog_normalization[i])/6.0f);
+         }
++        s->compression_exists[i] = hdr->compression_exists[i];
+         if (hdr->compression_exists[i]) {
+             s->heavy_dynamic_range[i] = AC3_HEAVY_RANGE(hdr->heavy_dynamic_range[i]);
+         }

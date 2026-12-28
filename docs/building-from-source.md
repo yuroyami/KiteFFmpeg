@@ -185,6 +185,7 @@ gets these:
 | `0078` | Gives the decoders that analyse an input a limit for a picture, and one for the memory of all of them together |
 | `0079` | Refuses a picture of an XSUB or DVD subtitle that is larger than the limit of its decoder |
 | `0080` | Limits the tables that a header of Vorbis or HEVC asks for, and leaves such tables out of the parsers of HEVC and H.264 |
+| `0081` | Applies the gain for late hours of E-AC-3 with the option `heavy_compr`, as for AC-3 |
 
 ## Apple targets
 
