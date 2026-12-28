@@ -295,7 +295,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   quality gave the same file.
 - On `wasmJs`, bytes go into the module's memory about ten times faster, which every staged file and every packet does.
 - A cut copy of a picture track that FFmpeg would not pick itself starts at a keyframe of that track. In Matroska and MPEG-TS it
-  started too late, or came out without a packet. A picture track that the file declares and gives no packet does not count.
+  started too late, or came out without a packet. A picture track that the file declares and gives no packet does not count, and
+  neither does one that starts after the cut.
 - A transcode that copies the pictures of an input that cannot seek can start after the last one, and has the sound alone then. It
   ended with an internal throwable that is no `Exception`.
 - A transcode that copies the sound alone starts its cut on time. It lost up to 81 ms.
