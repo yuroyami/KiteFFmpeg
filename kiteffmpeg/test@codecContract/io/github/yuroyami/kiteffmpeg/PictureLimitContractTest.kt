@@ -36,6 +36,27 @@ class PictureLimitContractTest : PictureLimitContract() {
         }
     }
 
+    /** The tools of 360 degree cameras write 3D films with one picture above the other, larger than any level of H.264 allows. */
+    @Test
+    fun aLargeFilmOfA360DegreeCameraDecodes() {
+        val path = contractOutputPath("mp4")
+        try {
+            val picture = listOf("-f", "lavfi", "-i", "color=black:s=7680x7680:r=1", "-frames:v", "1", "-pix_fmt", "yuv420p")
+            MediaOracle.generate(picture + listOf("-c:v", "libx264", "-preset", "ultrafast", "-threads", "1"), path)
+            MediaSource.open(path).use { source ->
+                val sizes = mutableListOf<Pair<Int, Int>>()
+                runBlocking {
+                    source.decodedFrames(source.streams.single()).collect { frame ->
+                        frame.use { picked -> sizes += picked.info.let { it.width to it.height } }
+                    }
+                }
+                assertEquals(listOf(7680 to 7680), sizes)
+            }
+        } finally {
+            deleteContractPath(path)
+        }
+    }
+
     /** A black PNG of [width] x [height], which the open decodes to learn its size. */
     private fun png(width: Int, height: Int): ByteArray {
         val path = contractOutputPath("png")

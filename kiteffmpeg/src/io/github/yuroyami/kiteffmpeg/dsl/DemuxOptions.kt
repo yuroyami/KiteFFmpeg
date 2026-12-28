@@ -78,7 +78,7 @@ public class DemuxOptions(
      * of a subtitle too, with [FFmpegError.PictureTooLarge]. The `max_pixels` of a [DecoderOptions] wins for its own decoder.
      *
      * Null takes a limit for each kind: 16384 x 12288 for a codec of still pictures, such as JPEG or ProRes, and for a photo made
-     * of tiles, 8192 x 4352 for H.264, which is the most that its standard allows, 16384 x 8704 for every other video codec, and
+     * of tiles, 8192 x 8192 for H.264, 16384 x 8704 for every other video codec, and
      * 8192 x 4320 for the images of one subtitle together.
      *
      * The limit is for one picture and not for the memory. A decoder of a film keeps up to 16 pictures and more at once. The open

@@ -391,13 +391,13 @@ static void check_defaults(void)
     const kc_codec *encoder = ffkmp_find_encoder_by_name("mjpeg");
     kc_codec_ctx *c = ffkmp_codecctx_alloc(codec);
     kc_case("the defaults, and what is refused");
-    KC_EQ_I64(c->max_pixels, 8192 * 4352);
+    KC_EQ_I64(c->max_pixels, 8192 * 8192);
     kc_case("a photo of 200 megapixels, as phones take them, is under the default");
     KC_EQ_INT((int64_t)16320 * 12240 <= KC_MAX_PICTURE_PIXELS, 1);
     KC_EQ_INT(ffkmp_codecctx_limit_pictures(c, 100), 0);
     KC_EQ_I64(c->max_pixels, 100);
     KC_EQ_INT(ffkmp_codecctx_limit_pictures(c, 0), 0);
-    KC_EQ_I64(c->max_pixels, 8192 * 4352);
+    KC_EQ_I64(c->max_pixels, 8192 * 8192);
     KC_EQ_INT(ffkmp_codecctx_limit_pictures(c, -1), AVERROR(EINVAL));
     KC_EQ_INT(ffkmp_codecctx_limit_pictures(NULL, 1), AVERROR(EINVAL));
     KC_EQ_INT(ffkmp_fmt_find_stream_info2(NULL, 0), AVERROR(EINVAL));

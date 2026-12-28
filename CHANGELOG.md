@@ -461,7 +461,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   GHSA-hg89-x4rj-w99x, and a repaired check of the coordinates of a drawing. No KiteFFmpeg artifact has libass.
 - A `scale` filter that converts the colour primaries of a film answers with an error when the film states primaries that have no meaning.
   It read a null pointer and ended the process (CVE-2026-150003).
-- A picture has a largest size: 16384 x 12288 pixels for a codec of still pictures, 8192 x 4352 for H.264, 16384 x 8704 for every
+- A picture has a largest size: 16384 x 12288 pixels for a codec of still pictures, 8192 x 8192 for H.264, 16384 x 8704 for every
   other video codec, and 8192 x 4320 for the images of one subtitle together. A GIF of 43 bytes could take 244 MB, a Blu-ray subtitle of
   48 KB as much, and a DVB page of 7.5 KB with 256 images over a gigabyte, because the memory goes by the size that the file claims. The
   analysis of an open and every decoder refuse a larger picture with the new `FFmpegError.PictureTooLarge`, which names the size and the

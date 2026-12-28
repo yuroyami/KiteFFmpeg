@@ -569,12 +569,12 @@ KC_API int ffkmp_codecctx_is_damage(const kc_codec_ctx *ctx, int code);
 /* The most pixels, width times height, that a decoder of ffkmp_codecctx_alloc and of the subtitle opens takes when
  * nobody says another number. A few bytes of a file can claim any size, and the memory goes by the claim.
  * KC_MAX_PICTURE_PIXELS is for a codec of still pictures and for a photo made of tiles. The decoder of a film keeps up
- * to 16 pictures and more, so there it is less: KC_MAX_H264_PIXELS, the 139,264 macroblocks of level 6.2, which is the
- * most that H.264 allows, and KC_MAX_FILM_PIXELS for every other video codec. KC_MAX_SUBTITLE_PIXELS is for the images
+ * to 16 pictures and more, so there it is less: KC_MAX_H264_PIXELS, which holds the 3D films of 360 degree cameras (they
+ * go above the 139,264 macroblocks of level 6.2), and KC_MAX_FILM_PIXELS for every other video codec. KC_MAX_SUBTITLE_PIXELS is for the images
  * of one subtitle together, which become four bytes per pixel. */
 #define KC_MAX_PICTURE_PIXELS (16384 * 12288)
 #define KC_MAX_FILM_PIXELS (16384 * 8704)
-#define KC_MAX_H264_PIXELS (139264 * 256)
+#define KC_MAX_H264_PIXELS (8192 * 8192)
 #define KC_MAX_SUBTITLE_PIXELS (8192 * 4320)
 
 /* What the open, a send, a receive and a subtitle decode answer for a picture above the limit. ffkmp_strerror then
