@@ -138,6 +138,36 @@ class PictureLimitContractTest : PictureLimitContract() {
         }
     }
 
+    /** The sizes of the pictures of a film in [extension] that [encoder] wrote in [size], at a limit of [maxPixels], and the error behind them. */
+    private fun decodedSizes(encoder: String, extension: String, size: String, maxPixels: Int): Pair<List<Pair<Int, Int>>, FFmpegError?> {
+        val path = contractOutputPath(extension)
+        try {
+            val picture = listOf("-f", "lavfi", "-i", "color=black:s=$size:r=1", "-frames:v", "1", "-pix_fmt", "yuv420p")
+            MediaOracle.generate(picture + listOf("-c:v", encoder, "-threads", "1"), path)
+            val sizes = mutableListOf<Pair<Int, Int>>()
+            val failure = runCatching {
+                MediaSource.open(path, DemuxOptions(maxPicturePixels = maxPixels)).use { source ->
+                    runBlocking { source.decodedFrames(source.streams.single()).collect { frame -> frame.use { sizes += it.info.width to it.info.height } } }
+                }
+            }.exceptionOrNull()
+            return sizes to (failure as FFmpegException?)?.error
+        } finally {
+            deleteContractPath(path)
+        }
+    }
+
+    /** FFmpeg counts the width up to the next multiple of 16, 32 or 64, so it refused an upright film at its own size. */
+    @Test
+    fun anUprightFilmOfExactlyTheLimitDecodes() {
+        for ((encoder, extension) in listOf("libx264" to "ts", "libx265" to "mp4", "libvpx" to "webm", "mpeg4" to "avi")) {
+            assertEquals(listOf(1080 to 1920) to null, decodedSizes(encoder, extension, "1080x1920", 1920 * 1080), encoder)
+            val (sizes, error) = decodedSizes(encoder, extension, "1080x1922", 1920 * 1080)
+            assertEquals(emptyList(), sizes, encoder)
+            val refused = assertIs<FFmpegError.PictureTooLarge>(error, "$encoder: $error")
+            assertEquals(listOf(1922, 1920 * 1080), listOf(refused.height, refused.maxPixels.toInt()), encoder)
+        }
+    }
+
     /** The size that a stream claims can be small, and the pictures in it larger. The refusal is no damage to skip. */
     @Test
     fun aLargerPictureThanTheStreamClaimsIsRefusedInTheMiddle() {

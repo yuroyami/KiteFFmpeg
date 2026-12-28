@@ -17,6 +17,14 @@
  * FFmpeg gives the codec by itself stays, and a codec without pictures answers INT_MAX. */
 KC_HIDDEN int64_t kc_picture_limit(const AVCodec *codec, int max_pixels);
 
+/* The max_pixels with which a picture of width x height passes, when it has no more pixels than limit. FFmpeg counts
+ * the width up to the next multiple of 16, 32 or 64, as its build aligns, and refused an upright film of 1080x1920 at
+ * a limit of 1920 * 1080. Any other size answers limit. */
+KC_HIDDEN int64_t kc_room_for(int64_t limit, int width, int height);
+
+/* Gives decoder c that room for the size that its stream states, right before it opens. */
+KC_HIDDEN void kc_make_room(AVCodecContext *c);
+
 /* avcodec_alloc_context3 for a decoder with the limit and its note, and what frees it. */
 KC_HIDDEN AVCodecContext *kc_decoder_alloc(const AVCodec *codec, int max_pixels);
 KC_HIDDEN void kc_decoder_free(AVCodecContext **c);

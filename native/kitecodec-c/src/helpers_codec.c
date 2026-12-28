@@ -169,6 +169,7 @@ static int route_fall_back_(kc_route_ *r) {
     int rc;
     r->state = KC_ROUTE_SOFTWARE;
     kc_picture_flags(r->fallback, NULL);
+    kc_make_room(r->fallback);
     rc = avcodec_open2(r->fallback, NULL, NULL);
     if (rc < 0) {
         r->failed = rc;
@@ -269,6 +270,7 @@ typedef struct {
     atomic_int width, height;
     atomic_int is_new;
     int asked;          /* the caller named the limit */
+    int64_t limit;      /* max_pixels without the room that kc_make_room gave */
 } kc_refusal;
 
 static __thread struct { int width, height; int64_t limit; } kc_refused_last;
@@ -303,6 +305,25 @@ int64_t kc_picture_limit(const AVCodec *codec, int max_pixels) {
     limit = c->max_pixels;
     avcodec_free_context(&c);
     return limit;
+}
+
+int64_t kc_room_for(int64_t limit, int width, int height) {
+    const int64_t counted = ((int64_t)width + 63) / 64 * 64 * height;
+    const int fits = width > 0 && height > 0 && (int64_t)width * height <= limit;
+    return fits && counted > limit && counted <= INT_MAX ? counted : limit;
+}
+
+void kc_make_room(AVCodecContext *c) {
+    kc_refusal *r = refusal_of_(c);
+    if (!r) return;
+    r->limit = c->max_pixels;
+    c->max_pixels = kc_room_for(r->limit, c->width, c->height);
+}
+
+/* The limit that the caller or the codec set, without the room. */
+static int64_t limit_of_(const AVCodecContext *c) {
+    const kc_refusal *r = refusal_of_(c);
+    return r && r->limit > 0 ? r->limit : c->max_pixels;
 }
 
 AVCodecContext *kc_decoder_alloc(const AVCodec *codec, int max_pixels) {
@@ -359,7 +380,7 @@ int kc_took_refused_size(AVCodecContext *c) {
     if (!r || !atomic_exchange(&r->is_new, 0)) return 0;
     kc_refused_last.width = atomic_load(&r->width);
     kc_refused_last.height = atomic_load(&r->height);
-    kc_refused_last.limit = c->max_pixels;
+    kc_refused_last.limit = limit_of_(c);
     return 1;
 }
 
@@ -372,7 +393,7 @@ int kc_refuse_size(int width, int height, int64_t limit) {
 
 int64_t kc_canvas_limit(const AVCodecContext *c) {
     const kc_refusal *r = refusal_of_(c);
-    if ((r && r->asked) || !c->codec || c->max_pixels != kc_picture_limit(c->codec, 0)) return c->max_pixels;
+    if ((r && r->asked) || !c->codec || limit_of_(c) != kc_picture_limit(c->codec, 0)) return limit_of_(c);
     return KC_MAX_PICTURE_PIXELS;
 }
 
@@ -435,6 +456,7 @@ KC_API int   ffkmp_codecctx_open(AVCodecContext *c, const AVCodec *codec) {
         if (kc_encoder_is_grey(c)) c->color_range = AVCOL_RANGE_JPEG;
         else if (c->color_range == AVCOL_RANGE_JPEG && kc_encoder_is_limited(c, codec)) c->color_range = AVCOL_RANGE_MPEG;
     }
+    kc_make_room(c);
     int rc = avcodec_open2(c, codec, NULL);
     if (rc >= 0) kc_took_refused_size(c);   /* FFmpeg logs a wrong size in the header and opens without it. */
     return name_refusal_(c, rc);

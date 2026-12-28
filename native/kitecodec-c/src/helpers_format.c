@@ -520,11 +520,12 @@ static int kc_analyse(AVFormatContext *c, int max_pixels) {
     for (unsigned i = 0; i < n && rc >= 0; i++) {
         const AVCodecParameters *par = c->streams[i]->codecpar;
         const AVCodec *codec = avcodec_find_decoder(par->codec_id);
+        int64_t limit = max_pixels ? max_pixels : KC_MAX_PICTURE_PIXELS;
         sizes[i] = (kc_size){ par->width, par->height };
         /* A reader can learn the codec later, so a stream without one takes the limit of a picture. */
         if (codec && codec->type != AVMEDIA_TYPE_VIDEO && codec->type != AVMEDIA_TYPE_SUBTITLE) continue;
-        rc = av_dict_set_int(&options[i], "max_pixels",
-                             codec ? kc_picture_limit(codec, max_pixels) : max_pixels ? max_pixels : KC_MAX_PICTURE_PIXELS, 0);
+        if (codec) limit = kc_picture_limit(codec, max_pixels);
+        rc = av_dict_set_int(&options[i], "max_pixels", kc_room_for(limit, par->width, par->height), 0);
     }
     /* An open that took this limit set both numbers, and an option of the caller can have changed the memory. */
     if (max_pixels && (av_opt_get_int(c, "max_pixels", 0, &taken) < 0 || taken != max_pixels)) kc_limit_analysis(c, max_pixels);

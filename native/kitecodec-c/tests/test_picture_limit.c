@@ -210,6 +210,14 @@ static void check_picture(const char *name, size_t (*make)(unsigned char *, int,
     b.size = (int64_t)make(room, 8192, 4320);
     b.at = 0;
     KC_EQ_INT(decode_picture(&b, LIMIT_8K, threads), 0);
+    kc_case("an upright %s of exactly the limit decodes, and one with a line more does not, %d thread(s)", name, threads);
+    b.size = (int64_t)make(room, 1080, 1920);
+    b.at = 0;
+    KC_EQ_INT(decode_picture(&b, 1920 * 1080, threads), 0);
+    b.size = (int64_t)make(room, 1080, 1921);
+    b.at = 0;
+    KC_EQ_INT(decode_picture(&b, 1920 * 1080, threads), KC_PICTURE_TOO_LARGE);
+    KC_EQ_STR(ffkmp_strerror(KC_PICTURE_TOO_LARGE), "The picture has 1080 x 1921 pixels, and the limit is 2073600 pixels");
 }
 
 static void check_header_size(unsigned char *room)
