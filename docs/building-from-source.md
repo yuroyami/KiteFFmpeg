@@ -179,6 +179,7 @@ gets these:
 | `0072` | Opens a fragmented MP4 that ends inside the header of its last fragment, without that fragment |
 | `0073` | Reads what a cut MP4 still holds of every stream, where it stopped at the first sample behind the end |
 | `0074` | Writes a timecode track of more than 20 hours and a track that begins before the first one, where an assert ended the process |
+| `0075` | Carries upstream's check of BRSTM files whose blocks hold no samples. A seek divided by zero |
 
 ## Apple targets
 

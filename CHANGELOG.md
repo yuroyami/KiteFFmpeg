@@ -392,6 +392,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   of the last fragment was missing.
 - A MOV with a timecode can be longer than 20 hours, and a track of a fragmented MP4 can begin before the first one. Both could end the
   process.
+- A BRSTM, BCSTM or BFSTM file whose blocks hold no samples is refused. A seek in it divided by zero and ended the process.
 
 ### Security
 

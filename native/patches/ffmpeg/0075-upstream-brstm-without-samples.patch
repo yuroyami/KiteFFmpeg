@@ -1,0 +1,25 @@
+Refuse a BRSTM file whose blocks hold no samples.
+
+The header states how many samples a block holds, and read_seek divided by it.
+
+Each commit is in FFmpeg's own repository, https://github.com/FFmpeg/FFmpeg, under the licence of the files it changes, and the
+copyright stays with its author. They are taken as they are, without their changes to tests and documentation, unless a note says
+otherwise. Delete this patch when the pin moves to a release that has them all:
+
+60a52807d7a1 avformat/brstm: reject zero samples per block (Ayoub Nabil Boubagrat)
+
+Applied by BuildFFmpegTask before configure, after 0074.
+
+diff --git a/libavformat/brstm.c b/libavformat/brstm.c
+index 3fe19fff..1a7c3a91 100644
+--- a/libavformat/brstm.c
++++ b/libavformat/brstm.c
+@@ -253,6 +253,8 @@ static int read_header(AVFormatContext *s)
+         return AVERROR_INVALIDDATA;
+ 
+     b->samples_per_block = read32(s);
++    if (!b->samples_per_block)
++        return AVERROR_INVALIDDATA;
+     b->last_block_used_bytes = read32(s);
+     b->last_block_samples = read32(s);
+     b->last_block_size = read32(s);

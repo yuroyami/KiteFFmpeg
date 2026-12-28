@@ -618,6 +618,35 @@ static void case_the_first_page_of_vorbis_has_its_time_behind_a_seek(void)
     av_free(film.bytes);
 }
 
+/* ---- BRSTM ---- */
+
+static void case_a_brstm_without_samples_in_its_blocks_does_not_open(void)
+{
+    static const uint8_t bytes[] = {
+        'R', 'S', 'T', 'M', 0xFE, 0xFF, 1, 0, 0, 0, 0, 0x67, 0, 0x0E, 'H', 'E', 'A', 'D', 0, 0, 0, 0x50, 0, 0, 0, 0, 0, 0, 0, 0x18,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0x1F, 0x40, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0x66, 0, 0, 0, 1,
+        0, 0, 0, 1, 0, 0, 0, 0 /* the samples of a block */, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0,
+        'D', 'A', 'T', 'A', 0, 0, 0, 9, 0,
+    };
+    if (!linked_tree_carries("0075-")) return;
+    for (int samples = 1; samples >= 0; samples--) {
+        memory song = { av_memdup(bytes, sizeof(bytes)), sizeof(bytes), 0 };
+        AVFormatContext *in = avformat_alloc_context();
+        KC_NOT_NULL(song.bytes);
+        KC_NOT_NULL(in);
+        kc_case("a BRSTM with %d samples in a block", samples);
+        song.bytes[77] = (uint8_t)samples;
+        AVIOContext *pb = in->pb = io_of(&song, 0);
+        const int ret = avformat_open_input(&in, "memory", NULL, NULL);
+        /* The division was in the seek. */
+        if (ret >= 0) av_seek_frame(in, 0, 0, 0);
+        KC_EQ_INT(ret, samples ? 0 : AVERROR_INVALIDDATA);
+        avformat_close_input(&in);
+        close_io(pb);
+        av_free(song.bytes);
+    }
+}
+
 /* ---- Filters ---- */
 
 /* Sends one small picture with these primaries through the text and answers what the filters say of it. */
@@ -709,6 +738,7 @@ int main(void)
     case_a_long_or_early_track_does_not_end_the_process();
     case_a_turned_picture_states_the_type_of_its_projection();
     case_the_first_page_of_vorbis_has_its_time_behind_a_seek();
+    case_a_brstm_without_samples_in_its_blocks_does_not_open();
     case_primaries_without_a_meaning_are_not_converted();
     case_a_filter_with_the_most_inputs_keeps_their_order();
     return kc_suite_end();
