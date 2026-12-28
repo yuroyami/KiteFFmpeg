@@ -1,10 +1,11 @@
 package io.github.yuroyami.kiteffmpeg
 
 /**
- * The sound at the start of a copy that a seek put at a keyframe. MPEG-TS and MPEG-PS keep sound of up to two
+ * The sound and the texts at the start of a copy that a seek put at a keyframe. MPEG-TS and MPEG-PS keep sound of up to two
  * seconds before a picture beside it in the file, so that sound comes after the seek too. Copied, it would play
  * over nothing, or over the frozen last picture of the clip before it (#597). So sound that ends before the first
- * picture shows is left out, and sound that comes before that picture waits for it.
+ * picture shows is left out, and sound that comes before that picture waits for it. Texts and data wait for it too, because
+ * a text that is on the screen by then moves to that picture: see [startsAt].
  *
  * @param picture the index of the stream of moving pictures, or null when nothing has to wait.
  * @param write gets each packet that stays, valid only during the call.
@@ -24,12 +25,14 @@ internal class LeadIn(
 
     fun accept(packet: PacketHandle, stream: StreamInfo, time: CopyTime) {
         if (keepsFrom == null) {
-            if (stream.type == MediaType.Audio && !limit.isReached) {
-                limit.note(packet, time)
+            val waits = stream.type != MediaType.Video
+            if (waits && !limit.isReached) {
+                // A text can be on the screen for minutes by then, so its time says nothing about how much was read.
+                limit.note(packet, if (stream.type == MediaType.Audio) time else CopyTime(CopyTime.UNKNOWN, CopyTime.UNKNOWN))
                 held.addLast(Held(packet.reference(), stream, time))
                 return
             }
-            if (stream.index == picture) open(leadInEnd(time, startMicros)) else if (stream.type == MediaType.Audio) finish()
+            if (stream.index == picture) open(leadInEnd(time, startMicros)) else if (waits) finish()
         }
         pass(packet, stream, time)
     }
@@ -52,7 +55,13 @@ internal class LeadIn(
     }
 
     private fun pass(packet: PacketHandle, stream: StreamInfo, time: CopyTime) {
-        if (!endsBefore(keepsFrom ?: CopyTime.UNKNOWN, packet, stream, time)) write(packet, stream, time)
+        val from = keepsFrom ?: CopyTime.UNKNOWN
+        val stays = stream.type == MediaType.Subtitle || (stream.type == MediaType.Data && packet.duration <= 0L)
+        if (!stays || time.shows == CopyTime.UNKNOWN || time.shows >= from) {
+            if (!endsBefore(from, packet, stream, time)) write(packet, stream, time)
+        } else if (packet.startsAt(from, time.shows, stream)) {
+            write(packet, stream, CopyTime(from, from))
+        }
     }
 
     override fun close() {
@@ -98,3 +107,44 @@ internal fun leadInEnd(picture: CopyTime, startMicros: Long): Long = minOf(pictu
 internal fun endsBefore(from: Long, packet: PacketHandle, stream: StreamInfo, time: CopyTime): Boolean =
     stream.type == MediaType.Audio && time.shows != CopyTime.UNKNOWN && time.shows < from &&
         time.shows + rescaleQ(packet.duration, stream.timeBase, Rational.Microseconds) <= from
+
+/**
+ * Moves the text in this packet, which came on the screen at [shows], to the start of a cut at [from]. Answers false for one that is
+ * over by then. One that says how long it stays keeps its rest. Those of television and of a Blu-ray stay until the next one, as the
+ * title of a song in the data of a live stream does, so all of them move, and a player shows the last one. With their own times the
+ * whole output would start that much earlier, with nothing on the screen.
+ */
+internal fun PacketHandle.startsAt(from: Long, shows: Long, stream: StreamInfo): Boolean {
+    val later = from - shows
+    val stays = if (duration > 0L) rescaleQ(duration, stream.timeBase, Rational.Microseconds) else if (stream.codec.name == "dvd_subtitle") dvdTextStays(bytes()) else 0L
+    if (stays in 1L..later) return false
+    val nearest = rescaleQ(later, Rational.Microseconds, stream.timeBase)
+    // Not a moment too early, because that would move everything else.
+    pts += if (rescaleQ(nearest, stream.timeBase, Rational.Microseconds) < later) nearest + 1 else nearest
+    dts = pts
+    if (stays > 0L) duration = rescaleQ(stays - later, Rational.Microseconds, stream.timeBase)
+    return true
+}
+
+/** How long the picture of a DVD subtitle [packet] stays, in microseconds, or 0 when it does not say. Its control sequences have a time each. */
+private fun dvdTextStays(packet: ByteArray): Long {
+    fun word(at: Int): Int = if (at + 1 < packet.size) (packet[at].toInt() and 0xFF shl 8) or (packet[at + 1].toInt() and 0xFF) else -1
+    var sequence = word(2)
+    while (sequence >= 0) {
+        var at = sequence + 4
+        while (at < packet.size) {
+            at += when (packet[at].toInt()) {
+                0, 1 -> 1
+                2 -> return word(sequence) * 1024L * 100L / 9L
+                3, 4 -> 3
+                5 -> 7
+                6 -> 5
+                7 -> 1 + word(at + 1).coerceAtLeast(0)
+                else -> packet.size
+            }
+        }
+        // The last one names itself as the next.
+        sequence = word(sequence + 2).takeIf { it > sequence } ?: return 0L
+    }
+    return 0L
+}

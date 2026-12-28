@@ -376,7 +376,7 @@ class TagChangesContractTest {
         override fun close() {}
     }
 
-    private companion object {
+    companion object {
         const val RATE_OGG = 8_000
         const val RATE_AAC = 48_000
         const val BLOCK = 1_000

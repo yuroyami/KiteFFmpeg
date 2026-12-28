@@ -19,6 +19,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A copy from a pipe keeps a sound that begins in the first seven seconds, but behind the first 5 MB, which is all that the open
   reads. `Remuxer` left it out, and `Transcoder` refused it with `audioCopy`. Where a sound begins later than that, the reason names
   the `DemuxOptions` that read further.
+- A cut that starts under a subtitle shows it from the first picture on. The subtitle kept its own time, so the whole output began
+  with it: up to some seconds with nothing on the screen, for the subtitles of television, of a Blu-ray and of a DVD, and for those
+  of an MP4 that become SubRip in Matroska. In a join it showed over the end of the clip before. The data of a transport stream, such
+  as the title of a song, did the same.
 
 ## [0.10.0] - 2026-12-28
 

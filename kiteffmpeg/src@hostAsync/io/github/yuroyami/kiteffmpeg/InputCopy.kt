@@ -116,14 +116,9 @@ internal class InputCopy(
     /** Whether [packet] ends before the cut starts. A subtitle that is on the screen by then is shortened to its rest. A cover belongs to the whole content. */
     private fun isBeforeStart(packet: PacketHandle, stream: StreamInfo, shows: Long): Boolean {
         if (stream.index in begun || shows == CopyTime.UNKNOWN || shows >= trimsBefore || stream.disposition.attachedPicture) return false
-        val before = rescaleQ(trimsBefore - shows, Rational.Microseconds, stream.timeBase)
-        if (packet.duration <= before) return true
-        if (stream.type == MediaType.Subtitle && packet.pts != FrameInfo.NOPTS) {
-            packet.pts += before
-            packet.dts = packet.pts
-            packet.duration -= before
-        }
-        return false
+        // From the first byte on every text of the input comes here, and not only the last ones, so those that name no end are left out.
+        if (stream.type == MediaType.Subtitle) return (landing == null && packet.duration <= 0L) || !packet.startsAt(trimsBefore, shows, stream)
+        return packet.duration <= rescaleQ(trimsBefore - shows, Rational.Microseconds, stream.timeBase)
     }
 
     /** Writes what still waits, at the end of the input. Fails when the input ended before its cut. */
