@@ -941,6 +941,51 @@ static void case_the_decoders_of_the_analysis_share_a_limit(void)
     }
 }
 
+/* The width of the image that one packet gives in a decoder with a limit, or 0. */
+static int subtitle_width(const AVCodec *codec, const uint8_t *data, int size, int64_t max_pixels)
+{
+    AVCodecContext *c = avcodec_alloc_context3(codec);
+    AVPacket *p = av_packet_alloc();
+    AVSubtitle subtitle = { 0 };
+    int got = 0, width = 0;
+    KC_NOT_NULL(c);
+    KC_NOT_NULL(p);
+    c->max_pixels = max_pixels;
+    c->pkt_timebase = (AVRational){ 1, 1000 };
+    KC_EQ_INT(avcodec_open2(c, codec, NULL), 0);
+    KC_EQ_INT(av_new_packet(p, size), 0);
+    memcpy(p->data, data, (size_t)size);
+    p->pts = 0;
+    avcodec_decode_subtitle2(c, &subtitle, &got, p);
+    if (got && subtitle.num_rects) width = subtitle.rects[0]->w;
+    avsubtitle_free(&subtitle);
+    av_packet_free(&p);
+    avcodec_free_context(&c);
+    return width;
+}
+
+/* Both decoders took the memory for any size that their packet states. */
+static void case_a_picture_of_a_subtitle_has_a_limit(void)
+{
+    uint8_t xsub[27 + 14 + 12 + 200 + 16] = "[00:00:00.000-00:00:01.000]";
+    uint8_t dvd[4 + 102 + 32] = { 0, sizeof(dvd), 0, 106 };
+    static const uint8_t orders[] = { 0, 0, 0, 106, 1, 3, 0x32, 0x10, 4, 0xFF, 0xFF, 5, 0, 0, 99, 0, 0, 99, 6, 0, 4, 0, 4, 0xFF };
+    const AVCodec *codec;
+    if (!linked_tree_carries("0079-")) return;
+    xsub[27] = xsub[29] = 100;
+    memcpy(dvd + 106, orders, sizeof(orders));
+    codec = avcodec_find_decoder(AV_CODEC_ID_XSUB);
+    KC_NOT_NULL(codec);
+    kc_case("an XSUB picture of 100x100 with a limit of 9999 and of 10000 pixels");
+    KC_EQ_INT(subtitle_width(codec, xsub, sizeof(xsub), 9999), 0);
+    KC_EQ_INT(subtitle_width(codec, xsub, sizeof(xsub), 10000), 100);
+    codec = avcodec_find_decoder(AV_CODEC_ID_DVD_SUBTITLE);
+    KC_NOT_NULL(codec);
+    kc_case("a DVD picture of 100x100 with a limit of 9999 and of 10000 pixels");
+    KC_EQ_INT(subtitle_width(codec, dvd, sizeof(dvd), 9999), 0);
+    KC_EQ_INT(subtitle_width(codec, dvd, sizeof(dvd), 10000), 100);
+}
+
 int main(void)
 {
     kc_suite_begin("test_media_repairs");
@@ -968,5 +1013,6 @@ int main(void)
     case_primaries_without_a_meaning_are_not_converted();
     case_a_filter_with_the_most_inputs_keeps_their_order();
     case_the_decoders_of_the_analysis_share_a_limit();
+    case_a_picture_of_a_subtitle_has_a_limit();
     return kc_suite_end();
 }

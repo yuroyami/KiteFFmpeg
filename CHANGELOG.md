@@ -465,7 +465,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   other video codec, and 8192 x 4320 for the images of one subtitle together. A GIF of 43 bytes could take 244 MB, a Blu-ray subtitle of
   48 KB as much, and a DVB page of 7.5 KB with 256 images over a gigabyte, because the memory goes by the size that the file claims. The
   analysis of an open and every decoder refuse a larger picture with the new `FFmpegError.PictureTooLarge`, which names the size and the
-  limit. The analysis of FLV and MPEG-PS does so too, and that of the files that a playlist or a script opens.
+  limit. The analysis of FLV and MPEG-PS does so too, and that of the files that a playlist or a script opens. So do the decoders of
+  XSUB and DVD subtitles.
   `DemuxOptions(maxPicturePixels = ...)` sets another limit for a source, and the `max_pixels` of `DecoderOptions` for one decoder. The
   limit is for one picture. A film keeps up to 16 and more at once, so set less where memory is short.
 - The decoders that analyse an input take 1 GB at most together, and half of that on a 32-bit platform. Each one stayed open until the last

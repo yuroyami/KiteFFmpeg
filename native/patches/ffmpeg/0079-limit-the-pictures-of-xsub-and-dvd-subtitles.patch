@@ -1,0 +1,53 @@
+Refuse a picture of an XSUB or DVD subtitle above the limit of its decoder.
+
+Both decoders took the memory for any size that a packet states, so an XSUB packet of a few bytes took 256 MB. They check `max_pixels` of
+the decoder now, as those of DVB and Blu-ray subtitles do.
+
+Applied by BuildFFmpegTask before configure, after 0078.
+
+diff --git a/libavcodec/dvdsubdec.c b/libavcodec/dvdsubdec.c
+index 9f9845bf..c6fa96a1 100644
+--- a/libavcodec/dvdsubdec.c
++++ b/libavcodec/dvdsubdec.c
+@@ -28,6 +28,7 @@
+ #include "libavutil/attributes.h"
+ #include "libavutil/colorspace.h"
+ #include "libavutil/file_open.h"
++#include "libavutil/imgutils.h"
+ #include "libavutil/mem.h"
+ #include "libavutil/opt.h"
+ #include "libavutil/bswap.h"
+@@ -217,9 +218,10 @@ static void reset_rects(AVSubtitle *sub_header)
+ 
+ #define READ_OFFSET(a) (big_offsets ? AV_RB32(a) : AV_RB16(a))
+ 
+-static int decode_dvd_subtitles(void *logctx, DVDSubContext *ctx,
++static int decode_dvd_subtitles(AVCodecContext *avctx, DVDSubContext *ctx,
+                                 AVSubtitle *sub_header, const uint8_t *buf, int buf_size)
+ {
++    void *const logctx = avctx;
+     int cmd_pos, pos, cmd, x1, y1, x2, y2, next_cmd_pos;
+     int big_offsets, offset_size, is_8bit = 0;
+     const uint8_t *yuv_palette = NULL;
+@@ -369,6 +371,8 @@ static int decode_dvd_subtitles(void *logctx, DVDSubContext *ctx,
+             if (h < 0)
+                 h = 0;
+             if (w > 0 && h > 1) {
++                if (av_image_check_size2(w, h, avctx->max_pixels, AV_PIX_FMT_PAL8, 0, avctx) < 0)
++                    goto fail;
+                 reset_rects(sub_header);
+                 memset(ctx->used_color, 0, sizeof(ctx->used_color));
+                 sub_header->rects = av_mallocz(sizeof(*sub_header->rects));
+diff --git a/libavcodec/xsubdec.c b/libavcodec/xsubdec.c
+index 6be4c18b..e686cbd8 100644
+--- a/libavcodec/xsubdec.c
++++ b/libavcodec/xsubdec.c
+@@ -88,7 +88,7 @@ static int decode_frame(AVCodecContext *avctx, AVSubtitle *sub,
+     // read header
+     w = bytestream_get_le16(&buf);
+     h = bytestream_get_le16(&buf);
+-    if (av_image_check_size(w, h, 0, avctx) < 0)
++    if (av_image_check_size2(w, h, avctx->max_pixels, AV_PIX_FMT_PAL8, 0, avctx) < 0)
+         return -1;
+     x = bytestream_get_le16(&buf);
+     y = bytestream_get_le16(&buf);
