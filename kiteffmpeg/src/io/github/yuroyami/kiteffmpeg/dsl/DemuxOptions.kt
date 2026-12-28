@@ -81,8 +81,9 @@ public class DemuxOptions(
      * of tiles, 8192 x 4352 for H.264, which is the most that its standard allows, 16384 x 8704 for every other video codec, and
      * 8192 x 4320 for the images of one subtitle together.
      *
-     * The limit is for one picture and not for the memory. A decoder of a film keeps up to 16 pictures and more at once, and the
-     * open decodes some pictures of each stream too. An app with little memory, such as one on a phone, sets less, such as
+     * The limit is for one picture and not for the memory. A decoder of a film keeps up to 16 pictures and more at once. The open
+     * decodes some pictures of each stream too, and its decoders take at most 1 GB together, or 256 bytes for each pixel of a
+     * smaller limit, but no less than 256 MB. An app with little memory, such as one on a phone, sets less, such as
      * `3840 * 2160`. It has no option pair, so [compile] does not hold it.
      */
     public val maxPicturePixels: Int? = null,
@@ -169,8 +170,12 @@ public class DemuxOptions(
         return routed to withTheRest(pairs.toMap())
     }
 
-    private fun withTheRest(pairs: Map<String, String>): Map<String, String> =
-        if (tagDecoder == null && maxPicturePixels == null) pairs else OpenOptions(pairs, tagDecoder, maxPicturePixels)
+    private fun withTheRest(pairs: Map<String, String>): Map<String, String> {
+        if (tagDecoder == null && maxPicturePixels == null) return pairs
+        // FFmpeg analyses the first file of a script while it opens the script, so the open itself takes the limit too.
+        val limit = maxPicturePixels?.let { mapOf(MAX_PIXELS_KEY to it.toString()) }.orEmpty()
+        return OpenOptions(pairs + limit, tagDecoder, maxPicturePixels)
+    }
 
     private fun compileWithTimeout(
         timeout: MutableList<Pair<String, String>>.(String) -> Unit,
@@ -305,6 +310,9 @@ internal fun schemeOf(address: String): String {
 
 /** The key the C open takes the forced demuxer from. It must match `KC_FORCED_FORMAT_KEY`. */
 internal const val FORCED_FORMAT_KEY: String = "kiteffmpeg_input_format"
+
+/** The key the C open takes the most pixels of a picture from. It must match `KC_MAX_PIXELS_KEY`. */
+internal const val MAX_PIXELS_KEY: String = "kiteffmpeg_max_pixels"
 
 /** A demuxer behaviour flag, by FFmpeg's own `fflags` value name. */
 public enum class DemuxFlag(internal val ff: String) {

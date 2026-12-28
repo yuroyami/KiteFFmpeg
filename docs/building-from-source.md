@@ -182,6 +182,7 @@ gets these:
 | `0075` | Carries upstream's check of BRSTM files whose blocks hold no samples. A seek divided by zero |
 | `0076` | Carries the memory fixes and the assertions that upstream repaired on its master branch only |
 | `0077` | Carries the endless and very long loops and the deadlocks that upstream repaired on its master branch only |
+| `0078` | Gives the decoders that analyse an input a limit for a picture, and one for the memory of all of them together |
 
 ## Apple targets
 

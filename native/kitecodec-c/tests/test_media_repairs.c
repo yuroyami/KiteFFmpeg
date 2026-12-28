@@ -15,6 +15,7 @@
 #include <libavutil/display.h>
 #include <libavutil/intreadwrite.h>
 #include <libavutil/mathematics.h>
+#include <libavutil/opt.h>
 
 #include <math.h>
 #include <stdio.h>
@@ -797,6 +798,149 @@ static void case_a_filter_with_the_most_inputs_keeps_their_order(void)
     avfilter_graph_free(&graph);
 }
 
+/* ---- What a decoder takes ---- */
+
+/* One NAL unit of H.264, bit by bit. */
+typedef struct {
+    uint8_t bytes[64];
+    int bits;
+} nal_unit;
+
+static void put(nal_unit *n, int count, unsigned value)
+{
+    for (; count--; n->bits++) n->bytes[n->bits / 8] |= (uint8_t)((value >> count & 1) << (7 - n->bits % 8));
+}
+
+/* The number as Exp-Golomb code. */
+static void put_ue(nal_unit *n, unsigned value)
+{
+    put(n, 2 * av_log2(value + 1) + 1, value + 1);
+}
+
+static int end_nal(nal_unit *n, uint8_t *out)
+{
+    uint8_t *p = out;
+    int zeros = 0;
+    put(n, 1, 1);
+    memcpy(p, "\0\0\0\1", 4);
+    p += 4;
+    for (int i = 0; i < (n->bits + 7) / 8; i++) {
+        if (zeros >= 2 && n->bytes[i] <= 3) {
+            *p++ = 3;
+            zeros = 0;
+        }
+        *p++ = n->bytes[i];
+        zeros = n->bytes[i] ? 0 : zeros + 1;
+    }
+    return (int)(p - out);
+}
+
+/* Picture n of a film of side x side pixels, of which a decoder keeps refs. The first one has the headers and one block,
+   and the decoder makes up the rest. The others repeat the picture before. */
+static int put_picture(uint8_t *out, int n, int side, int refs)
+{
+    static const uint8_t pps[8] = { 0, 0, 0, 1, 0x68, 0xCE, 0x38, 0x80 };
+    nal_unit sps = { 0 }, slice = { 0 };
+    int size = 0;
+    if (!n) {
+        put(&sps, 32, 0x674D003E);
+        put_ue(&sps, 0);
+        put_ue(&sps, 4);        /* 8 bits for the number of a picture */
+        put_ue(&sps, 2);        /* the pictures show in the order of the file */
+        put_ue(&sps, (unsigned)refs);
+        put(&sps, 1, 0);
+        put_ue(&sps, (unsigned)side / 16 - 1);
+        put_ue(&sps, (unsigned)side / 16 - 1);
+        put(&sps, 4, 0xC);
+        size = end_nal(&sps, out);
+        memcpy(out + size, pps, sizeof(pps));
+        size += (int)sizeof(pps);
+    }
+    put(&slice, 8, n ? 0x41 : 0x65);
+    put_ue(&slice, 0);
+    put_ue(&slice, n ? 5 : 7);
+    put_ue(&slice, 0);
+    put(&slice, 8, (unsigned)n);
+    if (n) {
+        put(&slice, 3, 0);
+        put_ue(&slice, 0);
+        put_ue(&slice, (unsigned)(side / 16 * (side / 16)));     /* every block is skipped */
+    } else {
+        put_ue(&slice, 0);
+        put(&slice, 2, 0);
+        put_ue(&slice, 0);
+        put_ue(&slice, 3);
+        put(&slice, 3, 7);
+    }
+    return size + end_nal(&slice, out + size);
+}
+
+/* Films side by side in one transport stream, which says nothing about their pictures. */
+static void write_films(int films, int pictures, int side, int refs, memory *file)
+{
+    AVFormatContext *out = open_writer("mpegts", file);
+    AVPacket *p = av_packet_alloc();
+    KC_NOT_NULL(p);
+    for (int i = 0; i < films; i++) add_stream(out, AVMEDIA_TYPE_VIDEO, AV_CODEC_ID_H264, NULL, 0);
+    KC_CHECK(avformat_write_header(out, NULL) >= 0);
+    for (int n = 0; n < pictures; n++) {
+        for (int i = 0; i < films; i++) {
+            KC_EQ_INT(av_new_packet(p, 200), 0);
+            av_shrink_packet(p, put_picture(p->data, n, side, refs));
+            p->stream_index = i;
+            p->pts = p->dts = 3600 * n;
+            p->flags = n ? 0 : AV_PKT_FLAG_KEY;
+            KC_EQ_INT(av_interleaved_write_frame(out, p), 0);
+        }
+    }
+    av_packet_free(&p);
+    end_writer(out);
+}
+
+static int lines_closed, lines_refused;
+
+static void count_lines(void *avcl, int level, const char *fmt, va_list vl)
+{
+    (void)avcl, (void)level, (void)vl;
+    lines_closed += strstr(fmt, "is closed for its memory") != NULL;
+    lines_refused += strstr(fmt, "No memory left to look for") != NULL;
+}
+
+/* The decoders of avformat_find_stream_info() had no limit together, so a transport stream of 14 KB took gigabytes. */
+static void case_the_decoders_of_the_analysis_share_a_limit(void)
+{
+    static const struct { const char *why; int films, pictures, refs, closes, refuses; int64_t budget; } ways[] = {
+        { "four films and no limit", 4, 20, 1, 0, 0, INT64_MAX },
+        { "four films in the memory of two", 4, 20, 1, 1, 0, 96 << 20 },
+        { "four films in the memory of one", 4, 20, 1, 1, 0, 47 << 20 },
+        { "thirty films in the memory of one", 30, 2, 1, 1, 0, 47 << 20 },
+        { "a film that keeps 16 pictures and may keep 5", 1, 20, 16, 1, 1, 8 << 20 },
+        { "a film with a picture larger than the limit", 1, 1, 1, 0, 0, 1 << 20 },
+    };
+    if (!linked_tree_carries("0078-")) return;
+    for (size_t way = 0; way < sizeof(ways) / sizeof(ways[0]); way++) {
+        memory file;
+        kc_case("an open finds %s", ways[way].why);
+        write_films(ways[way].films, ways[way].pictures, 1024, ways[way].refs, &file);
+        AVFormatContext *in = open_memory(&file);
+        KC_EQ_INT((int)in->nb_streams, ways[way].films);
+        KC_EQ_INT(av_opt_set_int(in, "max_probe_memory", ways[way].budget, 0), 0);
+        lines_closed = lines_refused = 0;
+        av_log_set_callback(count_lines);
+        KC_CHECK(avformat_find_stream_info(in, NULL) >= 0);
+        av_log_set_callback(av_log_default_callback);
+        kc_detail("%d bytes, %d decoders closed early", file.size, lines_closed);
+        KC_EQ_INT(lines_closed > 0, ways[way].closes);
+        KC_EQ_INT(lines_refused, ways[way].refuses);
+        for (unsigned i = 0; i < in->nb_streams; i++) {
+            KC_EQ_INT(in->streams[i]->codecpar->width, 1024);
+            KC_EQ_INT(in->streams[i]->codecpar->format, AV_PIX_FMT_YUV420P);
+        }
+        close_memory(&in);
+        av_free(file.bytes);
+    }
+}
+
 int main(void)
 {
     kc_suite_begin("test_media_repairs");
@@ -823,5 +967,6 @@ int main(void)
     case_sound_at_a_very_low_rate_ends();
     case_primaries_without_a_meaning_are_not_converted();
     case_a_filter_with_the_most_inputs_keeps_their_order();
+    case_the_decoders_of_the_analysis_share_a_limit();
     return kc_suite_end();
 }

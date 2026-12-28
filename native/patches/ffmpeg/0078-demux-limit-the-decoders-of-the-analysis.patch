@@ -1,0 +1,402 @@
+Limit what the decoders of avformat_find_stream_info() take together.
+
+An open decodes the first pictures and sounds of a stream whose container does not tell everything about it. Each of these decoders
+stayed open until the last stream was known, and nothing counted their memory. A transport stream of 64 KB with twelve films took 6 GB.
+
+AVFormatContext has two new options. `max_probe_memory` is the most bytes that all these decoders take together, with those of the files
+that a playlist or a script opens. A decoder counts with its pictures and sounds, with 8 bytes for each pixel of a picture and with 32 MB
+for its tables. Beyond the limit, FFmpeg closes the decoders that have told what it needs. One picture is always allowed, however large.
+`max_pixels` is the most pixels of a picture in this analysis. It also reaches a stream that a demuxer adds late, as those of FLV and
+MPEG-PS do, and the files that a playlist or a script opens. The options of avformat_find_stream_info() reach neither of them. Both
+options have no limit by default, so the caller sets them.
+
+It repairs two older faults of the analysis on the way. A stream could get the options of another one. A decoder that was opened a second
+time took the size with the borders for the size of the picture.
+
+Applied by BuildFFmpegTask before configure, after 0077.
+
+diff --git a/libavformat/avformat.c b/libavformat/avformat.c
+index aca8c483..18577c7c 100644
+--- a/libavformat/avformat.c
++++ b/libavformat/avformat.c
+@@ -937,6 +937,9 @@ int ff_copy_whiteblacklists(AVFormatContext *dst, const AVFormatContext *src)
+         return AVERROR_INVALIDDATA;
+     }
+     dst->recursion_limit = src->recursion_limit - 1;
++    ffformatcontext(dst)->outer            = (const FFFormatContext *)src;
++    ffformatcontext(dst)->max_pixels       = ffformatcontext(dst)->outer->max_pixels;
++    ffformatcontext(dst)->max_probe_memory = ffformatcontext(dst)->outer->max_probe_memory;
+     return 0;
+ }
+ 
+diff --git a/libavformat/demux.c b/libavformat/demux.c
+index c5a18f6d..4861d96f 100644
+--- a/libavformat/demux.c
++++ b/libavformat/demux.c
+@@ -31,6 +31,7 @@
+ #include "libavutil/mathematics.h"
+ #include "libavutil/mem.h"
+ #include "libavutil/opt.h"
++#include "libavutil/pixdesc.h"
+ #include "libavutil/pixfmt.h"
+ #include "libavutil/time.h"
+ #include "libavutil/timestamp.h"
+@@ -199,7 +200,7 @@ static int update_stream_avctx(AVFormatContext *s)
+         if (!sti->need_context_update)
+             continue;
+ 
+-        if (avcodec_is_open(sti->avctx)) {
++        if (avcodec_is_open(sti->avctx) || sti->info && sti->avctx->codec) {
+             av_log(s, AV_LOG_DEBUG, "Demuxer context update while decoder is open, closing and trying to re-open\n");
+             ret = codec_close(s, sti);
+             sti->info->found_decoder = 0;
+@@ -784,7 +785,7 @@ static int has_decode_delay_been_guessed(AVStream *st)
+ {
+     FFStream *const sti = ffstream(st);
+     if (st->codecpar->codec_id != AV_CODEC_ID_H264) return 1;
+-    if (!sti->info) // if we have left find_stream_info then nb_decoded_frames won't increase anymore for stream copy
++    if (!sti->info || sti->info->found_decoder == DECODER_DONE) // if we have left find_stream_info then nb_decoded_frames won't increase anymore for stream copy
+         return 1;
+     /* A file can turn a stream that was opened with another codec into H.264.
+      * That decoder says nothing about the delay, so waiting for it is useless. */
+@@ -1484,9 +1485,12 @@ static int codec_close(AVFormatContext *s, FFStream *sti)
+         goto fail;
+ 
+     avctx_new->pkt_timebase = sti->avctx->pkt_timebase;
++    avctx_new->max_pixels   = sti->avctx->max_pixels;
+ 
+     avcodec_free_context(&sti->avctx);
+     sti->avctx = avctx_new;
++    ffformatcontext(s)->probe_memory -= sti->probe_memory;
++    sti->probe_memory = 0;
+ 
+     avctx_new = NULL;
+     ret       = 0;
+@@ -1544,7 +1548,7 @@ static int read_frame_internal(AVFormatContext *s, AVPacket *pkt)
+ 
+         /* update context if required */
+         if (sti->need_context_update) {
+-            if (avcodec_is_open(sti->avctx)) {
++            if (avcodec_is_open(sti->avctx) || sti->info && sti->avctx->codec) {
+                 av_log(s, AV_LOG_DEBUG, "Demuxer context update while decoder is open, closing and trying to re-open\n");
+                 ret = codec_close(s, sti);
+                 sti->info->found_decoder = 0;
+@@ -2254,6 +2258,180 @@ static int has_codec_parameters(const AVStream *st, const char **errmsg_ptr)
+     return 1;
+ }
+ 
++/**
++ * Close a decoder that finds stream parameters, and keep the ones that codec_close() loses.
++ */
++static void close_probe_decoder(AVFormatContext *s, FFStream *sti, int found_decoder)
++{
++    const int     buffer_size = sti->avctx->rc_buffer_size;
++    const int64_t max_rate    = sti->avctx->rc_max_rate;
++    const int64_t min_rate    = sti->avctx->rc_min_rate;
++    const enum AVAudioServiceType service_type = sti->avctx->audio_service_type;
++
++    if (codec_close(s, sti) < 0)
++        return;
++    av_log(s, AV_LOG_VERBOSE, "The decoder of stream %d is closed for its memory\n", sti->pub.index);
++    /* The parser would fill in the size with the borders, and avcodec_open2() would take that one. */
++    sti->avctx->coded_width        = sti->avctx->width;
++    sti->avctx->coded_height       = sti->avctx->height;
++    sti->avctx->rc_buffer_size     = buffer_size;
++    sti->avctx->rc_max_rate        = max_rate;
++    sti->avctx->rc_min_rate        = min_rate;
++    sti->avctx->audio_service_type = service_type;
++    sti->info->found_decoder       = found_decoder;
++}
++
++/**
++ * The bytes that the decoders of this context and of all those around it take.
++ */
++static int64_t sum_probe_memory(const FFFormatContext *si)
++{
++    int64_t sum = 0;
++
++    for (; si; si = si->outer)
++        sum += si->probe_memory;
++    return sum;
++}
++
++/**
++ * Count what the decoder of a stream takes, with the given bytes of pictures or sound. It keeps its
++ * buffers until it is closed, so the count never falls. No decoder tells what it takes beside these:
++ * up to 32 MB whatever the size is, as for the elements of AAC and the parameter sets of H.264, and in
++ * most less than 8 bytes for each pixel, or less than 1 when they skip all pictures here.
++ *
++ * When all decoders together take too much, close others: first those with nothing left to find, then
++ * those that have had no packet, which are opened again with it, then those that could only find a
++ * longer delay of the pictures.
++ *
++ * @return an error when that is still too much. A decoder may always hold one picture, however large,
++ *         as long as no more than a quarter is taken otherwise.
++ */
++static int take_probe_memory(AVFormatContext *s, FFStream *sti, const AVCodec *codec, int64_t frames)
++{
++    FFFormatContext *const si = ffformatcontext(s);
++    const AVCodecContext *const avctx = sti->avctx;
++    const int64_t max = si->max_probe_memory;
++    int64_t size = frames, others;
++
++    if (codec->type != AVMEDIA_TYPE_SUBTITLE)
++        size += 32 << 20;
++    if (codec->type == AVMEDIA_TYPE_VIDEO) {
++        const int64_t pixels = FFMAX(avctx->width * (int64_t)avctx->height,
++                                     avctx->coded_width * (int64_t)avctx->coded_height);
++        if (pixels > 0 && pixels <= avctx->max_pixels)
++            size += pixels * (avpriv_codec_get_cap_skip_frame_fill_param(codec) ? 1 : 8);
++    } else if (codec->type == AVMEDIA_TYPE_AUDIO)
++        size += (int64_t)FFMAX(avctx->ch_layout.nb_channels, 1) << 20;
++
++    size = FFMAX(size, sti->probe_memory);
++    si->probe_memory += size - sti->probe_memory;
++    sti->probe_memory = size;
++
++    for (int pass = 0; pass < 3; pass++)
++        for (unsigned i = 0; i < s->nb_streams && sum_probe_memory(si) > max; i++) {
++            AVStream *const st   = s->streams[i];
++            FFStream *const sti1 = ffstream(st);
++            int found, had_packet;
++
++            if (sti1 == sti || !sti1->probe_memory)
++                continue;
++            found      = has_codec_parameters(st, NULL);
++            had_packet = sti1->codec_info_nb_frames > 0;
++            /* these are the conditions of the loop in try_decode_frame() */
++            if (found && has_decode_delay_been_guessed(st) &&
++                (had_packet || !(sti1->avctx->codec->capabilities & AV_CODEC_CAP_CHANNEL_CONF)))
++                close_probe_decoder(s, sti1, DECODER_DONE);
++            else if (pass == 1 && !had_packet)
++                close_probe_decoder(s, sti1, 0);
++            else if (pass == 2 && found)
++                close_probe_decoder(s, sti1, DECODER_DONE);
++        }
++
++    others = sum_probe_memory(si) - size;
++    return others + size > max && (others > max / 4 || frames > max && sti->probe_frames) ? AVERROR(ENOMEM) : 0;
++}
++
++typedef struct ProbeFrame {
++    FFStream *sti;
++    int64_t size;
++} ProbeFrame;
++
++static void free_probe_frame(void *opaque, uint8_t *data)
++{
++    ProbeFrame *const pf = (ProbeFrame *)data;
++
++    pf->sti->probe_frames -= pf->size;
++    av_free(pf);
++}
++
++/**
++ * The AVCodecContext.get_buffer2() of the decoders that find stream parameters. It counts what they hold.
++ */
++static int get_probe_buffer(AVCodecContext *avctx, AVFrame *frame, int flags)
++{
++    FFStream *const sti = avctx->opaque;
++    ProbeFrame *pf;
++    int64_t size;
++    int ret;
++
++    if (avctx->codec_type == AVMEDIA_TYPE_VIDEO)
++        size = frame->width * (int64_t)frame->height *
++               av_get_padded_bits_per_pixel(av_pix_fmt_desc_get(frame->format)) / 8;
++    else
++        size = frame->nb_samples * (int64_t)frame->ch_layout.nb_channels *
++               av_get_bytes_per_sample(frame->format);
++
++    ret = take_probe_memory(sti->fmtctx, sti, avctx->codec, sti->probe_frames + size);
++    if (ret < 0) {
++        av_log(avctx, AV_LOG_WARNING, "No memory left to look for more stream parameters\n");
++        sti->info->found_decoder = DECODER_DONE; // try_decode_frame() closes it
++        return ret;
++    }
++    ret = avcodec_default_get_buffer2(avctx, frame, flags);
++    if (ret < 0)
++        return ret;
++
++    pf = av_malloc(sizeof(*pf));
++    if (!pf)
++        return AVERROR(ENOMEM);
++    *pf = (ProbeFrame){ sti, size };
++    av_buffer_unref(&frame->opaque_ref);
++    frame->opaque_ref = av_buffer_create((uint8_t *)pf, sizeof(*pf), free_probe_frame, NULL, 0);
++    if (!frame->opaque_ref) {
++        av_free(pf);
++        return AVERROR(ENOMEM);
++    }
++    sti->probe_frames += size;
++    return 0;
++}
++
++/**
++ * Open the decoder of a stream to find its parameters.
++ *
++ * @return AVERROR(EAGAIN) when there is no memory for it now
++ */
++static int open_probe_decoder(AVFormatContext *s, AVStream *st, const AVCodec *codec, AVDictionary **options)
++{
++    FFFormatContext *const si = ffformatcontext(s);
++    FFStream *const sti = ffstream(st);
++    AVCodecContext *const avctx = sti->avctx;
++    int ret = AVERROR(EAGAIN);
++
++    avctx->max_pixels = FFMIN(avctx->max_pixels, si->max_pixels);
++    if (take_probe_memory(s, sti, codec, 0) >= 0) {
++        avctx->opaque      = sti;
++        avctx->get_buffer2 = get_probe_buffer;
++        ret = avcodec_open2(avctx, codec, options);
++        if (ret >= 0) {
++            take_probe_memory(s, sti, codec, 0); // it can know its size better than the header
++            return ret;
++        }
++    }
++    si->probe_memory -= sti->probe_memory;
++    sti->probe_memory = 0;
++    return ret;
++}
++
+ /**
+  * Find the EXIF data of the JPEG or PNG in pkt, without the header that names it.
+  */
+@@ -2379,11 +2557,12 @@ static int try_decode_frame(AVFormatContext *s, AVStream *st,
+         av_dict_set(options ? options : &thread_opt, "lowres", "0", 0);
+         if (s->codec_whitelist)
+             av_dict_set(options ? options : &thread_opt, "codec_whitelist", s->codec_whitelist, 0);
+-        ret = avcodec_open2(avctx, codec, options ? options : &thread_opt);
++        ret = open_probe_decoder(s, st, codec, options ? options : &thread_opt);
+         if (!options)
+             av_dict_free(&thread_opt);
+         if (ret < 0) {
+-            sti->info->found_decoder = -avctx->codec_id;
++            if (ret != AVERROR(EAGAIN))
++                sti->info->found_decoder = -avctx->codec_id;
+             goto fail;
+         }
+         sti->info->found_decoder = 1;
+@@ -2449,6 +2628,12 @@ fail:
+     }
+ 
+     av_frame_free(&frame);
++    if (avcodec_is_open(avctx)) {
++        if (sti->info->found_decoder == DECODER_DONE)
++            close_probe_decoder(s, sti, has_codec_parameters(st, NULL) ? DECODER_DONE : 0);
++        else
++            take_probe_memory(s, sti, avctx->codec, 0); // its own buffers, and the size of the picture
++    }
+     return ret;
+ }
+ 
+@@ -2811,6 +2996,13 @@ static int parameters_from_context(AVFormatContext *ic, AVCodecParameters *par,
+     if (par_tmp->chroma_location != AVCHROMA_LOC_UNSPECIFIED)
+         par->chroma_location = par_tmp->chroma_location;
+ 
++    /* A decoder that refuses the size of the container for max_pixels zeroes it. */
++    if (!par->width && !par->height &&
++        par_tmp->width * (int64_t)par_tmp->height > ffformatcontext(ic)->max_pixels) {
++        par->width  = par_tmp->width;
++        par->height = par_tmp->height;
++    }
++
+     /* A failed avcodec_open2() zeroes ch_layout through
+      * ff_codec_close() -> av_opt_free(); do not copy that empty layout
+      * over a container-signaled one. Other AVOption types used here are
+@@ -2914,7 +3106,7 @@ int avformat_find_stream_info(AVFormatContext *ic, AVDictionary **options)
+         if (!has_codec_parameters(st, NULL) && sti->request_probe <= 0 ||
+             st->codecpar->codec_type == AVMEDIA_TYPE_SUBTITLE) {
+             if (codec && !avctx->codec)
+-                if (avcodec_open2(avctx, codec, options ? &options[i] : &thread_opt) < 0)
++                if (open_probe_decoder(ic, st, codec, options ? &options[i] : &thread_opt) < 0)
+                     av_log(ic, AV_LOG_WARNING,
+                            "Failed to open codec in %s\n", __func__);
+         }
+@@ -3157,8 +3349,8 @@ int avformat_find_stream_info(AVFormatContext *ic, AVDictionary **options)
+          * least one frame of codec data, this makes sure the codec initializes
+          * the channel configuration and does not only trust the values from
+          * the container. */
+-        try_decode_frame(ic, st, pkt,
+-                         (options && i < orig_nb_streams) ? &options[i] : NULL);
++        try_decode_frame(ic, st, pkt, (options && st->index < orig_nb_streams) ?
++                                      &options[st->index] : NULL);
+ 
+         if (ic->flags & AVFMT_FLAG_NOBUFFER)
+             av_packet_unref(pkt1);
+@@ -3177,7 +3369,7 @@ int avformat_find_stream_info(AVFormatContext *ic, AVDictionary **options)
+                     AVDictionary *opts = NULL;
+                     if (ic->codec_whitelist)
+                         av_dict_set(&opts, "codec_whitelist", ic->codec_whitelist, 0);
+-                    if (avcodec_open2(avctx, codec, (options && stream_index < orig_nb_streams) ? &options[stream_index] : &opts) < 0)
++                    if (open_probe_decoder(ic, st, codec, (options && stream_index < orig_nb_streams) ? &options[stream_index] : &opts) < 0)
+                         av_log(ic, AV_LOG_WARNING,
+                                "Failed to open codec in %s\n", __func__);
+                     av_dict_free(&opts);
+diff --git a/libavformat/demux.h b/libavformat/demux.h
+index ed64afd3..50545bf3 100644
+--- a/libavformat/demux.h
++++ b/libavformat/demux.h
+@@ -212,8 +212,10 @@ typedef struct FFStreamInfo {
+      * 0  -> decoder has not been searched for yet.
+      * >0 -> decoder found
+      * <0 -> decoder with codec_id == -found_decoder has not been found
++     * DECODER_DONE -> decoder closed, because it took too much memory for what it can still tell
+      */
+     int found_decoder;
++#define DECODER_DONE 2
+ 
+     int64_t last_duration;
+ 
+diff --git a/libavformat/internal.h b/libavformat/internal.h
+index 789e4802..fd4575b8 100644
+--- a/libavformat/internal.h
++++ b/libavformat/internal.h
+@@ -130,6 +130,20 @@ typedef struct FFFormatContext {
+      * scoped to this context.
+      */
+     struct CurlLoop *curl_loop;
++
++    /**
++     * Limits for the decoders of avformat_find_stream_info(): the pixels of one
++     * picture, and the bytes that all of them take together.
++     */
++    int64_t max_pixels;
++    int64_t max_probe_memory;
++
++    /**
++     * The bytes that these decoders take now, and the context whose demuxer
++     * opened this one, whose decoders can be open at the same time.
++     */
++    int64_t probe_memory;
++    const struct FFFormatContext *outer;
+ } FFFormatContext;
+ 
+ static av_always_inline FFFormatContext *ffformatcontext(AVFormatContext *s)
+@@ -177,6 +191,13 @@ typedef struct FFStream {
+      */
+     int avctx_inited;
+ 
++    /**
++     * The part of FFFormatContext.probe_memory that avctx takes, and the bytes
++     * of the pictures or the sound that it holds.
++     */
++    int64_t probe_memory;
++    int64_t probe_frames;
++
+     /* the context for extracting extradata in find_stream_info()
+      * inited=1/bsf=NULL signals that extracting is not possible (codec not
+      * supported) */
+diff --git a/libavformat/options_table.h b/libavformat/options_table.h
+index 537870c5..21217dba 100644
+--- a/libavformat/options_table.h
++++ b/libavformat/options_table.h
+@@ -111,6 +111,8 @@ static const AVOption avformat_options[] = {
+ {"max_probe_packets", "Maximum number of packets to probe a codec", OFFSET(max_probe_packets), AV_OPT_TYPE_INT, { .i64 = 2500 }, 0, INT_MAX, D },
+ {"duration_probesize", "Maximum number of bytes to probe the durations of the streams in estimate_timings_from_pts", OFFSET(duration_probesize), AV_OPT_TYPE_INT64, {.i64 = 0 }, 0, (double)INT64_MAX, D},
+ {"recursion_limit", "Maximum number of times a demuxer can recursively be opened", OFFSET(recursion_limit), AV_OPT_TYPE_INT, {.i64 = 10 }, 0, INT_MAX, D},
++{"max_pixels", "Maximum number of pixels of a picture that is decoded to find stream parameters", offsetof(FFFormatContext, max_pixels), AV_OPT_TYPE_INT64, {.i64 = INT_MAX }, 0, INT_MAX, D},
++{"max_probe_memory", "Maximum number of bytes that all decoders together take to find stream parameters", offsetof(FFFormatContext, max_probe_memory), AV_OPT_TYPE_INT64, {.i64 = INT64_MAX }, 0, (double)INT64_MAX, D},
+ {NULL},
+ };
+ 

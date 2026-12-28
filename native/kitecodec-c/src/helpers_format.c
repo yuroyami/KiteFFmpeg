@@ -222,6 +222,18 @@ static void kc_install_interrupt(AVFormatContext *c, kc_interrupt *borrowed, int
     }
 }
 
+/* The most memory that all decoders of one analysis take together. */
+#define KC_MAX_ANALYSIS_BYTES ((int64_t)1 << (sizeof(void *) > 4 ? 30 : 29))
+
+/* The limits of the analysis that no option of a stream holds: the most pixels of a picture in a stream that FFmpeg
+   meets late and in a file that it opens and analyses by itself, and the memory of all decoders. They need
+   0078-demux-limit-the-decoders-of-the-analysis.patch. An FFmpeg without it knows neither option and has no such limit. */
+static void kc_limit_analysis(AVFormatContext *c, int max_pixels) {
+    const int64_t pixels = max_pixels ? max_pixels : KC_MAX_PICTURE_PIXELS;
+    av_opt_set_int(c, "max_pixels", pixels, 0);
+    av_opt_set_int(c, "max_probe_memory", av_clip64(256 * pixels, 256 << 20, KC_MAX_ANALYSIS_BYTES), 0);
+}
+
 KC_API int  ffkmp_fmt_open_input(AVFormatContext **out, const char *path) {
     KC_C_LOCALE;
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
@@ -234,6 +246,7 @@ KC_API int  ffkmp_fmt_open_input(AVFormatContext **out, const char *path) {
     if (!cell) { avformat_free_context(c); return AVERROR(ENOMEM); }
     c->interrupt_callback.callback = kc_interrupt_check;
     c->interrupt_callback.opaque = cell;
+    kc_limit_analysis(c, 0);
     /* On failure avformat_open_input frees the context it was handed; the cell is ours. */
     int rc = avformat_open_input(&c, path, NULL, NULL);
     if (rc < 0) { av_freep(&cell); return rc; }
@@ -266,19 +279,30 @@ KC_API void ffkmp_fmt_close_input(AVFormatContext **ctx) {
    the io_open that decides every URL, so kc_open_options refuses it from callers. */
 #define KC_TRUST_IO_OPEN_KEY "trust_io_open"
 
-/* The open's option dictionary from the pairs, with the forced format taken out of it: *forced is
-   that demuxer, or NULL when none is named. A name this build does not carry answers
-   AVERROR_DEMUXER_NOT_FOUND. On failure nothing is left allocated. */
+/* The option key with the limit of a picture. It never reaches FFmpeg either. */
+#define KC_MAX_PIXELS_KEY "kiteffmpeg_max_pixels"
+
+/* The open's option dictionary from the pairs, with the forced format and the limit of a picture taken
+   out of it: *forced is that demuxer, or NULL when none is named, and *max_pixels is that number, or 0.
+   A name this build does not carry answers AVERROR_DEMUXER_NOT_FOUND. On failure nothing is left allocated. */
 static int kc_open_options(const char *const *keys, const char *const *values, int n,
-                           AVDictionary **options, const AVInputFormat **forced) {
+                           AVDictionary **options, const AVInputFormat **forced, int *max_pixels) {
     *options = NULL;
     *forced = NULL;
+    *max_pixels = 0;
     for (int i = 0; i < n; i++) {
         if (!keys[i] || !values[i]) { av_dict_free(options); return AVERROR(EINVAL); }
         if (strcmp(keys[i], KC_TRUST_IO_OPEN_KEY) == 0) { av_dict_free(options); return AVERROR(EINVAL); }
         if (strcmp(keys[i], KC_FORCED_FORMAT_KEY) == 0) {
             *forced = av_find_input_format(values[i]);
             if (!*forced) { av_dict_free(options); return AVERROR_DEMUXER_NOT_FOUND; }
+            continue;
+        }
+        if (strcmp(keys[i], KC_MAX_PIXELS_KEY) == 0) {
+            char *end = NULL;
+            const long long pixels = strtoll(values[i], &end, 10);
+            if (end == values[i] || *end || pixels < 1 || pixels > INT_MAX) { av_dict_free(options); return AVERROR(EINVAL); }
+            *max_pixels = (int)pixels;
             continue;
         }
         int rc = av_dict_set(options, keys[i], values[i], 0);
@@ -305,7 +329,8 @@ KC_API int ffkmp_fmt_open_input2(AVFormatContext **out, const char *path,
     if (interrupt && kc_cell_raised(&interrupt->raised)) return AVERROR_EXIT;
     AVDictionary *options = NULL;
     const AVInputFormat *forced = NULL;
-    int built = kc_open_options(keys, values, n, &options, &forced);
+    int max_pixels = 0;
+    int built = kc_open_options(keys, values, n, &options, &forced, &max_pixels);
     if (built < 0) return built;
     AVFormatContext *c = avformat_alloc_context();
     if (!c) { av_dict_free(&options); return AVERROR(ENOMEM); }
@@ -315,6 +340,7 @@ KC_API int ffkmp_fmt_open_input2(AVFormatContext **out, const char *path,
         if (!cell) { avformat_free_context(c); av_dict_free(&options); return AVERROR(ENOMEM); }
     }
     kc_install_interrupt(c, interrupt, cell);
+    kc_limit_analysis(c, max_pixels);
     int rc = avformat_open_input(&c, path, forced, &options);
     if (rc < 0) { av_freep(&cell); av_dict_free(&options); return rc; }
     if (unused) *unused = options;    /* the caller owns the remainder, possibly NULL */
@@ -477,14 +503,16 @@ static void kc_state_mp2_format(AVCodecParameters *par) {
     par->format = given[0];
 }
 
-/* avformat_find_stream_info, whose decoders refuse a picture above the limit of its stream. FFmpeg takes no options
-   for a stream that it meets during the analysis, as in MPEG-TS, so such a stream has FFmpeg's own limit here. */
+/* avformat_find_stream_info, whose decoders refuse a picture above the limit of its stream. FFmpeg takes such an
+   option only for a stream that it knows by now. One that it meets during the analysis, as in FLV and MPEG-PS, has the
+   limit of the whole analysis, which is the same for every codec. */
 static int kc_analyse(AVFormatContext *c, int max_pixels) {
     typedef struct { int width, height; } kc_size;
     const unsigned n = c->nb_streams;
     AVDictionary **options = n ? av_calloc(n, sizeof(*options)) : NULL;
     kc_size *sizes = n ? av_calloc(n, sizeof(*sizes)) : NULL;
     int rc = n && (!options || !sizes) ? AVERROR(ENOMEM) : 0;
+    int64_t taken;
     for (unsigned i = 0; i < n && rc >= 0; i++) {
         const AVCodecParameters *par = c->streams[i]->codecpar;
         const AVCodec *codec = avcodec_find_decoder(par->codec_id);
@@ -494,6 +522,8 @@ static int kc_analyse(AVFormatContext *c, int max_pixels) {
         rc = av_dict_set_int(&options[i], "max_pixels",
                              codec ? kc_picture_limit(codec, max_pixels) : max_pixels ? max_pixels : KC_MAX_PICTURE_PIXELS, 0);
     }
+    /* An open that took this limit set both numbers, and an option of the caller can have changed the memory. */
+    if (max_pixels && (av_opt_get_int(c, "max_pixels", 0, &taken) < 0 || taken != max_pixels)) kc_limit_analysis(c, max_pixels);
     if (rc >= 0) rc = avformat_find_stream_info(c, options);
     /* A decoder that refuses the size of the header sets it to 0, and the stream still states it. */
     for (unsigned i = 0; i < n && rc >= 0; i++) {
@@ -3802,7 +3832,9 @@ KC_API int ffkmp_fmt_open_input_io2(AVFormatContext **out,
 
     AVDictionary *options = NULL;
     const AVInputFormat *forced = NULL;
-    int built = kc_open_options(keys, values, n, &options, &forced);
+    int max_pixels = 0;
+    int built = kc_open_options(keys, values, n, &options, &forced, &max_pixels);
+    kc_limit_analysis(c, max_pixels);
     /* This layer's own keys. A key the caller set stays the caller's.
        Bytes from a caller reach nothing by themselves (#239): a script, a session text or an index opens its
        addresses in a context of its own, which no opener sees, so the list holds with an opener too. HLS does

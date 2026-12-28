@@ -110,6 +110,8 @@ class DemuxOptionsTest {
         assertEquals(emptyList(), options.compile())
         assertEquals(1000, options.openOptions().maxPicturePixels)
         assertEquals(1000, options.openOptionsFor("rtsp://cam").second.maxPicturePixels)
+        assertEquals("1000", options.openOptions()["kiteffmpeg_max_pixels"])
+        assertEquals("1000", options.openOptionsFor("rtsp://cam").second["kiteffmpeg_max_pixels"])
         assertEquals(0, DemuxOptions().openOptions().maxPicturePixels)
         assertFailsWith<IllegalArgumentException> { DemuxOptions(maxPicturePixels = 0) }
     }

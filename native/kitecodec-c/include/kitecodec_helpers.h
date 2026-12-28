@@ -1094,10 +1094,13 @@ KC_API void ffkmp_interrupt_free(kc_interrupt **cell);
  * before anything is read. NULL out or path, negative n, or a NULL entry inside the arrays is
  * refused with AVERROR(EINVAL).
  *
- * One key is KiteFFmpeg's own and never reaches FFmpeg: "kiteffmpeg_input_format" names the
+ * Two keys are KiteFFmpeg's own and never reach FFmpeg. "kiteffmpeg_input_format" names the
  * demuxer to use, as the command line's -f does, so the open does not probe. That is what opens
  * headerless input such as s16le or rawvideo. A name this build does not carry fails the open
- * with AVERROR_DEMUXER_NOT_FOUND. ffkmp_fmt_open_input_io honours the same key.
+ * with AVERROR_DEMUXER_NOT_FOUND. "kiteffmpeg_max_pixels" is the max_pixels that the caller gives
+ * ffkmp_fmt_find_stream_info2 later, a number from 1 to INT_MAX. FFmpeg analyses the first file of a
+ * concat script and some playlists of a master playlist while it opens them, and takes the limit from
+ * here. Any other value fails the open with AVERROR(EINVAL). ffkmp_fmt_open_input_io honours both.
  *
  * One key is refused with AVERROR(EINVAL): "trust_io_open", the HLS option the trust_io_open
  * patch adds. Only ffkmp_fmt_open_input_io2 sets it, together with the io_open that decides every
@@ -1450,9 +1453,17 @@ KC_API int64_t  ffkmp_fmt_layout_stamp(const kc_fmt_ctx *ctx);
 KC_API int  ffkmp_fmt_find_stream_info(kc_fmt_ctx *c);
 
 /* As ffkmp_fmt_find_stream_info, which is this call with max_pixels 0. The analysis decodes the first pictures, and
- * refuses one of more than max_pixels pixels: 0 means the default for each codec, as KC_MAX_PICTURE_PIXELS says. The stream then still states the size that the header has, and its decoder answers
- * KC_PICTURE_TOO_LARGE. FFmpeg takes no limit for a stream that it finds during the analysis, as in MPEG-TS. A
- * negative max_pixels is refused with AVERROR(EINVAL). */
+ * refuses one of more than max_pixels pixels: 0 means the default for each codec, as KC_MAX_PICTURE_PIXELS says. The
+ * stream then still states the size that the header has, and its decoder answers KC_PICTURE_TOO_LARGE. A negative
+ * max_pixels is refused with AVERROR(EINVAL).
+ *
+ * All decoders of the analysis together keep at most 1 GB, and half of that on a 32-bit platform. With a max_pixels
+ * they keep at most 256 bytes for each of these pixels, if that is less, but 256 MB in any case. Beyond that FFmpeg
+ * closes the decoders that have told what it needs. One picture is always allowed.
+ *
+ * Both limits need 0078-demux-limit-the-decoders-of-the-analysis.patch. An FFmpeg without it has no limit for the
+ * memory, and none for a picture of a stream that it meets during the analysis, as in FLV. With the patch, a max_pixels
+ * of 0 gives such a stream the default of a still picture. */
 KC_API int  ffkmp_fmt_find_stream_info2(kc_fmt_ctx *c, int max_pixels);
 
 /* Arguments. A NULL context is refused with AVERROR(EINVAL). stream_index -1 means any

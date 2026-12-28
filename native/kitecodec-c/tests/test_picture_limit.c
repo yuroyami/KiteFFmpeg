@@ -8,8 +8,10 @@
 
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
+#include <libavutil/base64.h>
 #include <libavutil/imgutils.h>
 #include <libavutil/log.h>
+#include <libavutil/opt.h>
 
 #include <inttypes.h>
 #include <stdlib.h>
@@ -123,6 +125,22 @@ static size_t make_png(unsigned char *out, int width, int height)
     av_frame_free(&f);
     avcodec_free_context(&c);
     return size;
+}
+
+/* An FLV with one picture of screen video and no metadata, so the reader meets the stream during the analysis. */
+static size_t make_flv(unsigned char *out, int width, int height)
+{
+    const unsigned char head[13] = { 'F', 'L', 'V', 1, 1, 0, 0, 0, 9 };
+    const int blocks = ((width + 255) / 256) * ((height + 255) / 256), size = 5 + 2 * blocks;
+    unsigned char *p = out + sizeof(head);
+    memset(out, 0, sizeof(head) + 11 + (size_t)size + 4);
+    memcpy(out, head, sizeof(head));
+    p[0] = 9;
+    put16(p + 2, size);
+    p[11] = 0x13;
+    put16(put16(p + 12, 0xf000 | width), 0xf000 | height);   /* no block has changed */
+    put16(p + 11 + size + 2, 11 + size);
+    return sizeof(head) + 11 + (size_t)size + 4;
 }
 
 /* ════════════ The decodes ════════════ */
@@ -311,6 +329,62 @@ static void check_all_images(unsigned char *room)
     }
 }
 
+/* Whether the linked FFmpeg has 0078-demux-limit-the-decoders-of-the-analysis.patch, or a note about what did not run. */
+static int limits_analysis(void)
+{
+    AVFormatContext *c = avformat_alloc_context();
+    int64_t number;
+    const int known = av_opt_get_int(c, "max_probe_memory", 0, &number) >= 0;
+    avformat_free_context(c);
+    if (!known) kc_note("the linked FFmpeg lacks 0078-, so the limit of its own analysis is not checked");
+    return known;
+}
+
+static void check_late_stream(unsigned char *room)
+{
+    static const struct { int max_pixels, width; } ways[] = { { 3999 * 3000, 0 }, { 4000 * 3000, 4000 }, { 0, 4000 } };
+    bytes b = { room, (int64_t)make_flv(room, 4000, 3000), 0 };
+    if (!limits_analysis()) return;
+    for (size_t i = 0; i < sizeof(ways) / sizeof(ways[0]); i++) {
+        kc_case("a stream that the analysis meets late has the limit too, %d", ways[i].max_pixels);
+        b.at = 0;
+        kc_fmt_ctx *ctx = open_with(&b, ways[i].max_pixels);
+        KC_EQ_INT(ctx->streams[0]->codecpar->codec_id, AV_CODEC_ID_FLASHSV);
+        KC_EQ_INT(ctx->streams[0]->codecpar->width, ways[i].width);
+        ffkmp_fmt_close_input_io(&ctx);
+    }
+}
+
+/* FFmpeg analyses the first file of a script by itself, while it opens the script. The header of a GIF states the size,
+   which stays, and only the decoder of a PNG finds it. */
+static void check_named_file(unsigned char *room)
+{
+    static const struct { const char *limit; int rc, gif, png; } ways[] = {
+        { "3999999", 0, 2000, 0 }, { "4000000", 0, 2000, 2000 },
+        { "0", AVERROR(EINVAL), 0, 0 }, { "-1", AVERROR(EINVAL), 0, 0 }, { "", AVERROR(EINVAL), 0, 0 }, { "7 ", AVERROR(EINVAL), 0, 0 },
+    };
+    const char *keys[] = { "kiteffmpeg_input_format", "safe", "kiteffmpeg_max_pixels" }, *values[] = { "concat", "0", NULL };
+    char file[4000], script[sizeof(file) + 80];
+    const int limited = limits_analysis();
+    for (int png = 0; png < 2; png++) {
+        const int size = (int)(png ? make_png : make_gif)(room, 2000, 2000);
+        if (!size) { kc_partial("no encoder for the PNG"); return; }
+        KC_NOT_NULL(av_base64_encode(file, sizeof(file), room, size));
+        snprintf(script, sizeof(script), "data:,ffconcat version 1.0\nfile 'data:image/%s;base64,%s'\n", png ? "png" : "gif", file);
+        for (size_t i = 0; i < sizeof(ways) / sizeof(ways[0]); i++) {
+            kc_fmt_ctx *ctx = NULL;
+            kc_dict *unused = NULL;
+            kc_case("a %s that a script names has the limit of the open, '%s'", png ? "PNG" : "GIF", ways[i].limit);
+            values[2] = ways[i].limit;
+            KC_EQ_INT(ffkmp_fmt_open_input2(&ctx, script, keys, values, 3, &unused, NULL), ways[i].rc);
+            KC_CHECK(!unused);
+            if (!ctx) continue;
+            KC_EQ_INT(ctx->streams[0]->codecpar->width, limited && png ? ways[i].png : ways[i].gif);
+            ffkmp_fmt_close_input(&ctx);
+        }
+    }
+}
+
 static void check_defaults(void)
 {
     const kc_codec *codec = ffkmp_find_decoder_by_id(AV_CODEC_ID_H264);
@@ -376,6 +450,8 @@ int main(void)
     check_picture("PNG", make_png, room, 1);
     check_picture("PNG", make_png, room, 3);
     check_header_size(room);
+    check_late_stream(room);
+    check_named_file(room);
     check_subtitle(room);
     check_all_images(room);
     free(room);
