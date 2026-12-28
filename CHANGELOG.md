@@ -6,14 +6,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 **Versioning policy:** KiteFFmpeg is pre-1.0. During 0.x, minor versions may contain breaking API changes; they are called out here when they happen. From 1.0 on, breaking changes only land in major versions.
 
-## [Unreleased]
-
-### Fixed
-
-- A cut of HLS with fMP4 segments, or of a fragmented MP4 that comes through a pipe, keeps its sound to the end. Such a piece can hold
-  all its pictures and then its sound. The read stopped among the pictures, so the sound of the last piece was missing, up to some
-  seconds. A transcode and a join of such parts lost it too, and 0.9.0 has the same fault.
-
 ## [0.10.0] - 2026-12-28
 
 ### Added
@@ -136,6 +128,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A cut of HLS with fMP4 segments, or of a fragmented MP4 that comes through a pipe, keeps its sound to the end. Such a piece can hold
+  all its pictures and then its sound. The read stopped among the pictures, so the sound of the last piece was missing, up to some
+  seconds. A transcode and a join of such parts lost it too, and 0.9.0 has the same fault.
 - The decoder option `heavy_compr` applies the gain for late hours to E-AC-3 too. It did nothing there, and it worked for AC-3 (#601).
 - A photo of a phone is upright in every output, in a join and in an `ffmpeg` command. Its turn stands in the EXIF data of the JPEG or
   the PNG, and `StreamInfo.rotationDegrees` was 0 for it, so a portrait photo lay on its side.

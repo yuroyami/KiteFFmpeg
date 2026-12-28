@@ -67,7 +67,7 @@ internal class EncodeOriginContractTest {
     fun aTranscodeKeepsTheFirstOfSlowSlides() {
         val input = path("mkv")
         val slides = listOf("-f", "lavfi", "-i", "testsrc2=s=64x64:r=1/5:d=60", "-itsoffset", "0.007", "-f", "lavfi", "-i", "sine=r=48000:d=60")
-        MediaOracle.generate(slides + listOf("-c:v", "libvpx", "-c:a", "libvorbis"), input)
+        MediaOracle.generate(slides + listOf("-c:v", "libvpx", "-ac", "2", "-c:a", "vorbis", "-strict", "-2"), input)
         val output = path("mp4")
         runBlocking { Transcoder.transcode(input, output, spec = VideoEncoderSpec(CodecId.Mpeg4), audioSpec = AudioEncoderSpec(CodecId.Aac)) }
         assertEquals(List(12) { it * 5_000_000L }, TranscodeFixtures.decodedFrameTimes(output))
