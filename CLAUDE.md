@@ -278,6 +278,16 @@ Do not reopen these without new evidence.
   same reason (FFmpeg has no usable native AV1 encoder) and refused on size: it added 6,995,056
   bytes to the stripped linux-x64 JNI library, against a limit of 5,000,000. No software H.264
   encoder comes in: x264 is GPL, and OpenH264's patent cover is only for Cisco's own binary.
+- WebP comes in through libwebp (#549, 2026-12-28), a further exception for a native library, because FFmpeg has no WebP
+  encoder of its own and no Kotlin one exists. It follows the libopus rules: a release tarball pinned by SHA-256 and no
+  patches. It is work for after 0.10.0. AVIF stays with the AV1 encoder of the device.
+- Capture of a camera, a microphone or the screen (#554, 2026-12-28) starts with what needs no new system library: dshow and
+  gdigrab on Windows and v4l2 on Linux, then macOS. The Linux build links neither ALSA, PulseAudio nor libxcb. It is work
+  for after 0.10.0.
+- No Compose dependency and no Compose sample here (#532, 2026-12-28). The recipe in `docs/recipes.md` is all of it. An
+  app with a screen belongs to KitePlayer.
+- The web modules go to npm as `kiteffmpeg-web` (#562, 2026-12-28), beside the jar and from the same release. The first
+  version needs the owner's npm account. `publish.yml` lists what to set.
 - The C surface keeps the Java bridge adapter, the ABI and identity probe, the `get_format`
   callback, and FFmpeg itself. Everything that is a one-line forward becomes direct interop. The
   goal is no redundant C, not no C.
