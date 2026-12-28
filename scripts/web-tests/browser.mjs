@@ -8,7 +8,8 @@
 // Usage: node browser.mjs <module>_test.mjs <config.json> [<url path>=<directory> ...]
 // KITE_BROWSER picks chrome (the default), firefox or safari. CHROME and FIREFOX name the
 // executable; without them, the script looks in the usual places. Safari runs through safaridriver,
-// which needs `safaridriver --enable` once on the machine.
+// which needs `safaridriver --enable` once on the machine. KITE_WORKER_TIMERS=1 gives another browser
+// the timers that Safari gets.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
@@ -35,17 +36,44 @@ const types = {
 // The page defines Mocha-style describe and it, because kotlin-test reports tests to them when they
 // exist. It sends each result back to this script.
 //
-// Safari fires the timers of a visible page once a second when nothing in its windows changes, and that
-// ran tests into their time limits. So the page has an element that repaints. The font is one that only
-// Safari knows. A width needs a paint for each step, which a transform does not.
-const page = `<!doctype html><meta charset="utf-8"><title>tests</title><style>
-@supports (font: -apple-system-body) {
-  @keyframes awake { from { width: 10px } to { width: 200px } }
-  #awake { height: 10px; background: green; animation: awake 2s linear infinite alternate }
-}
-</style><div id="awake"></div><script type="module">
+// Safari can fire the timers of a visible page once a second, and that ran tests into their time limits.
+// An element that repaints did not always prevent it. The timers of a Worker are not held back, so in
+// Safari a Worker keeps the time for setTimeout and setInterval of the page. The heartbeat below still
+// uses the timers of the page, so a report of a slow test says when Safari holds them back.
+const page = `<!doctype html><meta charset="utf-8"><title>tests</title><script type="module">
 globalThis.__karma__ = { config: ${JSON.stringify(config)} };
 const report = (line) => fetch("/report", { method: "POST", body: line });
+const pageInterval = globalThis.setInterval.bind(globalThis);
+if (${process.env.KITE_WORKER_TIMERS === "1" || process.env.KITE_BROWSER === "safari"}) {
+  const program = \`const timers = new Map();
+    onmessage = ({ data: [id, delay, repeats] }) => {
+      if (delay === undefined) { (timers.get(id) ?? (() => {}))(); timers.delete(id); return; }
+      const fire = () => { if (!repeats) timers.delete(id); postMessage(id); };
+      const own = repeats ? setInterval(fire, delay) : setTimeout(fire, delay);
+      timers.set(id, () => repeats ? clearInterval(own) : clearTimeout(own));
+    };\`;
+  const clock = new Worker(URL.createObjectURL(new Blob([program], { type: "text/javascript" })));
+  const waiting = new Map();
+  // Far from the numbers that the page gave out before.
+  let last = 1_000_000_000;
+  clock.onmessage = ({ data: id }) => {
+    const timer = waiting.get(id);
+    if (!timer) return;
+    if (!timer.repeats) waiting.delete(id);
+    timer.run();
+  };
+  const start = (repeats) => (run, delay = 0, ...args) => {
+    const id = ++last;
+    waiting.set(id, { repeats, run: () => run(...args) });
+    clock.postMessage([id, Math.max(0, Number(delay) || 0), repeats]);
+    return id;
+  };
+  const stop = (id) => { if (waiting.delete(id)) clock.postMessage([id]); };
+  globalThis.setTimeout = start(false);
+  globalThis.setInterval = start(true);
+  globalThis.clearTimeout = stop;
+  globalThis.clearInterval = stop;
+}
 // A hidden page gets throttled timers, so the script says when the browser hides the page.
 const visibility = () => report("VISIBILITY " + document.visibilityState);
 if (document.visibilityState !== "visible") visibility();
@@ -53,7 +81,7 @@ document.addEventListener("visibilitychange", visibility);
 // A 100 ms heartbeat measures how late the browser fires timers, which a throttled page or app shows.
 let lateMax = 0;
 let beat = performance.now();
-setInterval(() => {
+pageInterval(() => {
   const now = performance.now();
   lateMax = Math.max(lateMax, now - beat - 100);
   beat = now;
