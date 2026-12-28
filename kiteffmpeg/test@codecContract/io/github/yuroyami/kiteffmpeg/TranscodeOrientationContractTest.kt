@@ -319,4 +319,79 @@ class TranscodeOrientationContractTest {
         assertEquals(VideoSize(120, 160), made.videoSize)
         assertEquals(upright, coloursOf(output))
     }
+
+    /** The EXIF data of a photo that says no more than how it is turned. */
+    private fun orientationNote(orientation: Int): ByteArray =
+        byteArrayOf(0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, orientation.toByte(), 0, 0, 0, 0, 0, 0)
+
+    /** The picture of [stored] as a phone saves a photo: stored as [turned] leaves it, with the EXIF [orientation] that turns it upright. */
+    private fun photo(turned: String, orientation: Int, extension: String = "jpg"): String {
+        val picture = "color=c=gray:size=120x160:rate=10:duration=0.1,drawbox=0:0:16:160:green:fill,drawbox=0:0:120:32:red:fill,$turned"
+        val format = if (extension == "jpg") listOf("-pix_fmt", "yuvj420p", "-q:v", "1") else listOf("-pix_fmt", "rgb24")
+        val plain = path(extension).also { MediaOracle.generate(listOf("-f", "lavfi", "-i", picture, "-frames:v", "1") + format, it) }
+        val bytes = readContractBytes(plain)
+        val note = orientationNote(orientation)
+        val (at, block) = if (extension == "jpg") {
+            val body = "Exif".encodeToByteArray() + byteArrayOf(0, 0) + note
+            2 to byteArrayOf(-1, 0xe1.toByte(), 0, (body.size + 2).toByte()) + body
+        } else {
+            val body = "eXIf".encodeToByteArray() + note
+            // Behind the signature and the header.
+            33 to byteArrayOf(0, 0, 0, note.size.toByte()) + body + crcOf(body)
+        }
+        return path(extension).also { writeContractBytes(it, bytes.copyOfRange(0, at) + block + bytes.copyOfRange(at, bytes.size)) }
+    }
+
+    /** The orientation in the EXIF data of a [png], 1 when it states none. */
+    private fun statedOrientation(png: ByteArray): Int {
+        val at = (4..png.size - 4).firstOrNull { png.copyOfRange(it, it + 4).contentEquals("eXIf".encodeToByteArray()) } ?: return 1
+        val length = (0 until 4).fold(0) { all, i -> all shl 8 or (png[at - 4 + i].toInt() and 0xff) }
+        val note = png.copyOfRange(at + 4, at + 4 + length)
+        val isLittle = note[0] == 0x49.toByte()
+        fun number(from: Int): Int = (note[from + if (isLittle) 1 else 0].toInt() and 0xff shl 8) or (note[from + if (isLittle) 0 else 1].toInt() and 0xff)
+        val entry = (10 until note.size - 11 step 12).firstOrNull { number(it) == 0x112 } ?: return 1
+        return number(entry + 8)
+    }
+
+    /** The checksum of a chunk of a PNG. */
+    private fun crcOf(bytes: ByteArray): ByteArray {
+        var crc = -1
+        for (byte in bytes) {
+            crc = crc xor (byte.toInt() and 0xff)
+            repeat(8) { crc = if (crc and 1 != 0) (crc ushr 1) xor 0xedb88320.toInt() else crc ushr 1 }
+        }
+        return ByteArray(4) { (crc.inv() ushr (24 - 8 * it)).toByte() }
+    }
+
+    /** The orientation of a photo stands in its EXIF data and not in the container, so every output of one lay on its side. */
+    @Test
+    fun aPhotoOfAPhoneIsUpright() {
+        val photos = mapOf(
+            "held upright" to photo("transpose=cclock", 6),
+            "held upright the other way" to photo("transpose=clock", 8),
+            "held on its head" to photo("hflip,vflip", 3),
+            "mirrored" to photo("hflip", 2),
+            "a PNG" to photo("transpose=cclock", 6, "png"),
+            "without a turn" to photo("null", 1),
+        )
+        assertEquals(listOf(90, 270, 180, 0, 90, 0), photos.values.map { rotationOf(it).mod(360) })
+        for ((what, photo) in photos) {
+            assertEquals(upright, coloursOf(photo), "$what: the source")
+            for ((extension, spec, holdsTheNote) in outputs) {
+                val output = path(extension)
+                runBlocking { Transcoder.transcode(photo, output, spec = spec) }
+                assertEquals(upright, coloursOf(output), "$what as $extension")
+                // A PNG keeps the other EXIF data of the photo.
+                if (!holdsTheNote) assertEquals(0, rotationOf(output), "$what as $extension: a viewer turns it again")
+            }
+            val png = path("png").also { runBlocking { Transcoder.transcode(photo, it, spec = spec(CodecId("png"), PixelFormat.Rgb24)) } }
+            assertEquals(1, statedOrientation(readContractBytes(png)), "$what: the EXIF data of a PNG")
+            val seen = path("mp4")
+            runBlocking { Transcoder.transcode(MediaInput.path(photo), MediaOutput.path(seen), TranscodeOptions(spec(CodecId.Mpeg4), orientation = Orientation.Upright)) }
+            assertEquals(upright, coloursOf(seen), "$what, upright before the filter")
+        }
+        val joined = path("mp4")
+        runBlocking { Transcoder.join(photos.values.map { RemuxInput(MediaInput.path(it)) }, MediaOutput.path(joined), JoinOptions(spec(CodecId.Mpeg4))) }
+        assertEquals(upright, coloursOf(joined), "a join")
+    }
 }

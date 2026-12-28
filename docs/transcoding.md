@@ -709,6 +709,7 @@ Transcoder.transcode(
 - It works without a filter too.
 - A filter that turns the picture itself, such as `transpose=clock`, belongs with the default, `Orientation.Stored`. The output then carries no note either.
 - The Media3 player of Android reads the note of an MP4, and not that of an MKV or a WebM which FFmpeg has written. Pass `Orientation.Upright` for such a file.
+- The turn of a photo comes from its EXIF data. A numbered series of pictures, such as `IMG_%04d.jpg`, and a film made of JPEGs take the turn of their first picture for all. Give photos that are turned differently to `Transcoder.join`, which turns each one by its own data.
 - Nothing turns a copy. In an HLS stream with segments of MPEG-TS, a copied quality of a portrait clip lies on its side, and so do the qualities beside it, because a player that changes between them must not turn the picture. Choose segments of MP4 for such a stream.
 - The turn runs in main memory, so a turned clip does not take the [path on the device](#keep-the-pictures-on-the-device).
 

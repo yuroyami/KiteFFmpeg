@@ -1,0 +1,140 @@
+Give a stream the orientation that its picture states.
+
+A photo of a phone is stored on its side, with an EXIF orientation that turns it upright. The decoder gives that orientation with the
+frame, and no container states it, so a caller that reads the turn of a stream found none, and the photo lay on its side. The probe now
+gives the stream the orientation of its first picture when the container states none. It reads it from the EXIF data of a JPEG and a PNG,
+which it does not decode, and from the frame of any other picture.
+
+Applied by BuildFFmpegTask before configure, after 0067.
+
+diff --git a/libavformat/demux.c b/libavformat/demux.c
+index 0a735e4..687466b 100644
+--- a/libavformat/demux.c
++++ b/libavformat/demux.c
+@@ -38,6 +38,7 @@
+ #include "libavcodec/avcodec.h"
+ #include "libavcodec/bsf.h"
+ #include "libavcodec/codec_desc.h"
++#include "libavcodec/exif.h"
+ #include "libavcodec/internal.h"
+ #include "packet_internal.h"
+ #include "libavcodec/raw.h"
+@@ -2249,6 +2250,92 @@ static int has_codec_parameters(const AVStream *st, const char **errmsg_ptr)
+     return 1;
+ }
+ 
++/**
++ * Find the EXIF data of the JPEG or PNG in pkt, without the header that names it.
++ */
++static const uint8_t *find_exif(enum AVCodecID id, const AVPacket *pkt, size_t *size)
++{
++    const uint8_t *p = pkt->data, *const end = p + pkt->size;
++
++    if (id == AV_CODEC_ID_MJPEG && pkt->size > 4 && AV_RB16(p) == 0xFFD8) {
++        for (p += 2; end - p >= 10 && p[0] == 0xFF && p[1] != 0xDA;) {
++            const int len = AV_RB16(p + 2);
++            if (len < 2 || len > end - p - 2)
++                break;
++            if (p[1] == 0xE1 && len >= 8 && AV_RB32(p + 4) == MKBETAG('E', 'x', 'i', 'f')) {
++                *size = len - 8;
++                return p + 10;
++            }
++            p += 2 + len;
++        }
++    } else if (id == AV_CODEC_ID_PNG && pkt->size > 8) {
++        for (p += 8; end - p >= 12;) {
++            const uint32_t len = AV_RB32(p);
++            if (len > end - p - 12)
++                break;
++            if (AV_RB32(p + 4) == MKBETAG('e', 'X', 'I', 'f')) {
++                *size = len;
++                return p + 8;
++            }
++            p += 12 + len;
++        }
++    }
++    return NULL;
++}
++
++static int add_orientation(AVCodecContext *avctx, const int32_t *matrix)
++{
++    AVPacketSideData *sd = av_packet_side_data_new(&avctx->coded_side_data, &avctx->nb_coded_side_data,
++                                                   AV_PKT_DATA_DISPLAYMATRIX, 9 * sizeof(*matrix), 0);
++    if (!sd)
++        return AVERROR(ENOMEM);
++    memcpy(sd->data, matrix, 9 * sizeof(*matrix));
++    return 0;
++}
++
++static int has_orientation(const AVCodecContext *avctx)
++{
++    return !!av_packet_side_data_get(avctx->coded_side_data, avctx->nb_coded_side_data,
++                                     AV_PKT_DATA_DISPLAYMATRIX);
++}
++
++/**
++ * Give the stream the orientation in the EXIF data of its first picture, when the container states
++ * none. The probe does not decode a JPEG or a PNG, so no frame tells it.
++ */
++static int orientation_from_exif(AVCodecContext *avctx, const AVPacket *pkt)
++{
++    AVExifMetadata ifd = { 0 };
++    AVExifEntry *entry = NULL;
++    int32_t matrix[9];
++    size_t size;
++    const uint8_t *exif = find_exif(avctx->codec_id, pkt, &size);
++    int ret = 0;
++
++    if (!exif || has_orientation(avctx) ||
++        av_exif_parse_buffer(avctx, exif, size, &ifd, AV_EXIF_TIFF_HEADER) < 0)
++        return 0;
++    if (av_exif_get_entry(avctx, &ifd, av_exif_get_tag_id("Orientation"), 0, &entry) > 0 &&
++        entry->type == AV_TIFF_SHORT && entry->count > 0 &&
++        entry->value.uint[0] > 1 && entry->value.uint[0] <= 8 &&
++        av_exif_orientation_to_matrix(matrix, entry->value.uint[0]) >= 0)
++        ret = add_orientation(avctx, matrix);
++    av_exif_free(&ifd);
++    return ret;
++}
++
++/**
++ * The same for a picture that the probe decodes, such as a WebP.
++ */
++static int orientation_from_frame(AVCodecContext *avctx, const AVFrame *frame)
++{
++    const AVFrameSideData *sd = av_frame_get_side_data(frame, AV_FRAME_DATA_DISPLAYMATRIX);
++
++    if (!sd || sd->size < 9 * sizeof(int32_t) || has_orientation(avctx))
++        return 0;
++    return add_orientation(avctx, (const int32_t *)sd->data);
++}
++
+ /* returns 1 or 0 if or if not decoded data was returned, or a negative error */
+ static int try_decode_frame(AVFormatContext *s, AVStream *st,
+                             const AVPacket *pkt, AVDictionary **options)
+@@ -2304,6 +2391,12 @@ static int try_decode_frame(AVFormatContext *s, AVStream *st,
+         goto fail;
+     }
+ 
++    if (pkt->size > 0 && !sti->codec_info_nb_frames) {
++        ret = orientation_from_exif(avctx, pkt);
++        if (ret < 0)
++            goto fail;
++    }
++
+     if (avpriv_codec_get_cap_skip_frame_fill_param(avctx->codec)) {
+         do_skip_frame = 1;
+         skip_frame = avctx->skip_frame;
+@@ -2324,8 +2417,11 @@ static int try_decode_frame(AVFormatContext *s, AVStream *st,
+             if (ret >= 0)
+                 pkt_to_send = 0;
+             ret = avcodec_receive_frame(avctx, frame);
+-            if (ret >= 0)
++            if (ret >= 0) {
+                 got_picture = 1;
++                if (avctx->codec_type == AVMEDIA_TYPE_VIDEO && !sti->codec_info_nb_frames)
++                    ret = orientation_from_frame(avctx, frame);
++            }
+             if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF)
+                 ret = 0;
+         } else if (avctx->codec_type == AVMEDIA_TYPE_SUBTITLE) {

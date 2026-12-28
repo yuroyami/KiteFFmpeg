@@ -172,6 +172,7 @@ gets these:
 | `0065` | Gives the first page of a Vorbis stream its own time behind a seek |
 | `0066` | Builds a filter with thousands of inputs without going through all of them for each one |
 | `0067` | Refuses to convert colour primaries that have no meaning, where it read a null pointer |
+| `0068` | Gives a stream the orientation that its picture states, so a photo of a phone has the turn of its EXIF data |
 
 ## Apple targets
 

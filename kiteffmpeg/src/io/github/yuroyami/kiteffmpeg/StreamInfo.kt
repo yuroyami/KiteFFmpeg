@@ -30,7 +30,8 @@ public class StreamInfo(
     /** What the container says this stream is for. Needed to mark or auto-select forced subtitles. */
     public val disposition: Disposition = Disposition.None,
     /**
-     * Clockwise rotation a renderer must apply, in degrees, from the container's display matrix.
+     * Clockwise rotation a renderer must apply, in degrees, from the container's display matrix, or from
+     * the EXIF data of a photo.
      *
      * Phones write this into every recording. Ignoring it plays portrait video on its side, which
      * is the single most common visible bug in a first video pipeline. When [mirrored] is true, the
