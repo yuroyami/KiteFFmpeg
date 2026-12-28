@@ -1161,7 +1161,7 @@ static void case_the_playlists_of_an_input_keep_a_limited_amount(void)
 
 static void case_a_master_names_a_limited_number_of_playlists(void)
 {
-    enum { VARIANTS = 1001 };
+    enum { VARIANTS = 201 };
     static const char good[] = KC_MEDIA_HEAD KC_MEDIA_TAIL;
     unsigned char *wav = make_wav(), *out = malloc(KC_WAV_BYTES);
     char *text = malloc(64 * (VARIANTS + 1)), *big = make_long_playlist(2000, 100, 0);
@@ -1181,7 +1181,7 @@ static void case_a_master_names_a_limited_number_of_playlists(void)
     for (int i = 0; i < VARIANTS; i++)
         at += snprintf(text + at, 64, "#EXT-X-STREAM-INF:BANDWIDTH=%d\nm%04d.m3u8\n", i + 1, i);
 
-    kc_case("a master playlist with 1001 variants fails before it asks for one");
+    kc_case("a master playlist with 201 variants fails before it asks for one");
     kc_logged[0] = 0;
     av_log_set_callback(capture_errors);
     rc = open_playlist(&ctx, &top, text, KC_BASE "master.m3u8", NULL, &opener, NULL, NULL);
@@ -1191,10 +1191,10 @@ static void case_a_master_names_a_limited_number_of_playlists(void)
     KC_CHECKF(strstr(kc_logged, "max_playlists") != NULL, "the error does not name the limit: %s", kc_logged);
     KC_EQ_INT(net.asked_count, 0);
 
-    kc_case("the caller can raise that limit, and 1000 variants open without it");
-    KC_EQ_INT(open_limited(&ctx, &top, text, KC_BASE "master.m3u8", &opener, "max_playlists", "1001"), 0);
+    kc_case("the caller can raise that limit, and 200 variants open without it");
+    KC_EQ_INT(open_limited(&ctx, &top, text, KC_BASE "master.m3u8", &opener, "max_playlists", "201"), 0);
     ffkmp_fmt_close_input_io(&ctx);
-    *strstr(text, "#EXT-X-STREAM-INF:BANDWIDTH=1001") = 0;
+    *strstr(text, "#EXT-X-STREAM-INF:BANDWIDTH=201") = 0;
     KC_EQ_INT(open_playlist(&ctx, &top, text, KC_BASE "master.m3u8", NULL, &opener, NULL, NULL), 0);
     ffkmp_fmt_close_input_io(&ctx);
 

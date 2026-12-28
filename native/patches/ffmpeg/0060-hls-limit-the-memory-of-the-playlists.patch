@@ -8,7 +8,11 @@ The demuxer now counts what its playlists keep: segments, addresses, key address
 the playlists themselves. Past max_playlist_memory the playlist fails with AVERROR_INVALIDDATA and an error that names the limit, and
 gives back what it kept, so the other playlists of a master can still be read. The default is 256 MiB, and 64 MiB on the web, where the
 memory of a module never shrinks. A day of segments of two seconds with addresses of 300 characters needs about 17 MB. A master
-playlist fails when it names more than max_playlists different playlists, 1000 by default. Both are options of the demuxer.
+playlist fails when it names more than max_playlists different playlists, 200 by default. Both are options of the demuxer.
+
+This limits what the playlists keep, and not what the variants take. FFmpeg opens and probes each variant, which took about 2 MB for each
+one of 176x144 and 7 MB for each one of full HD, so 200 of them can still take more than 1 GB. A master playlist of a real service
+names fewer than 60.
 
 A reload of a playlist also frees the initialization sections of the load before, which stayed until the input was closed. A long live
 stream would have reached the limit with them.
@@ -296,7 +300,7 @@ index ccbcfcfd..a5e0d49c 100644
 +    {"max_playlist_memory", "Maximum number of bytes that the playlists of one input may keep",
 +        OFFSET(max_playlist_memory), AV_OPT_TYPE_INT64, {.i64 = MAX_PLAYLIST_MEMORY}, 0, INT64_MAX, FLAGS},
 +    {"max_playlists", "Maximum number of playlists that one master playlist may name",
-+        OFFSET(max_playlists), AV_OPT_TYPE_INT, {.i64 = 1000}, 1, INT_MAX, FLAGS},
++        OFFSET(max_playlists), AV_OPT_TYPE_INT, {.i64 = 200}, 1, INT_MAX, FLAGS},
      {NULL}
  };
  

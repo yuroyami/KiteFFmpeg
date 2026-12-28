@@ -332,11 +332,13 @@ Here `fetch` stands for your own HTTP client, and it returns a `MediaByteSource`
   the master playlist is `url`, so pass the address with its query. A playlist that uses a variable
   nothing defined, or defines one in a way the specification forbids, fails the open, and FFmpeg's
   log names the variable. This needs the FFmpeg patch `0011`, which every published build carries.
-- A hostile playlist cannot fill the memory. The playlists of one input take 256 MiB at most, and 64 MiB on the web, a master
-  playlist names 1000 others at most, and a playlist defines 256 variables at most. A playlist above that fails, and the open
-  with it when nothing else is left to play. FFmpeg's log names the limit. A day of segments of two seconds stays far below. Raise
-  the first two with `options = mapOf("max_playlist_memory" to "1000000000", "max_playlists" to "5000")`, where the first one
-  counts bytes.
+- What the playlists of one input keep has a limit: 256 MiB, and 64 MiB on the web. A master playlist names 200 others at most, and a
+  playlist defines 256 variables at most. A playlist above that fails, and the open with it when nothing else is left to play.
+  FFmpeg's log names the limit. A day of segments of two seconds stays far below. Raise the first two with
+  `options = mapOf("max_playlist_memory" to "1000000000", "max_playlists" to "500")`, where the first one counts bytes.
+- FFmpeg opens each variant of a master playlist and reads its first segments, which takes 2 to 7 MB of memory for each one. A server
+  that names 200 variants of full HD can still take more than 1 GB. For an address that you do not trust, open one variant by its own
+  address, or lower `max_playlists`.
 - A playlist of WebM or Matroska segments seeks after it has been read to its end, as MP4 and
   MPEG-TS segments do.
 

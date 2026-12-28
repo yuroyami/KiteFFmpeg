@@ -415,9 +415,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - FFmpeg carries 169 memory fixes that its developers published after n9.1, among them the 43 of GHSA-597g-jqxg-97qm and the one of
   CVE-2026-125243. A damaged or hostile file could write or read outside a buffer in the decoders of HEVC, VVC, AAC, JPEG XL and others,
   in the readers of MP4, HLS, RTSP and RTMP, and in some encoders and filters. The patches `0048` to `0059` name each fix and its author.
-- The playlists of one HLS input take 256 MiB of memory at most, and 64 MiB on the web, and a master playlist names 1000 others at most
-  (GHSA-2p46-jqpg-9m4c). A playlist of 2 MB could take 600 MB before. The options `max_playlist_memory` and `max_playlists` of the
-  input raise the limits.
+- What the playlists of one HLS input keep in memory has a limit of 256 MiB, and 64 MiB on the web, and a master playlist names 200
+  others at most (GHSA-2p46-jqpg-9m4c). A playlist of 2 MB could take 600 MB before. The memory that the variants themselves take comes
+  on top, 2 to 7 MB for each one. The options `max_playlist_memory` and `max_playlists` of the input raise the limits.
 - An HLS playlist defines 256 variables at most (GHSA-f3gc-r3ch-8qfq). Each one was compared with all others, so a playlist with 100,000
   of them held the thread for a minute.
 - The libass chain that KitePlayer embeds carries twelve memory fixes that libass published after 0.17.5, among them the six of
