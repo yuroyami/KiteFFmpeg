@@ -95,13 +95,15 @@ internal class OutputOriginTest {
     /** The sound beside slides that change slowly has far more packets than the limit before the first slide is encoded. */
     @Test
     fun packetsWithATimeAreHeldPastTheLimitUntilTheyAreLarge() {
-        fun held(bytes: Int): Int {
+        fun held(bytes: Int, of: Int = 5_000): Int {
             val origin = OutputOrigin<String> { }
             origin.addLane(awaited = true, patienceMicros = Long.MAX_VALUE)
             val sound = origin.addLane(awaited = true)
-            return (1..5_000).first { origin.hold(sound, "A$it", it * 21_333L, it * 21_333L, bytes) || it == 5_000 }
+            return (1..of).first { origin.hold(sound, "A$it", it * 21_333L, it * 21_333L, bytes) || it == of }
         }
         assertEquals(5_000, held(bytes = 300))
+        // A live input whose pictures never come has to give its sound at some time.
+        assertEquals(28_127, held(bytes = 300, of = 40_000))
         assertEquals(OutputOrigin.HOLD_LIMIT, held(bytes = 1_000_000))
         assertEquals(2048, held(bytes = 32 * 1024))
     }

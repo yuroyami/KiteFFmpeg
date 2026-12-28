@@ -386,7 +386,8 @@ int kc_last_refused_size(int *width, int *height, int64_t *limit) {
 /* The answer rc of decoder ctx, or KC_PICTURE_TOO_LARGE when the size of a picture is the reason for the failure. */
 static int name_refusal_(AVCodecContext *ctx, int rc) {
     kc_route_ *r = route_of_(ctx);
-    if (rc >= 0 || rc == AVERROR(EAGAIN) || rc == AVERROR_EOF || rc == AVERROR(ENOMEM)) return rc;
+    /* The decoders of HEVC and VVC answer ENOMEM for every picture that they do not get. */
+    if (rc >= 0 || rc == AVERROR(EAGAIN) || rc == AVERROR_EOF) return rc;
     if (r && kc_took_refused_size(r->fallback)) return KC_PICTURE_TOO_LARGE;
     return kc_took_refused_size(ctx) ? KC_PICTURE_TOO_LARGE : rc;
 }

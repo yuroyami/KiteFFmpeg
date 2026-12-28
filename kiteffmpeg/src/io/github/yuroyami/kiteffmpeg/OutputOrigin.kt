@@ -111,7 +111,8 @@ internal class OutputOrigin<P : Any>(private val free: (P) -> Unit) {
     private fun isReady(): Boolean {
         // Packets that carry no time at all bound the wait by their number instead. The others can wait long beside slides
         // that change every few seconds, whose encoder gives the first one late.
-        if (untimed >= HOLD_LIMIT || held.size >= HOLD_LIMIT && heldBytes >= HOLD_BYTES) return true
+        if (untimed >= HOLD_LIMIT) return true
+        if (held.size >= HOLD_LIMIT && (heldBytes >= HOLD_BYTES || decodedTo - decodedFrom >= HOLD_MICROS)) return true
         val earliest = earliest()
         val waiting = lanes.filter { it.awaited && !it.settled }
         if (waiting.isEmpty() && (earliest != Long.MAX_VALUE || lanes.any { it.awaited })) return true
@@ -182,5 +183,8 @@ internal class OutputOrigin<P : Any>(private val free: (P) -> Unit) {
 
         /** How many bytes the held packets can have once there are more than [HOLD_LIMIT] of them. */
         const val HOLD_BYTES: Long = 64L * 1024 * 1024
+
+        /** How much time they can span then. A live input whose pictures never come would else give no sound for an hour. */
+        const val HOLD_MICROS: Long = 600_000_000L
     }
 }

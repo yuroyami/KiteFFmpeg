@@ -115,6 +115,29 @@ class PictureLimitContractTest : PictureLimitContract() {
         assertEquals(8000 to 8000, firstPicture(gif(8000, 8000), DemuxOptions()))
     }
 
+    /** FFmpeg's decoder of HEVC says that memory is short, whatever the reason was that it got none. */
+    @Test
+    fun aStreamThatGrowsAboveTheLimitSaysSoInEveryCodec() {
+        for ((encoder, format) in listOf("libx264" to "h264", "libx265" to "hevc")) {
+            fun film(size: String): ByteArray {
+                val path = contractOutputPath(format)
+                try {
+                    MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc=s=$size:d=1", "-pix_fmt", "yuv420p", "-c:v", encoder, "-f", format), path)
+                    return readContractBytes(path)
+                } finally {
+                    deleteContractPath(path)
+                }
+            }
+            val failure = assertFailsWith<FFmpegException>(format) {
+                MediaSource.open(SyncBytes(film("320x240") + film("640x480")), DemuxOptions(maxPicturePixels = 100_000)).use { source ->
+                    runBlocking { source.decodedFrames(source.streams.single()).collect { it.close() } }
+                }
+            }
+            val error = assertIs<FFmpegError.PictureTooLarge>(failure.error, "$format: ${failure.message}")
+            assertEquals(listOf(640, 480), listOf(error.width, error.height), format)
+        }
+    }
+
     /** The size that a stream claims can be small, and the pictures in it larger. The refusal is no damage to skip. */
     @Test
     fun aLargerPictureThanTheStreamClaimsIsRefusedInTheMiddle() {
