@@ -69,6 +69,42 @@ internal class RestartedClockContractTest {
         assertHoldsBoth(output, input, packets = false)
     }
 
+    /** The time from the first picture to the first sound of [output], in microseconds. */
+    private fun soundBehindPictures(output: String): Long = readPackets(output, MediaType.Audio).mapNotNull { it.ptsMicros }.min() -
+        readPackets(output, MediaType.Video).mapNotNull { it.ptsMicros }.min()
+
+    /** An intro has no sound, and the sound of the film behind it begins a little before the pictures. */
+    @Test
+    fun theSoundOfAFilmBehindASilentIntroStaysWithItsPictures() {
+        val intro = path("ts")
+        MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc2=s=64x64:r=25:d=6", "-c:v", "mpeg2video", "-g", "25"), intro)
+        val film = path("ts")
+        val sources = listOf("-f", "lavfi", "-i", "testsrc2=s=64x64:r=25:d=8", "-f", "lavfi", "-i", "sine=r=48000:d=8")
+        MediaOracle.generate(sources + listOf("-vf", "select='gte(t,0.6)'", "-c:v", "mpeg2video", "-g", "25", "-c:a", "mp2"), film)
+        val input = path("ts").also { writeContractBytes(it, readContractBytes(intro) + readContractBytes(film)) }
+        for (copies in listOf(true, false)) {
+            val output = path("mkv")
+            runBlocking {
+                if (copies) Remuxer.remux(input, output) else Transcoder.transcode(input, output, VideoEncoderSpec(CodecId.Mpeg4), audioSpec = AudioEncoderSpec(CodecId.Aac))
+            }
+            // The film begins behind the intro, with its pictures there.
+            assertTrue(abs(soundBehindPictures(output) - 5_400_000L) < 100_000L, "copies $copies: the sound is ${soundBehindPictures(output)} us behind")
+        }
+    }
+
+    /** x264 looks far ahead, so with a picture every 10 s the first one stands behind all the sound. */
+    @Test
+    fun picturesThatStandFarBehindTheSoundStayWithIt() {
+        val input = path("ts")
+        val sources = listOf("-f", "lavfi", "-i", "testsrc2=s=64x64:r=1/10:d=120", "-f", "lavfi", "-i", "sine=r=48000:d=120")
+        MediaOracle.generate(sources + listOf("-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac"), input)
+        val output = path("mkv")
+        runBlocking { Transcoder.transcode(input, output, VideoEncoderSpec(CodecId.Mpeg4), audioSpec = AudioEncoderSpec(CodecId.Aac)) }
+        // The output has a picture a second, so one can be half a second off.
+        assertTrue(abs(soundBehindPictures(output)) < 600_000L, "the sound is ${soundBehindPictures(output)} us behind the pictures")
+        assertTrue(readPackets(output, MediaType.Video).mapNotNull { it.ptsMicros }.max() < 121_000_000L)
+    }
+
     /** A reader gives what the file says, for a caller with a clock of its own. */
     @Test
     fun aPacketReaderKeepsTheTimesOfTheFile() {

@@ -167,6 +167,66 @@ internal class ContinuousClockTest {
         }
     }
 
+    /** Gives [clock] packets as a reader does that asks it what waits. Answers the place of each packet. */
+    private fun read(clock: ContinuousClock, packets: List<Pair<StreamInfo, Long>>): List<Pair<StreamInfo, Long>> {
+        val held = ArrayDeque<Pair<StreamInfo, Long>>()
+        val placed = mutableListOf<Pair<StreamInfo, Long>>()
+        fun place(packet: Pair<StreamInfo, Long>) {
+            placed += packet.first to packet.second + clock.shiftFor(packet.first, packet.second, 40)
+        }
+        for (packet in packets) {
+            if (clock.waits(packet.first, packet.second, 40, bytes = 100)) held += packet else place(packet)
+            while (!clock.isWaiting) place(held.removeFirstOrNull() ?: break)
+        }
+        clock.stopWaiting()
+        held.forEach(::place)
+        assertEquals(packets.map { it.first }, placed.map { it.first })
+        return placed
+    }
+
+    /** The first sound comes with the second part, before its first picture, and last pictures of the first part can stand between them. */
+    @Test
+    fun aStreamThatBeginsAtARestartBelongsToTheNewClock() {
+        for (length in listOf(4_000L, 8_000L, 30_000L)) {
+            for (behind in 0..2) {
+                val old = (0L until length step 40).map { video to it }
+                val sound = (0L until 6_000 step 40).map { audio to it }
+                val pictures = (600L until 6_000 step 40).map { video to it }
+                val new = (sound + pictures).sortedBy { it.second }
+                val packets = old.dropLast(behind) + new.take(3) + old.takeLast(behind) + new.drop(3)
+                val placed = read(ContinuousClock(), packets)
+                // Behind a long first part the sound goes on from its end, and the pictures follow it.
+                val from = if (length > 10_000) length - 40 * (behind + 1) else length - 600
+                assertEquals((600L until 6_000 step 40).map { from + it }, placed.filter { it.first == video }.drop(old.size).map { it.second })
+                assertEquals(from, placed.first { it.first == audio }.second, "$behind behind, first part of $length ms")
+            }
+        }
+    }
+
+    /** An encoder that looks far ahead gives pictures which stand in the file behind the sound of a minute later. */
+    @Test
+    fun aStreamThatBeginsFarBehindTheOthersKeepsItsTimes() {
+        for (lead in listOf(500L, 3_000L, 9_000L, 110_000L)) {
+            for (first in listOf(0L, 80L, 1_400L)) {
+                val sound = (0L until 120_000 step 40).map { audio to it }
+                val pictures = (first until 120_000 step 1_000).map { video to it }
+                val (before, after) = sound.partition { it.second < lead }
+                val packets = before + pictures.first() + after.take(100) + pictures.drop(1) + after.drop(100)
+                assertEquals(packets, read(ContinuousClock(), packets), "$lead ms ahead of $first ms")
+            }
+        }
+    }
+
+    /** With few slides all of them stand behind all the sound. A film without sound behind a song looks the same, but has more pictures. */
+    @Test
+    fun slidesBehindAllTheSoundKeepTheirTimes() {
+        val sound = (0L until 120_000 step 40).map { audio to it }
+        val slides = sound + (-20_000L until 100_000 step 10_000).map { video to it }
+        assertEquals(slides, read(ContinuousClock(), slides))
+        val film = read(ContinuousClock(), sound + (0L until 100_000 step 40).map { video to it })
+        assertEquals(119_960L, film.first { it.first == video }.second)
+    }
+
     @Test
     fun aPacketWithoutATimeUsesTheClockOfItsStream() {
         placed(video, 4_000)

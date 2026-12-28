@@ -17,6 +17,10 @@ import kotlin.math.abs
  * takes the pause out, so the pictures behind it come too early beside the sound. When every stream
  * rests, nothing tells a pause from a restart.
  *
+ * A stream can come for the first time far behind the others. It may be the first of a new clock, as the sound of a film
+ * behind an intro without any, or a part of the old one, as pictures that their encoder held back for a minute. Only the
+ * packets behind it tell, so a caller that can asks [waits] for each packet that it reads.
+ *
  * Only for a format that can do this, and not thread safe.
  */
 internal class ContinuousClock {
@@ -44,12 +48,12 @@ internal class ContinuousClock {
     private var offset = 0L
     private var latest: Long? = null
 
+    /** Where the first packet of all is. */
+    private var start = 0L
+
     /** How far to move the times of a packet of [stream] that decodes at [dts] and lasts [duration], in the stream's time base. */
     fun shiftFor(stream: StreamInfo, dts: Long, duration: Long): Long {
-        val micros = when {
-            dts == FrameInfo.NOPTS || !stream.type.isAv || stream.disposition.attachedPicture -> null
-            else -> rescaleQ(dts, stream.timeBase, Rational.Microseconds)
-        }
+        val micros = if (states(stream, dts)) rescaleQ(dts, stream.timeBase, Rational.Microseconds) else null
         val used = if (micros == null) lanes[stream.index]?.offset ?: offset else place(stream, micros, duration)
         return rescaleQ(used, Rational.Microseconds, stream.timeBase)
     }
@@ -75,11 +79,103 @@ internal class ContinuousClock {
         return false
     }
 
+    /** What the packets behind the first one of a stream say: at what time it came, and where each older stream has got to since. */
+    private inner class Question(val stream: StreamInfo, val micros: Long) {
+        private inner class Reach(val lane: Lane) {
+            var latest = lane.latest
+            var due = lane.due
+            var packets = 0
+        }
+
+        private val reaches = lanes.mapValues { Reach(it.value) }
+        var packets = 0
+        var bytes = 0L
+
+        private var own = 1
+        private var ownLatest = micros
+
+        /** Whether these are few pictures for their time. An encoder that looks far ahead gives them behind the sound. */
+        val areSlides: Boolean
+            get() = stream.type == MediaType.Video && abs(micros + offset - start) <= MOST_START_MICROS &&
+                (own - 1) * LEAST_SLIDE_MICROS <= ownLatest - micros
+
+        fun answer(stream: StreamInfo, micros: Long, length: Long): Answer? {
+            if (stream.index == this.stream.index) {
+                own++
+                ownLatest = maxOf(ownLatest, micros)
+            }
+            val reach = reaches[stream.index] ?: return null
+            val place = micros + reach.lane.offset
+            if (place >= reach.latest - MOST_BACK_MICROS && place <= reach.due + MOST_APART_MICROS) {
+                reach.latest = place
+                reach.due = place + length
+                // The last packets of the old clock can come behind the first ones of the new one, but not seconds of them.
+                return Answer(null).takeIf { ++reach.packets >= LEAST_PACKETS_ON && place - reach.lane.latest >= LEAST_ON_MICROS }
+            }
+            if (abs(micros - this.micros) > MOST_APART_MICROS) return null
+            val now = reaches.values.maxOf { it.latest }
+            return Answer((if (now - reach.due > MOST_APART_MICROS) now else reach.due) - micros)
+        }
+    }
+
+    /** The offset of the new clock, or null when the old one goes on. */
+    private class Answer(val offset: Long?)
+
+    private var question: Question? = null
+    private var answer: Answer? = null
+
+    /** Whether a packet waits for the ones behind it. */
+    val isWaiting: Boolean get() = question != null
+
+    /**
+     * Whether a packet that was just read has to wait, with all that follow, until [isWaiting] is false. Then they go through [shiftFor]
+     * in their order before the next one is read. [dts] and [duration] are as there, and the packet has [bytes].
+     */
+    fun waits(stream: StreamInfo, dts: Long, duration: Long, bytes: Int): Boolean {
+        val micros = if (states(stream, dts)) rescaleQ(dts, stream.timeBase, Rational.Microseconds) else null
+        val asked = question
+        if (asked == null) {
+            answer = null
+            val before = latest ?: return false
+            if (micros == null || stream.index in lanes || before - (micros + offset) <= MOST_LATE_MICROS) return false
+            question = Question(stream, micros)
+            return true
+        }
+        asked.packets++
+        asked.bytes += bytes
+        answer = micros?.let { asked.answer(stream, it, lengthMicros(stream, duration)) }
+        if (answer != null || asked.packets >= MOST_PACKETS || asked.bytes >= MOST_BYTES) question = null
+        return true
+    }
+
+    /**
+     * Says that no packet follows, so that nothing waits any longer. Slides that only came once the sound had ended belong to it.
+     */
+    fun stopWaiting() {
+        val asked = question ?: return
+        question = null
+        if (asked.areSlides) answer = Answer(null)
+    }
+
+    private fun states(stream: StreamInfo, dts: Long): Boolean = dts != FrameInfo.NOPTS && stream.type.isAv && !stream.disposition.attachedPicture
+
+    /** Sets [offset] for the first packet of a stream, at [micros], when the latest one of all is at [before]. */
+    private fun begin(micros: Long, before: Long) {
+        val found = answer
+        val late = before - (micros + offset)
+        when {
+            // A stream that belongs to the old clock shows with the start of the content.
+            found != null && found.offset == null && micros + offset >= start - MOST_START_MICROS -> return
+            abs(late) > MOST_APART_MICROS -> offset = before - micros
+            late > MOST_LATE_MICROS -> offset = found?.offset ?: return
+        }
+    }
+
     private fun place(stream: StreamInfo, micros: Long, duration: Long): Long {
         val lane = lanes[stream.index]
         if (lane == null) {
-            val before = latest
-            if (before != null && abs(micros + offset - before) > MOST_APART_MICROS) offset = before - micros
+            latest?.let { begin(micros, it) }
+            if (latest == null) start = micros
             return note(Lane(offset, micros + offset).also { lanes[stream.index] = it }, stream, micros, duration)
         }
         // A stream that rested comes back where the others have got to.
@@ -124,6 +220,17 @@ internal class ContinuousClock {
         const val MOST_BACK_MICROS = 100_000L
         const val MOST_APART_MICROS = 10_000_000L
         const val MOST_WAITING = 17
+
+        /** How far behind the others a stream can begin without a question. Streams that belong together lie closer. */
+        const val MOST_LATE_MICROS = 1_000_000L
+
+        /** How far before or behind the start of the content a stream begins that belongs to it. x264 decodes some pictures ahead of it. */
+        const val MOST_START_MICROS = 30_000_000L
+        const val LEAST_SLIDE_MICROS = 200_000L
+        const val LEAST_ON_MICROS = 2_000_000L
+        const val LEAST_PACKETS_ON = 3
+        const val MOST_PACKETS = 4096
+        const val MOST_BYTES = 64L * 1024 * 1024
     }
 }
 

@@ -481,10 +481,11 @@ public actual class MediaSource internal constructor(
             val frame = FrameOps.acquire()
             if (fillsTimes) ffkmp_fmt_generate_pts(ctx)
             val clock = if (mendsClock && ffkmp_fmt_clock_restarts(ctx) == 1) ContinuousClock() else null
+            val ahead = WaitingPackets(clock)
             try {
                 withPacket { packet ->
                     try {
-                        pump(decoders, copyByIndex, packet, frame, clock, onDecoding, onFrame, onPacket)
+                        pump(decoders, copyByIndex, packet, frame, clock, ahead, onDecoding, onFrame, onPacket)
                     } catch (_: StopDemux) {
                         // A callback decided it has everything it needs (trim end bound,
                         // frame found). Buffered decoder frames sit after the stop point,
@@ -492,6 +493,7 @@ public actual class MediaSource internal constructor(
                     }
                 }
             } finally {
+                ahead.free()
                 frame.close()
             }
         } finally {
@@ -505,14 +507,14 @@ public actual class MediaSource internal constructor(
     private suspend fun pump(
         decoders: List<DecoderState>,
         copyByIndex: Map<Int, StreamInfo>,
-        handle: PacketHandle,
+        scratch: PacketHandle,
         frame: Frame,
         clock: ContinuousClock?,
+        ahead: WaitingPackets,
         onDecoding: (Int) -> Unit,
         onFrame: suspend (Frame) -> Unit,
         onPacket: suspend (PacketHandle, StreamInfo) -> Unit,
     ) {
-        val packet = handle.pointer
         val decoderByIndex = decoders.associateBy { it.stream.index }
         val eof = FFErrors.EOF
         // Set when a callback has all it needs but a decoder can still hold some of it.
@@ -521,27 +523,34 @@ public actual class MediaSource internal constructor(
             // Honor cancellation between packets: copy-only pipelines (Remuxer) otherwise
             // never hit a suspension point and would run to completion after cancel.
             currentCoroutineContext().ensureActive()
-            beginDemuxOperation()
-            val readRc = ffkmp_fmt_read_frame(ctx, packet)
-            duration.refresh()
-            if (readRc == eof) break
-            if (readsOnAfter(readRc)) continue
-            if (readRc < 0) throw demuxFailure(readRc)
-            packetRead(packet)
-            val index = ffkmp_packet_stream_index(packet)
-            try {
-                // A stream FFmpeg adds here joins the list and is not decoded; the first packet a
-                // reader hands out later carries the news.
-                table.afterRead(index)
-                mendTimes(packet)
-                takeTagChanges(-1)
-            } catch (failure: Throwable) {
-                ffkmp_packet_unref(packet)
-                throw failure
+            // A packet that waited goes first, and is freed here. Any other one is read into [scratch].
+            val waited = ahead.next()
+            val handle = waited ?: scratch
+            val packet = handle.pointer
+            if (waited == null) {
+                beginDemuxOperation()
+                val readRc = ffkmp_fmt_read_frame(ctx, packet)
+                duration.refresh()
+                if (readRc == eof) if (ahead.end()) continue else break
+                if (readsOnAfter(readRc)) continue
+                if (readRc < 0) throw demuxFailure(readRc)
+                packetRead(packet)
+                try {
+                    // A stream FFmpeg adds here joins the list and is not decoded; the first packet a
+                    // reader hands out later carries the news.
+                    table.afterRead(ffkmp_packet_stream_index(packet))
+                    mendTimes(packet)
+                    takeTagChanges(-1)
+                } catch (failure: Throwable) {
+                    ffkmp_packet_unref(packet)
+                    throw failure
+                }
             }
+            val index = ffkmp_packet_stream_index(packet)
             val decoder = decoderByIndex[index]
             val copyInfo = copyByIndex[index]
             try {
+                if (waited == null && (decoder?.stream ?: copyInfo)?.let { ahead.takes(handle, it) } == true) continue
                 if (clock != null) (decoder?.stream ?: copyInfo)?.let { handle.shift(clock.shiftFor(it, handle.dts, handle.duration)) }
                 if (copyInfo != null) onPacket(handle, copyInfo)
                 if (decoder != null) {
@@ -558,7 +567,7 @@ public actual class MediaSource internal constructor(
                 if (!stop.drainsDecoders) throw stop
                 stopped = stop
             } finally {
-                ffkmp_packet_unref(packet)
+                if (waited == null) ffkmp_packet_unref(packet) else waited.free()
             }
         }
         // EOF on the container, or a stop that wants them. Flush each decoder's buffered frames.

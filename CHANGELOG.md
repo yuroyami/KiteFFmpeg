@@ -398,6 +398,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   back when it was asked for 1000 bits a second. The patch `0077` names each fix and its author.
 - A transcode of slides that change every few seconds, beside sound, keeps its first slide in an MP4. It was lost, and all the others
   showed one slide too early.
+- The sound of a transport stream that begins at a restart of the clock, as a film behind an intro without sound, stays with its pictures.
+  It came as many seconds too early as the intro is long, when that is less than ten (#361).
+- Pictures that stand more than ten seconds behind the sound in a transport stream, as slow slides from x264 do, show beside their sound
+  in a transcode. They came after all of it (#361).
 
 ### Security
 

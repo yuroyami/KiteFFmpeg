@@ -287,15 +287,17 @@ public actual class MediaSource internal constructor(
             val frame = FrameOps.acquire()
             if (fillsTimes) Internals.fmtGeneratePts(context)
             val clock = if (mendsClock && Internals.fmtClockRestarts(context)) ContinuousClock() else null
+            val ahead = WaitingPackets(clock)
             try {
                 withPacket { packet ->
                     try {
-                        pump(context, decoders, copyByIndex, packet, frame, clock, onDecoding, onFrame, onPacket)
+                        pump(context, decoders, copyByIndex, packet, frame, clock, ahead, onDecoding, onFrame, onPacket)
                     } catch (_: StopDemux) {
                         // The consumer reached a trim bound or found its requested frame.
                     }
                 }
             } finally {
+                ahead.free()
                 frame.close()
             }
         } finally {
@@ -311,40 +313,47 @@ public actual class MediaSource internal constructor(
         context: Long,
         decoders: List<DecoderState>,
         copyByIndex: Map<Int, StreamInfo>,
-        handle: PacketHandle,
+        scratch: PacketHandle,
         frame: Frame,
         clock: ContinuousClock?,
+        ahead: WaitingPackets,
         onDecoding: (Int) -> Unit,
         onFrame: suspend (Frame) -> Unit,
         onPacket: suspend (PacketHandle, StreamInfo) -> Unit,
     ) {
-        val packet = handle.token
         val decoderByIndex = decoders.associateBy { it.stream.index }
         // Set when a callback has all it needs but a decoder can still hold some of it.
         var stopped: StopDemux? = null
         while (stopped == null) {
             currentCoroutineContext().ensureActive()
-            beginDemuxOperation()
-            val rc = Internals.fmtReadFrame(context, packet)
-            duration.refresh()
-            if (rc == Internals.errorEof) break
-            if (readsOnAfter(rc)) continue
-            if (rc < 0) throw demuxFailure(rc)
-            packetRead(packet)
-            val index = Internals.packetStreamIndex(packet)
-            try {
-                // A stream FFmpeg adds here joins the list and is not decoded; the first packet a
-                // reader hands out later carries the news.
-                table.afterRead(index)
-                mendTimes(packet)
-                takeTagChanges(context, -1)
-            } catch (failure: Throwable) {
-                Internals.packetUnref(packet)
-                throw failure
+            // A packet that waited goes first, and is freed here. Any other one is read into [scratch].
+            val waited = ahead.next()
+            val handle = waited ?: scratch
+            val packet = handle.token
+            if (waited == null) {
+                beginDemuxOperation()
+                val rc = Internals.fmtReadFrame(context, packet)
+                duration.refresh()
+                if (rc == Internals.errorEof) if (ahead.end()) continue else break
+                if (readsOnAfter(rc)) continue
+                if (rc < 0) throw demuxFailure(rc)
+                packetRead(packet)
+                try {
+                    // A stream FFmpeg adds here joins the list and is not decoded; the first packet a
+                    // reader hands out later carries the news.
+                    table.afterRead(Internals.packetStreamIndex(packet))
+                    mendTimes(packet)
+                    takeTagChanges(context, -1)
+                } catch (failure: Throwable) {
+                    Internals.packetUnref(packet)
+                    throw failure
+                }
             }
+            val index = Internals.packetStreamIndex(packet)
             val decoder = decoderByIndex[index]
             val copyInfo = copyByIndex[index]
             try {
+                if (waited == null && (decoder?.stream ?: copyInfo)?.let { ahead.takes(handle, it) } == true) continue
                 if (clock != null) (decoder?.stream ?: copyInfo)?.let { handle.shift(clock.shiftFor(it, handle.dts, handle.duration)) }
                 if (copyInfo != null) onPacket(handle, copyInfo)
                 if (decoder != null) {
@@ -361,7 +370,7 @@ public actual class MediaSource internal constructor(
                 if (!stop.drainsDecoders) throw stop
                 stopped = stop
             } finally {
-                Internals.packetUnref(packet)
+                if (waited == null) Internals.packetUnref(packet) else waited.free()
             }
         }
         decoders.forEach {
