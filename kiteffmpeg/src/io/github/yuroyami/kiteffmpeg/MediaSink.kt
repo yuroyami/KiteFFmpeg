@@ -97,9 +97,27 @@ public expect class MediaSink : AutoCloseable {
      * @param audio what is known of the sound. An audio codec needs it, with the sample rate and the
      *        channel count.
      * @param streamIndex the [Packet.streamIndex] of the packets, for an app that holds several streams.
+     * @param language the language of the track, as [VideoEncoderSpec.language]. Null and empty write none.
+     * @param title the name of the track, such as "Commentary". Null and empty write none.
+     * @param disposition what the track is for, as [VideoEncoderSpec.disposition]. Null sets no flag.
      * @throws FFmpegException with [FFmpegError.InvalidArgument] when the description does not fit [codec].
      *         A stream that FFmpeg refused cannot be taken out again, so this sink is then finished.
      */
+    @KiteFFmpegLowLevelApi
+    @Throws(FFmpegException::class, IllegalStateException::class)
+    public fun addPacketStream(
+        codec: CodecId,
+        codecExtradata: ByteArray? = null,
+        video: VideoStreamInfo? = null,
+        audio: AudioStreamInfo? = null,
+        timeBase: Rational,
+        streamIndex: Int = 0,
+        language: String? = null,
+        title: String? = null,
+        disposition: Disposition? = null,
+    ): CopyStream
+
+    @Deprecated("Kept for callers compiled before language, title and disposition existed.", level = DeprecationLevel.HIDDEN)
     @KiteFFmpegLowLevelApi
     @Throws(FFmpegException::class, IllegalStateException::class)
     public fun addPacketStream(
@@ -123,8 +141,8 @@ public expect class MediaSink : AutoCloseable {
     public fun setMetadata(metadata: Map<String, String>)
 
     /**
-     * Chapters for the output, each with its title and its other tags. Call this before any frame
-     * or packet is written. The bounds are on the output's own timeline, whose zero is the
+     * Chapters for the output, each with its title and its other tags. Before the first frame or packet every
+     * output takes this call. The bounds are on the output's own timeline, whose zero is the
      * earliest source time the output shows: the earliest presentation time of the copied audio
      * and video, counting the samples a stream skips at its start, or the first encoded frame when
      * that is earlier. A caller copying chapters from a [MediaSource] subtracts that time. For a
@@ -133,6 +151,16 @@ public expect class MediaSink : AutoCloseable {
      *
      * A format without a place for chapters, such as WAV or MPEG-TS, leaves them out. FLAC and Ogg hold
      * the first thousand, as tags of the names `CHAPTER000` to `CHAPTER999`, in place of those in the metadata.
+     *
+     * A recording can name its chapters later, until this sink closes, where the file has them at its end: in Matroska
+     * and WebM on an output that can seek, and in MP4, MOV, 3GP and AIFF. The chapters of several calls add up. Every
+     * other output is refused then, and the sink stays usable: an MP4 of fragments, a Matroska with its index in front, MP3, FLAC, Ogg, a format without
+     * chapters, and a file whose chapters were set before the first frame. Players that read a Matroska file or a
+     * faststart MP4 from the network find such chapters too.
+     *
+     * @throws FFmpegException after the first frame or packet, with [FFmpegError.Unsupported] when the output takes no
+     *         more chapters, and with [FFmpegError.InvalidArgument] when one starts before zero or ends before it starts.
+     *         None of [chapters] is added then.
      */
     @Throws(FFmpegException::class, IllegalStateException::class)
     public fun setChapters(chapters: List<Chapter>)
@@ -892,7 +920,7 @@ internal fun movflags(options: Map<String, String>): List<String> =
 private const val HYBRID = "hybrid_fragmented"
 private val MOVFLAG = Regex("([+-]?)([A-Za-z0-9_]+)")
 private val SECOND_PASS_MOVFLAGS = setOf("faststart", "global_sidx")
-private const val CUES_TO_FRONT = "cues_to_front"
+internal const val CUES_TO_FRONT = "cues_to_front"
 
 /** Every spelling of false that FFmpeg's boolean options take. */
 internal val FFMPEG_FALSE = setOf("0", "false", "n", "no", "disable", "disabled", "off")

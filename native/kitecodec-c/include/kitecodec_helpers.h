@@ -732,7 +732,9 @@ KC_API int ffkmp_stream_set_disposition(kc_stream *s, int bits);
 KC_API int ffkmp_stream_set_field_order(kc_stream *s, const kc_frame *f);
 
 /* Appends one chapter to an output context: bounds in microseconds on the output timeline and n
- * tag pairs. Run it before the header is written. The context owns the chapter. Ogg and FLAC hold
+ * tag pairs. Run it before the header is written. The muxers that write chapters at the end, those of
+ * Matroska, WebM, AIFF, and MP4 and MOV without fragments, also take them until the trailer when the header
+ * had none, and the others drop such a chapter. The context owns the chapter. Ogg and FLAC hold
  * chapters as tags, so ffkmp_fmt_write_header turns the first thousand of them into tags there and
  * drops older tags of the same names. A NULL context, an end before the start, a negative n, or a
  * NULL entry in the arrays is refused with AVERROR(EINVAL). */

@@ -484,6 +484,10 @@ sink.setChapters(
 )
 ```
 
+A recording can also name its chapters later, until the sink closes. Matroska, WebM, MP4, M4A, MOV, 3GP and AIFF have them at
+the end of the file. Other outputs refuse such a call with `FFmpegError.Unsupported`: MP3, FLAC and Ogg, an MP4 of fragments, a
+Matroska on an output that cannot seek or with `cues_to_front`, and a file that got chapters before its first frame.
+
 `Transcoder` and `Remuxer` carry the chapters of the input by themselves, into MP4, M4A, MOV, 3GP, Matroska, WebM, MP3, AIFF, FLAC
 and Ogg. Other formats have no place for them. FLAC and Ogg hold up to a thousand, as tags that are called `CHAPTER000` to
 `CHAPTER999`, and older tags with such a name give way to them.

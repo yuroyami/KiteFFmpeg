@@ -31,6 +31,9 @@ internal interface MuxerBackend {
     /** Sets a tag of the file that [ffmpegTagPairs] repaired, or removes it with null. */
     fun setMetadata(key: String, value: String?): Int
 
+    /** Whether the open output can go back to what it has written. False before the header, which opens a file. */
+    val canSeek: Boolean
+
     /** Repairs the tags of [chapter] with [ffmpegTagPairs]. */
     fun addChapter(chapter: Chapter): Int
 

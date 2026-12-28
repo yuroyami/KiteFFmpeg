@@ -173,4 +173,44 @@ internal class PacketsOfTheAppContractTest {
             Packet.of(ByteArray(4), Rational(1, 48_000), 0L, isKeyframe = true).use { packet -> refused("another time base") { decoder.send(packet); packet } }
         }
     }
+
+    /** The names that an encoder's spec has are there for the packets of the app too (#600). */
+    @Test
+    fun aPacketStreamHasTheNamesOfItsTrack() {
+        val commentary = Disposition(comment = true)
+        for (extension in listOf("mkv", "mp4")) {
+            val output = path(extension)
+            MediaSink.open(output).use { sink ->
+                val named = sink.addPacketStream(
+                    CodecId.Flac, audio = sound, codecExtradata = flacHeaders, timeBase = microseconds,
+                    language = "pt-BR", title = "Comentário", disposition = commentary,
+                )
+                val plain = sink.addPacketStream(CodecId.Flac, audio = sound, codecExtradata = flacHeaders, timeBase = microseconds, streamIndex = 1, language = "", title = "")
+                for ((index, stream) in listOf(named, plain).withIndex()) {
+                    flacPackets.forEach { (bytes, micros) -> Packet.of(bytes, microseconds, micros, isKeyframe = true, streamIndex = index).use(stream::write) }
+                }
+            }
+            MediaSource.open(output).use { source ->
+                val (named, plain) = source.streams
+                assertEquals(listOf("pt-BR", "Comentário"), listOf(named.language, named.title), extension)
+                assertTrue(named.disposition.comment, "$extension: ${named.disposition}")
+                assertEquals(null, plain.title, extension)
+                assertEquals(false, plain.disposition.comment, extension)
+            }
+        }
+    }
+
+    /** The headers and the packets of a FLAC sound. */
+    private val flacFile by lazy {
+        val file = path("mka")
+        MediaSink.open(file).use { sink ->
+            val encoder = sink.addAudioEncoder(AudioEncoderSpec(CodecId.Flac, sampleRate = 48_000, channels = 2, sampleFormat = SampleFormat.S16))
+            Frame.ofAudio(ByteArray(48_000 * 4) { (it * 7).toByte() }, 48_000, 48_000, 2, SampleFormat.S16, ptsMicros = 0).use(encoder::encode)
+        }
+        MediaSource.open(file).use { source ->
+            source.streams.single().codecExtradata to buildList { source.eachPacket(source.streams) { add(it.copyBytes() to it.ptsMicros!!) } }
+        }
+    }
+    private val flacHeaders get() = flacFile.first
+    private val flacPackets get() = flacFile.second
 }

@@ -403,6 +403,7 @@ fun save(units: List<EncodedUnit>, headers: ByteArray) {
 - With several streams, give each its own `streamIndex`, to `addPacketStream` and to `Packet.of`, and write the packets of all the streams in the order they decode.
 - The stream begins on a keyframe, as a copied one does.
 - A sound encoder puts some samples of its own in front, the priming. Say how many in `AudioStreamInfo.initialPaddingSamples`, as the `stream` of a `PacketEncoder` does, and the container states it. Without it AAC plays some 20 ms of silence first.
+- `language`, `title` and `disposition` name the track, as they do in a `VideoEncoderSpec`: `language = "pt-BR", title = "Commentary", disposition = Disposition(comment = true)`.
 - What else a container states beside the packets is not written: HDR metadata, a crop or a rotation.
 
 `StreamDecoder.open` takes the same description and decodes such packets: see [Decoding](decoding.md#a-decoder-without-a-file).

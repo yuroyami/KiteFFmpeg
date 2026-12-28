@@ -43,6 +43,21 @@ public actual class MediaSink private constructor() : AutoCloseable {
         audio: AudioStreamInfo?,
         timeBase: Rational,
         streamIndex: Int,
+        language: String?,
+        title: String?,
+        disposition: Disposition?,
+    ): CopyStream = placeholderBackendUnavailable("Adding a packet stream")
+
+    @Deprecated("Kept for callers compiled before language, title and disposition existed.", level = DeprecationLevel.HIDDEN)
+    @KiteFFmpegLowLevelApi
+    @Throws(FFmpegException::class)
+    public actual fun addPacketStream(
+        codec: CodecId,
+        codecExtradata: ByteArray?,
+        video: VideoStreamInfo?,
+        audio: AudioStreamInfo?,
+        timeBase: Rational,
+        streamIndex: Int,
     ): CopyStream = placeholderBackendUnavailable("Adding a packet stream")
 
     @Throws(FFmpegException::class)

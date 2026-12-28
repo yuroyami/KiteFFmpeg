@@ -52,6 +52,7 @@ import ffmpeg.ffkmp_fmt_avoid_negative_ts
 import ffmpeg.ffkmp_fmt_free_output
 import ffmpeg.ffkmp_fmt_free_output_files
 import ffmpeg.ffkmp_fmt_free_output_io
+import ffmpeg.ffkmp_fmt_is_seekable
 import ffmpeg.ffkmp_fmt_output_files_error
 import ffmpeg.ffkmp_fmt_is_nofile
 import ffmpeg.ffkmp_fmt_muxer_name
@@ -136,6 +137,8 @@ private class NativeMuxer(
     override fun setOption(key: String, value: String): Int =
         ffkmp_fmt_set_opt(ctx, key.forCArgument(), value.forCArgument())
     override fun setMetadata(key: String, value: String?): Int = ffkmp_fmt_set_metadata(ctx, key, value)
+
+    override val canSeek: Boolean get() = ffkmp_fmt_is_seekable(ctx) != 0
 
     override fun addChapter(chapter: Chapter): Int = memScoped {
         val tags = chapter.metadata.ffmpegTagPairs().orEmpty()

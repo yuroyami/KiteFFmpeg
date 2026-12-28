@@ -1704,8 +1704,8 @@ static void case_a_full_timecode_track_refuses_the_picture(void)
 }
 
 /* Sound of 44.1 kHz with a cover, for which FFmpeg counts the film in 4410000 units a second. MOV has no covers and gets a track of pictures. A chapter
-   starts at each of the times and ends at the next one, in seconds. Answers whether this FFmpeg takes the clock of the film from the streams. */
-static int write_book(const char *format, const char *option, const char *value, const int *times, int chapters)
+   starts at each of the times and ends at the next one, in seconds, and is_late names them behind the header. Answers whether this FFmpeg takes the clock of the film from the streams. */
+static int write_book(const char *format, const char *option, const char *value, const int *times, int chapters, int is_late)
 {
     static const uint8_t headers[2] = { 0x12, 0x08 };
     static const char *const key = "title";
@@ -1728,11 +1728,12 @@ static int write_book(const char *format, const char *option, const char *value,
     sound->time_base = (AVRational){ 1, 44100 };
     add_picture_stream(ctx, (AVRational){ 0, 0 }, strcmp(format, "mov") ? AV_DISPOSITION_ATTACHED_PIC : 0);
     ((AVFormatContext *)ctx)->streams[1]->time_base = (AVRational){ 0, 0 };
+    if (is_late) KC_EQ_INT(ffkmp_fmt_write_header(ctx), 0);
     for (i = 0; i < chapters; i++) {
         const char title[] = { (char)('A' + i), 0 }, *const values[] = { title };
         KC_EQ_INT(ffkmp_fmt_add_chapter(ctx, i + 1, times[i] * 1000000LL, times[i + 1] * 1000000LL, &key, values, 1), 0);
     }
-    KC_EQ_INT(ffkmp_fmt_write_header(ctx), 0);
+    if (!is_late) KC_EQ_INT(ffkmp_fmt_write_header(ctx), 0);
     for (i = 0; i < 100; i++) {
         AVPacket *p = av_packet_alloc();
         KC_NOT_NULL(p);
@@ -1750,7 +1751,7 @@ static int write_book(const char *format, const char *option, const char *value,
 }
 
 /* FFmpeg counts a chapter in 31 bits. One of nine minutes was lost here, and the ones beside it got other times. */
-static void case_long_chapters_keep_their_times(void)
+static void case_long_chapters_keep_their_times(int is_late)
 {
     static const struct { const char *format, *option, *value; int clock; } ways[] = {
         { "mp4", NULL, NULL, 44100 }, { "mov", NULL, NULL, 44100 }, { "ipod", NULL, NULL, 44100 },
@@ -1762,11 +1763,13 @@ static void case_long_chapters_keep_their_times(void)
     };
     size_t way, book;
 
-    kc_case("a chapter of any length keeps its time in MP4, M4A and MOV, and the sound its first and its last sample");
+    kc_case(is_late ? "so does one that comes behind the header" : "a chapter of any length keeps its time in MP4, M4A and MOV, and the sound its first and its last sample");
     for (way = 0; way < sizeof(ways) / sizeof(ways[0]); way++) {
+        /* The index of fragments goes out before their end. */
+        if (is_late && ways[way].option && !strcmp(ways[way].option, "movflags")) continue;
         for (book = 0; book < sizeof(books) / sizeof(books[0]); book++) {
             const int chapters = books[book].chapters, *times = books[book].times;
-            const int settles = write_book(ways[way].format, ways[way].option, ways[way].value, times, chapters);
+            const int settles = write_book(ways[way].format, ways[way].option, ways[way].value, times, chapters, is_late);
             AVFormatContext *in = NULL;
             int i;
             kc_detail("%s %s, book %d", ways[way].format, ways[way].value ? ways[way].value : "", (int)book);
@@ -2300,7 +2303,8 @@ int main(void)
     case_only_so_many_pictures_wait_for_the_end_of_a_pause();
     case_a_picture_that_waited_fails_later();
     case_a_full_timecode_track_refuses_the_picture();
-    case_long_chapters_keep_their_times();
+    case_long_chapters_keep_their_times(0);
+    case_long_chapters_keep_their_times(1);
     case_ogg_and_flac_have_each_chapter_once();
     case_subtitles_keep_their_times_in_mov();
     case_text_begins_with_pictures_that_decode_early();

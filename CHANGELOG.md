@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `MediaSink.addPacketStream` takes the `language`, the `title` and the `disposition` of the track, as an encoder's spec does (#600).
+- `MediaSink.setChapters` can be called until the sink closes, where the file has its chapters at the end: in Matroska and WebM on
+  an output that can seek, and in MP4, M4A, MOV, 3GP and AIFF. Other outputs refuse it after the first frame with
+  `FFmpegError.Unsupported`, and the sink stays usable (#600).
 - `VideoStreamInfo.baseFrameRate` gives FFmpeg's base rate of a video, also where `frameRate` is `0/1` because no average is
   known, as for VP8 in an IVF file. `frameRate` stays the average alone (#599).
 

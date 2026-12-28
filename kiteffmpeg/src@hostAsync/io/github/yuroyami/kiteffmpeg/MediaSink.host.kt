@@ -636,20 +636,39 @@ public actual class MediaSink internal constructor(
         audio: AudioStreamInfo?,
         timeBase: Rational,
         streamIndex: Int,
+        language: String?,
+        title: String?,
+        disposition: Disposition?,
     ): CopyStream {
         val described = describedStream(codec, codecExtradata, video, audio, timeBase, streamIndex)
-        return withLoggedReason { addPacketStreamLogged(described, null) }
+        return withLoggedReason { addPacketStreamLogged(described, null, TrackNames.of(null, language, title, disposition)) }
     }
+
+    @Deprecated("Kept for callers compiled before language, title and disposition existed.", level = DeprecationLevel.HIDDEN)
+    @KiteFFmpegLowLevelApi
+    @Throws(FFmpegException::class, IllegalStateException::class)
+    public actual fun addPacketStream(
+        codec: CodecId,
+        codecExtradata: ByteArray?,
+        video: VideoStreamInfo?,
+        audio: AudioStreamInfo?,
+        timeBase: Rational,
+        streamIndex: Int,
+    ): CopyStream = addPacketStream(codec, codecExtradata, video, audio, timeBase, streamIndex, null, null, null)
 
     /** A stream for the packets of an encoder that wrote [described] into the container of [written] (#541). */
     internal fun addEncodedStream(described: StreamInfo, written: MuxerStream): CopyStream =
-        withLoggedReason { addPacketStreamLogged(described, written) }
+        withLoggedReason { addPacketStreamLogged(described, written, null) }
 
-    private fun addPacketStreamLogged(described: StreamInfo, written: MuxerStream?): CopyStream = synchronized(muxLock) {
+    /** [names] is null for a stream that has those of [written]. */
+    private fun addPacketStreamLogged(described: StreamInfo, written: MuxerStream?, names: TrackNames?): CopyStream = synchronized(muxLock) {
         checkOpenForStreams("streams")
-        configureNewStream(DeclaredStream("the packet stream ${described.index} (${described.type.name.lowercase()}, ${described.codec.name})", described.type, described.codec)) { output ->
+        val name = "the packet stream ${described.index} (${described.type.name.lowercase()}, ${described.codec.name})"
+        val description = DeclaredStream(name, described.type, described.codec, language = names?.tags?.get("language"), isDefault = names?.disposition?.default == true)
+        configureNewStream(description) { output ->
             val code = if (written == null) output.describe(described) else output.describeAs(written)
             if (code < 0) throw refusedDescription(described, code)
+            names?.let { name(output, it) }
             // Matroska reads the pixel shape and the rate of the stream, and not those of its codec parameters.
             described.video?.sampleAspectRatio?.takeIf { it.num > 0 && it.den > 0 }?.let { check0(output.setSampleAspectRatio(it), "stream sample aspect ratio") }
             described.video?.frameRate?.takeIf { it.num > 0 && it.den > 0 }?.let { check0(output.setFrameRate(it), "stream frame rate") }
@@ -902,11 +921,15 @@ public actual class MediaSink internal constructor(
         check0(stream.takeParameters(encoder), "avcodec_parameters_from_context")
         sampleAspectRatio?.let { ratio -> check0(stream.setSampleAspectRatio(ratio), "stream sample aspect ratio") }
         frameRate?.let { rate -> check0(stream.setFrameRate(rate), "stream frame rate") }
+        name(stream, names)
+        stream.timeBase = encoder.timeBase
+        stream
+    }
+
+    private fun name(stream: MuxerStream, names: TrackNames) {
         val tags = names.tags.ffmpegTagPairs().orEmpty()
         for (index in tags.indices step 2) check0(stream.setTag(tags[index], tags[index + 1]), "stream tag '${tags[index]}'")
         check0(stream.setDisposition(names.disposition.bits), "stream disposition")
-        stream.timeBase = encoder.timeBase
-        stream
     }
 
     /** Declares on [stream] the field order of [picture], the first one that its encoder gets (#370). */
@@ -916,10 +939,43 @@ public actual class MediaSink internal constructor(
 
     @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun setChapters(chapters: List<Chapter>): Unit = synchronized(muxLock) {
-        check(!headerWritten) { "Chapters must be set before the muxer writes its header." }
         check(!closeBegun) { "MediaSink is closed" }
         checkUsable()
+        if (headerWritten && chapters.isNotEmpty()) requireLateChapters(chapters)
         addChapters(chapters)
+    }
+
+    /** How many chapters the output has. Guarded by [muxLock]. */
+    private var chapterCount = 0
+
+    /** Whether the header has the chapters. FFmpeg writes none behind them. */
+    private var headerHasChapters = false
+
+    /** Refuses [chapters] that the muxer would leave out of its trailer, or that would make the trailer fail. */
+    private fun requireLateChapters(chapters: List<Chapter>) {
+        val most = mostLateChapters()
+        val reason = when {
+            headerHasChapters -> "The start of the file has its chapters, and takes no more behind it."
+            most == 0 -> "The output '${muxer.name}' takes chapters only before the first frame or packet, with these options or at all. " +
+                "Matroska and WebM on an output that can seek take them until the close, and so do MP4 and MOV without fragments."
+            chapterCount + chapters.size > most -> "The output '${muxer.name}' holds at most $most chapters."
+            else -> null
+        }
+        if (reason != null) throw FFmpegException(FFmpegError.Unsupported(0, reason))
+        chapters.firstOrNull { it.startMicros < 0 || it.endMicros < it.startMicros || it.endMicros > Long.MAX_VALUE / 1000 }?.let {
+            throw FFmpegException(FFmpegError.InvalidArgument(AVERROR_EINVAL, "Chapter ${it.id} cannot last from ${it.startMicros} to ${it.endMicros} microseconds"))
+        }
+    }
+
+    /** How many chapters the muxer writes in its trailer, where it writes them there. */
+    private fun mostLateChapters(): Int = when (muxer.name) {
+        // The start of the file has to say where they are. Without a seek it cannot, and FFmpeg moves them away from that place
+        // when it puts the index in front of the pictures.
+        "matroska", "webm" -> if (muxer.canSeek && listOf("live", CUES_TO_FRONT).all { (options[it]?.lowercase() ?: "0") in FFMPEG_FALSE }) Int.MAX_VALUE else 0
+        "mp4", "mov", "ipod" -> if (isFragmented) 0 else Int.MAX_VALUE
+        "3gp" -> if (isFragmented || "disable_chpl" in movflags(options)) 0 else COUNTED_IN_A_BYTE
+        "aiff" -> if (options[AIFF_TAGS]?.lowercase() in FFMPEG_FALSE) 0 else COUNTED_IN_A_BYTE
+        else -> 0
     }
 
     /**
@@ -937,6 +993,7 @@ public actual class MediaSink internal constructor(
 
     private fun addChapters(chapters: List<Chapter>) {
         chapters.forEach { chapter -> check0(muxer.addChapter(chapter), "adding chapter ${chapter.id}") }
+        chapterCount += chapters.size
     }
 
     @Throws(FFmpegException::class, IllegalStateException::class)
@@ -1173,6 +1230,7 @@ public actual class MediaSink internal constructor(
             sourceChapters = null
             addChapters(pending.placedAt(origin.micros))
         }
+        headerHasChapters = chapterCount > 0
         // The log lines are attached when the capture ends, and the header's cause is read from
         // them, so the failure is typed outside it (#200).
         try {
@@ -1483,6 +1541,9 @@ public actual class MediaSink internal constructor(
 }
 
 private const val AVERROR_EINVAL = -22
+
+/** The most chapters of a format that counts them in one byte. */
+private const val COUNTED_IN_A_BYTE = 255
 
 /** How far sound and pictures can be apart before a viewer notices. */
 internal const val LEAST_HEARD_MICROS = 40_000L
