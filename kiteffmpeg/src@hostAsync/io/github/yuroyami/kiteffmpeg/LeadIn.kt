@@ -106,7 +106,7 @@ internal fun leadInEnd(picture: CopyTime, startMicros: Long): Long = minOf(pictu
 /** Whether [packet] is sound that is over at [from]. */
 internal fun endsBefore(from: Long, packet: PacketHandle, stream: StreamInfo, time: CopyTime): Boolean =
     stream.type == MediaType.Audio && time.shows != CopyTime.UNKNOWN && time.shows < from &&
-        time.shows + rescaleQ(packet.duration, stream.timeBase, Rational.Microseconds) <= from
+        time.shows + packet.lastsMicros(stream) <= from
 
 /**
  * Moves the text in this packet, which came on the screen at [shows], to the start of a cut at [from]. Answers false for one that is

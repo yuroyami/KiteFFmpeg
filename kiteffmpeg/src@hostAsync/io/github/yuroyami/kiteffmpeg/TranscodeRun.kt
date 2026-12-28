@@ -411,7 +411,7 @@ private class TranscodeRun(
         progress.noteRead(info.index, time.decodes)
         cut.note(info.index, time.decodes)
         soundSays.remind(packet, info)
-        reach.note(info, time.shows, rescaleQ(packet.duration, info.timeBase, Rational.Microseconds))
+        reach.note(info, time.shows, packet.lastsMicros(info))
         (fromFirstByte?.accept(packet, info, time) ?: untilReached?.accept(packet, info, time)) ?: copy(packet, info, time)
     }
 
@@ -619,8 +619,9 @@ private class TranscodeRun(
     }
 
     private fun writeCopied(packet: PacketHandle, info: StreamInfo, time: CopyTime) {
+        packet.endGapAt(endMicros, time.shows, info)
         // Read before the write, which moves the packet to the clock of the output.
-        val lasts = rescaleQ(packet.duration, info.timeBase, Rational.Microseconds)
+        val lasts = packet.lastsMicros(info)
         if (write(packet, info) && time.shows != UNKNOWN) {
             progress.noteCopied(time.shows)
             if (info.type == MediaType.Audio) noteSound(minOf(endMicros, time.shows + lasts.coerceAtLeast(0L)))

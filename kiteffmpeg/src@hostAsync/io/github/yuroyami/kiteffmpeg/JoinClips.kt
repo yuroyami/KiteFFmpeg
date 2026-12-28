@@ -144,7 +144,7 @@ private class ClipPackets(
     suspend fun readStart() {
         if (!followsAnother) return
         while (isWaiting && !limit.isReached) {
-            val packet = packets.next() ?: break
+            val packet = packets.next()?.let(::startingGap) ?: break
             if (endsBefore(keepsFrom, packet.packet, packet.stream, packet.time)) {
                 packet.packet.free()
                 continue
@@ -161,6 +161,13 @@ private class ClipPackets(
             }
         }
         if (!pictureCame) settle()
+    }
+
+    /** The [packet] itself, or in a clip of sound alone that starts inside a gap the packet before that gap, moved to the start as [InputCopy] does. */
+    private fun startingGap(packet: AheadPacket): AheadPacket {
+        if (leading != null || !packet.packet.isGapAt(keepsFrom, packet.time.shows, packet.stream)) return packet
+        packet.packet.startsAt(keepsFrom, packet.time.shows, packet.stream)
+        return AheadPacket(packet.packet, packet.stream, CopyTime(decodes = keepsFrom, shows = keepsFrom))
     }
 
     /** Looks at what came before the first picture, now that it is known when that shows. */

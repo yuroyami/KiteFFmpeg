@@ -23,6 +23,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   with it: up to some seconds with nothing on the screen, for the subtitles of television, of a Blu-ray and of a DVD, and for those
   of an MP4 that become SubRip in Matroska. In a join it showed over the end of the clip before. The data of a transport stream, such
   as the title of a song, did the same.
+- A cut of an MP4 whose sound has a gap starts and ends with its pictures. The file counts the gap to the sound before it, so a cut
+  inside the gap started with nothing on the screen for as long as the gap had lasted, one that ended inside it held its last picture
+  for the rest of the gap, and a join did both between its clips. A cut of sound alone is as long as was asked for there.
 
 ## [0.10.0] - 2026-12-28
 

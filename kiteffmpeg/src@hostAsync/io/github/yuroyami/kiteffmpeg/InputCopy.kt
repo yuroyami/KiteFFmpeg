@@ -78,7 +78,7 @@ internal class InputCopy(
         cut.note(stream.index, time.decodes)
         soundSays.remind(packet, stream)
         if (stream.index !in begun) layouts.note(packet, stream)
-        reach?.note(stream, time.shows, rescaleQ(packet.duration, stream.timeBase, Rational.Microseconds))
+        reach?.note(stream, time.shows, if (picture == null) packet.statedMicros(stream) else packet.lastsMicros(stream))
         when {
             landing != null -> leadIn.accept(packet, stream, time)
             picture != null -> fromFirstByte.accept(packet, stream, time)
@@ -104,8 +104,9 @@ internal class InputCopy(
     private fun put(packet: PacketHandle, stream: StreamInfo, time: CopyTime) {
         if (startMicros > 0 && isBeforeStart(packet, stream, time.shows)) return
         if (stream.index !in begun) layouts.complete(packet, stream)
+        packet.endGapAt(endMicros, maxOf(time.shows, trimsBefore), stream)
         // Read before the write, which moves the packet to the clock of the output.
-        val lasts = rescaleQ(packet.duration, stream.timeBase, Rational.Microseconds)
+        val lasts = packet.lastsMicros(stream)
         if (time.shows != CopyTime.UNKNOWN && stream.type != MediaType.Subtitle) begun += stream.index
         if (outputs.getValue(stream.index)(packet)) {
             report.wrote(if (time.shows == CopyTime.UNKNOWN) CopyTime.UNKNOWN else time.shows + placedMicros, lasts)
@@ -118,7 +119,9 @@ internal class InputCopy(
         if (stream.index in begun || shows == CopyTime.UNKNOWN || shows >= trimsBefore || stream.disposition.attachedPicture) return false
         // From the first byte on every text of the input comes here, and not only the last ones, so those that name no end are left out.
         if (stream.type == MediaType.Subtitle) return (landing == null && packet.duration <= 0L) || !packet.startsAt(trimsBefore, shows, stream)
-        return packet.duration <= rescaleQ(trimsBefore - shows, Rational.Microseconds, stream.timeBase)
+        if (packet.duration <= rescaleQ(trimsBefore - shows, Rational.Microseconds, stream.timeBase)) return true
+        // The pictures of a film keep its time in a gap. In sound alone only the packet before the gap can, so it moves to the start.
+        return packet.isGapAt(trimsBefore, shows, stream) && (picture != null || !packet.startsAt(trimsBefore, shows, stream))
     }
 
     /** Writes what still waits, at the end of the input. Fails when the input ended before its cut. */
