@@ -1,0 +1,595 @@
+Carry the fixes of endless loops that upstream has on its master branch only.
+
+Damaged media could keep a reader or a decoder busy for ever or for a very long time, or leave a thread that waits for another one, and
+the AAC encoder could try a frame without end. These fixes were on the master branch alone on 28 December 2026.
+
+Each commit is in FFmpeg's own repository, https://github.com/FFmpeg/FFmpeg, under the licence of the files it changes, and the
+copyright stays with its author. They are taken as they are, without their changes to tests and documentation, unless a note says
+otherwise. Delete this patch when the pin moves to a release that has them all:
+
+16d32b4996fa avcodec/hevc/hevcdec: reject current picture referencing in the software decoder (Michael Niedermayer)
+5288f4889ce0 avcodec/mjpegbdec: go to the second field only from the first (Michael Niedermayer)
+da4169cb781a avcodec/adxdec: do not output a frame without samples (Michael Niedermayer)
+53a5820e2c2d avcodec/jpegxl_parse: limit the box size when collecting the codestream header (Michael Niedermayer)
+6c86fd46b566 avformat/mov: only take a position of 0 as a reset without a seek callback (Michael Niedermayer)
+d978060277bb avcodec/ffv1dec: reject Golomb Rice slices of 32bit floats above 2^18 pixels (Michael Niedermayer)
+532622207a2f avformat/http: do not call inflate() again without new input or output (Michael Niedermayer)
+32417dd5c1f4 avformat/nutdec: resync when the size of a skipped packet is negative (Michael Niedermayer)
+7beec6067731 avformat/wtvdec: seek to the next chunk by its position (Michael Niedermayer)
+15e2ce76b43b avcodec/aac/aacdec_usac: check the length of an extension payload against the packet (Michael Niedermayer)
+38e3ad8a39ca avcodec/aac/aacdec_usac: skip the fragments of extension payloads that are not parsed (Michael Niedermayer)
+0a6731168e15 avcodec/vp8: store the row position before looking for waiting slice threads (Michael Niedermayer)
+8c24ee3d6ff8 avcodec/vp8: report the end of a decoded row to the other slice threads (Michael Niedermayer)
+e65822152348 avcodec/pngdec: report frame progress when attaching the EXIF data fails (Michael Niedermayer)
+32e5cef3a745 avcodec/pngdec: report frame progress when the gAMA string cannot be allocated (Michael Niedermayer)
+a08f7b803eb6 avcodec/h264_slice: report progress for the field of an already output picture that is not decoded (Michael Niedermayer)
+63722c69b3c3 avcodec/jpeglsdec: check A[Q] for overflow in ls_get_code_runterm() (Michael Niedermayer)
+3f04372a0bbf avformat/rdt: reject status packets with a zero length (Martin Mirchev)
+4cec6d38245f avcodec/rasc: limit the area moved by the MOVE records of a packet (Michael Niedermayer)
+2740a1c7a094 avcodec/rasc: count the frame clears of FINT chunks in the limit of a packet (Michael Niedermayer)
+1ee1d12b6e43 avformat/mpc8: parse the seek table only for the first SO chunk (Michael Niedermayer)
+69b640096350 avformat/subtitles: do not compare events that share their data (Michael Niedermayer)
+2b10c4106bdf avcodec/pngdec: report frame progress when the frame is skipped (Michael Niedermayer)
+             [adapted, because n9.1 skips only a PNG and not an animated one]
+8876f61947bf avcodec/aacenc: Use the right element type when restoring coefficients (romainhedouin)
+72844226eb8c avcodec/aacenc: bound the frame re-encode loop (Lynne)
+
+Applied by BuildFFmpegTask before configure, after 0076.
+
+diff --git a/libavcodec/aac/aacdec_usac.c b/libavcodec/aac/aacdec_usac.c
+index fa4de4cc..d2a1999d 100644
+--- a/libavcodec/aac/aacdec_usac.c
++++ b/libavcodec/aac/aacdec_usac.c
+@@ -2009,6 +2009,18 @@ static int parse_ext_ele(AACDecContext *ac, AACUsacElemConfig *e,
+         pl_frag_end = get_bits1(gb); /* usacExtElementStop */
+     }
+ 
++    if (get_bits_left(gb) < 8LL * len) {
++        av_log(ac->avctx, AV_LOG_ERROR,
++               "Extension payload of %"PRIu32" bytes is not in the frame\n", len);
++        return AVERROR_INVALIDDATA;
++    }
++
++    if (!(pl_frag_start && pl_frag_end) &&
++        e->ext.type != ID_EXT_ELE_AUDIOPREROLL) {
++        skip_bits_long(gb, 8 * len);
++        return 0;
++    }
++
+     if (pl_frag_start)
+         e->ext.pl_data_offset = 0;
+ 
+diff --git a/libavcodec/aacenc.c b/libavcodec/aacenc.c
+index 5b1e3eff..aadb9e6e 100644
+--- a/libavcodec/aacenc.c
++++ b/libavcodec/aacenc.c
+@@ -1291,9 +1291,8 @@ static int aac_encode_frame(AVCodecContext *avctx, AVPacket *avpkt,
+     ChannelElement *cpe;
+     SingleChannelElement *sce;
+     IndividualChannelStream *ics;
+-    int i, its, ch, w, chans, tag, start_ch, ret, frame_bits;
++    int i, its, ch, w, chans, tag, start_ch, ret, frame_bits, cutoff;
+     int target_bits, rate_bits, too_many_bits, too_few_bits;
+-    int ms_mode = 0, is_mode = 0, tns_mode = 0, pred_mode = 0;
+     int chan_el_counter[4];
+     FFPsyWindowInfo windows[AAC_MAX_CHANNELS];
+ 
+@@ -1425,7 +1424,28 @@ static int aac_encode_frame(AVCodecContext *avctx, AVPacket *avpkt,
+     if ((ret = ff_alloc_packet(avctx, avpkt, 8192 * s->channels)) < 0)
+         return ret;
+     frame_bits = its = 0;
++    cutoff = 1024;
+     do {
++        /* every retry starts from the pristine spectrum: the stereo tools,
++         * TNS and prediction filter the coefficients in place, and psy
++         * re-analyzes them */
++        if (its) {
++            for (i = 0; i < s->chan_map[0]; i++) {
++                chans = s->chan_map[i + 1] == TYPE_CPE ? 2 : 1;
++                for (ch = 0; ch < chans; ch++) {
++                    sce = &s->cpe[i].ch[ch];
++                    memcpy(sce->coeffs, sce->pcoeffs, sizeof(sce->coeffs));
++                    if (cutoff < 1024) {
++                        /* lowpass, per window */
++                        int nw = sce->ics.window_sequence[0] == EIGHT_SHORT_SEQUENCE ? 8 : 1;
++                        int len = 1024 / nw, cut = cutoff / nw;
++                        for (w = 0; w < nw; w++)
++                            memset(&sce->coeffs[w*len + cut], 0,
++                                   (len - cut) * sizeof(sce->coeffs[0]));
++                    }
++                }
++            }
++        }
+         init_put_bits(&s->pb, avpkt->data, avpkt->size);
+ 
+         if ((avctx->frame_num & 0xFF)==1 && !(avctx->flags & AV_CODEC_FLAG_BITEXACT))
+@@ -1491,8 +1511,6 @@ static int aac_encode_frame(AVCodecContext *avctx, AVPacket *avpkt,
+                         s->coder->mark_pns(s, avctx, sce);
+                     s->coder->search_for_tns(s, sce);
+                     s->coder->apply_tns_filt(s, sce);
+-                    if (sce->tns.present)
+-                        tns_mode = 1;
+                 }
+             }
+ 
+@@ -1531,8 +1549,6 @@ static int aac_encode_frame(AVCodecContext *avctx, AVPacket *avpkt,
+                 if (!tns_first && use_tns) {
+                     s->coder->search_for_tns(s, sce);
+                     s->coder->apply_tns_filt(s, sce);
+-                    if (sce->tns.present)
+-                        tns_mode = 1;
+                 }
+                 if (s->options.pns && s->coder->search_for_pns)
+                     s->coder->search_for_pns(s, avctx, sce);
+@@ -1544,7 +1560,6 @@ static int aac_encode_frame(AVCodecContext *avctx, AVPacket *avpkt,
+                         s->coder->search_for_is(s, avctx, cpe);
+                     apply_intensity_stereo(cpe);
+                 }
+-                if (cpe->is_mode) is_mode = 1;
+             }
+             if (s->options.mid_side && s->options.coder != AAC_CODER_NMR) { /* Mid/Side stereo */
+                 if (s->options.mid_side == -1 && s->coder->search_for_ms)
+@@ -1559,7 +1574,6 @@ static int aac_encode_frame(AVCodecContext *avctx, AVPacket *avpkt,
+                 if (cpe->common_window) {
+                     put_ics_info(s, &cpe->ch[0].ics);
+                     encode_ms_info(&s->pb, cpe);
+-                    if (cpe->ms_mode) ms_mode = 1;
+                 }
+             }
+             for (ch = 0; ch < chans; ch++) {
+@@ -1569,26 +1583,32 @@ static int aac_encode_frame(AVCodecContext *avctx, AVPacket *avpkt,
+             start_ch += chans;
+         }
+ 
++        frame_bits = put_bits_count(&s->pb);
++
++        /* Out of lambda retries and still over the decoder buffer: rather
++         * than fail the encode or emit a frame a conforming decoder may
++         * reject, keep the coarsest lambda reached and shed the highest
++         * frequencies until the frame fits (an empty spectrum always does). */
++        if (frame_bits >= 6144 * s->channels - 3 && its >= 16 && cutoff) {
++            if (cutoff == 1024)
++                av_log(avctx, AV_LOG_WARNING, "Frame of %d bits exceeds the decoder "
++                       "buffer, reducing its bandwidth\n", frame_bits);
++            cutoff = cutoff * 3 / 4;
++            its++;
++            continue;
++        }
++
+         if (avctx->flags & AV_CODEC_FLAG_QSCALE) {
+             /* When using a constant Q-scale, don't mess with lambda, unless
+              * the frame does not fit the decoder buffer: retry coarser (the
+              * coders' legality caps shrink with lambda) */
+-            frame_bits = put_bits_count(&s->pb);
+             if (frame_bits < 6144 * s->channels - 3 || its >= 16)
+                 break;
+             s->lambda *= FFMIN(0.9f, (6144.0f * s->channels - 3) / frame_bits);
+-            for (i = 0; i < s->chan_map[0]; i++) {
+-                chans = s->chan_map[i + 1] == TYPE_CPE ? 2 : 1;
+-                for (ch = 0; ch < chans; ch++)
+-                    memcpy(s->cpe[i].ch[ch].coeffs, s->cpe[i].ch[ch].pcoeffs,
+-                           sizeof(s->cpe[i].ch[ch].coeffs));
+-            }
+             its++;
+             continue;
+         }
+ 
+-        frame_bits = put_bits_count(&s->pb);
+-
+         /* The NMR coder rate-controls itself (global-lambda reservoir servo):
+          * per-frame bits intentionally float around the nominal rate, so skip
+          * the lambda rate loop and only intervene on a hard overflow. */
+@@ -1608,9 +1628,10 @@ static int aac_encode_frame(AVCodecContext *avctx, AVPacket *avpkt,
+ 
+         /* When strict bit-rate control is demanded */
+         if (avctx->bit_rate_tolerance == 0) {
+-            if (rate_bits < frame_bits) {
++            if (rate_bits < frame_bits && its < 16) {
+                 float ratio = ((float)rate_bits) / frame_bits;
+                 s->lambda *= FFMIN(0.9f, ratio);
++                its++;
+                 continue;
+             }
+             /* reset lambda when solution is found */
+@@ -1624,7 +1645,7 @@ static int aac_encode_frame(AVCodecContext *avctx, AVPacket *avpkt,
+ 
+         if (   its == 0 /* for steady-state Q-scale tracking */
+             || (its < 5 && (frame_bits < too_few_bits || frame_bits > too_many_bits))
+-            || frame_bits >= 6144 * s->channels - 3  )
++            || (frame_bits >= 6144 * s->channels - 3 && its < 16))
+         {
+             float ratio = ((float)rate_bits) / frame_bits;
+ 
+@@ -1641,28 +1662,25 @@ static int aac_encode_frame(AVCodecContext *avctx, AVPacket *avpkt,
+                 /* Not so fast though */
+                 ratio = sqrtf(ratio);
+             }
++            if (frame_bits >= 6144 * s->channels - 3) {
++                /* lambda winds up over quiet passages, far above where the
++                 * coder responds: restart an overflow from the nominal one,
++                 * and shrink at least in proportion to the overshoot (the
++                 * steady-state clamp above would allow 0.9 per retry) */
++                s->lambda = FFMIN(s->lambda, avctx->global_quality > 0 ? avctx->global_quality : 120);
++                ratio = FFMIN(ratio, FFMIN(0.9f, (6144.0f * s->channels - 3) / frame_bits));
++            }
+             s->lambda = av_clipf(s->lambda * ratio, FLT_EPSILON, 65536.f);
+ 
+             /* Keep iterating if we must reduce and lambda is in the sky */
+-            if (ratio > 0.9f && ratio < 1.1f) {
++            if (ratio > 0.9f && ratio < 1.1f)
+                 break;
+-            } else {
+-                if (is_mode || ms_mode || tns_mode || pred_mode) {
+-                    for (i = 0; i < s->chan_map[0]; i++) {
+-                        // Must restore coeffs
+-                        chans = tag == TYPE_CPE ? 2 : 1;
+-                        cpe = &s->cpe[i];
+-                        for (ch = 0; ch < chans; ch++)
+-                            memcpy(cpe->ch[ch].coeffs, cpe->ch[ch].pcoeffs, sizeof(cpe->ch[ch].coeffs));
+-                    }
+-                }
+-                its++;
+-            }
++            its++;
+         } else {
+             break;
+         }
+     } while (1);
+-    if (avctx->flags & AV_CODEC_FLAG_QSCALE)
++    if ((avctx->flags & AV_CODEC_FLAG_QSCALE) || cutoff < 1024)
+         s->lambda = avctx->global_quality > 0 ? avctx->global_quality : 120;
+ 
+     /* tool-usage stats over the final per-band decisions of this frame */
+diff --git a/libavcodec/adxdec.c b/libavcodec/adxdec.c
+index 3dfcf9be..9a06b6d5 100644
+--- a/libavcodec/adxdec.c
++++ b/libavcodec/adxdec.c
+@@ -247,7 +247,7 @@ static int adx_decode_frame(AVCodecContext *avctx, AVFrame *frame,
+     }
+ 
+     frame->nb_samples = samples_offset;
+-    *got_frame_ptr = 1;
++    *got_frame_ptr = samples_offset > 0;
+ 
+     return buf - avpkt->data;
+ }
+diff --git a/libavcodec/ffv1dec.c b/libavcodec/ffv1dec.c
+index a679988b..01bed428 100644
+--- a/libavcodec/ffv1dec.c
++++ b/libavcodec/ffv1dec.c
+@@ -277,6 +277,11 @@ static int decode_slice_header(const FFV1Context *f,
+             av_log(f->avctx, AV_LOG_ERROR, "unsupported remap\n");
+             return AVERROR_INVALIDDATA;
+         }
++        if (f->ac == AC_GOLOMB_RICE &&
++            sc->slice_width * (int64_t)sc->slice_height > 1 << 18) {
++            av_log(f->avctx, AV_LOG_ERROR, "Slices larger than 262144 pixels are not supported with 32bit floats and the Golomb-Rice coder\n");
++            return AVERROR_PATCHWELCOME;
++        }
+     }
+ 
+     return 0;
+diff --git a/libavcodec/h264_slice.c b/libavcodec/h264_slice.c
+index 61a69f95..910bb255 100644
+--- a/libavcodec/h264_slice.c
++++ b/libavcodec/h264_slice.c
+@@ -1638,6 +1638,8 @@ static int h264_field_start(H264Context *h, const H264SliceContext *sl,
+                 /* This frame was already output, we cannot draw into it
+                  * anymore.
+                  */
++                ff_thread_report_progress(&h->cur_pic_ptr->tf, INT_MAX,
++                                          h->picture_structure==PICT_BOTTOM_FIELD);
+                 h->first_field = 1;
+                 h->cur_pic_ptr = NULL;
+             } else {
+diff --git a/libavcodec/hevc/hevcdec.c b/libavcodec/hevc/hevcdec.c
+index fda1a795..1d890da6 100644
+--- a/libavcodec/hevc/hevcdec.c
++++ b/libavcodec/hevc/hevcdec.c
+@@ -3213,7 +3213,7 @@ static int decode_slice_data(HEVCContext *s, const HEVCLayerContext *l,
+     if (ff_decode_skip_all_pixels(s->avctx))
+         return 0;
+ 
+-    if (s->avctx->profile == AV_PROFILE_HEVC_SCC) {
++    if (s->avctx->profile == AV_PROFILE_HEVC_SCC || pps->pps_curr_pic_ref_enabled_flag) {
+         av_log(s->avctx, AV_LOG_ERROR,
+                "SCC profile is not yet implemented in hevc native decoder.\n");
+         return AVERROR_PATCHWELCOME;
+diff --git a/libavcodec/jpeglsdec.c b/libavcodec/jpeglsdec.c
+index 0ab73eb3..26beab1c 100644
+--- a/libavcodec/jpeglsdec.c
++++ b/libavcodec/jpeglsdec.c
+@@ -186,7 +186,8 @@ static inline int ls_get_code_regular(GetBitContext *gb, JLSState *state, int Q)
+ static inline int ls_get_code_runterm(GetBitContext *gb, JLSState *state,
+                                       int RItype, int limit_add)
+ {
+-    int k, ret, temp, map;
++    int k, ret, map;
++    unsigned temp;
+     int Q = 365 + RItype;
+ 
+     temp = state->A[Q];
+@@ -218,7 +219,7 @@ static inline int ls_get_code_runterm(GetBitContext *gb, JLSState *state,
+         ret = ret >> 1;
+     }
+ 
+-    if (FFABS(ret) > 0xFFFF)
++    if (FFABS(ret) > 0xFFFF || FFABS(ret) - RItype > INT_MAX - state->A[Q])
+         return -0x10000;
+     /* update state */
+     state->A[Q] += FFABS(ret) - RItype;
+diff --git a/libavcodec/jpegxl_parse.c b/libavcodec/jpegxl_parse.c
+index 47b831e2..cfc74950 100644
+--- a/libavcodec/jpegxl_parse.c
++++ b/libavcodec/jpegxl_parse.c
+@@ -496,6 +496,8 @@ int ff_jpegxl_collect_codestream_header(const uint8_t *input_buffer, int input_l
+         if (tag == MKTAG('j','x','l','c'))
+             last_box = 1;
+ 
++        size = FFMIN(size, INT_MAX);
++
+         /*
+          * size = 0 means "until EOF". this is legal but uncommon
+          * here we just set it to the remaining size of the probe buffer
+diff --git a/libavcodec/mjpegbdec.c b/libavcodec/mjpegbdec.c
+index e627ab81..876283f3 100644
+--- a/libavcodec/mjpegbdec.c
++++ b/libavcodec/mjpegbdec.c
+@@ -124,7 +124,7 @@ read_header:
+     if (s->interlaced) {
+         s->bottom_field ^= 1;
+         /* if not bottom field, do not output image yet */
+-        if (s->bottom_field != s->interlace_polarity && second_field_offs) {
++        if (s->bottom_field != s->interlace_polarity && second_field_offs && buf_ptr == buf) {
+             buf_ptr = buf + second_field_offs;
+             goto read_header;
+         }
+diff --git a/libavcodec/pngdec.c b/libavcodec/pngdec.c
+index 42e87992..84697a81 100644
+--- a/libavcodec/pngdec.c
++++ b/libavcodec/pngdec.c
+@@ -1536,7 +1536,8 @@ static int decode_frame_common(AVCodecContext *avctx, PNGDecContext *s,
+ 
+             if (avctx->codec_id == AV_CODEC_ID_PNG &&
+                 avctx->skip_frame == AVDISCARD_ALL) {
+-                return 0;
++                ret = 0;
++                goto fail;
+             }
+ 
+             if (CONFIG_APNG_DECODER && avctx->codec_id == AV_CODEC_ID_APNG && length == 0) {
+@@ -1703,7 +1704,7 @@ static int decode_frame_common(AVCodecContext *avctx, PNGDecContext *s,
+             av_bprintf(&bp, "%i/%i", s->gamma, 100000);
+             ret = av_bprint_finalize(&bp, &gamma_str);
+             if (ret < 0)
+-                return ret;
++                goto fail;
+ 
+             av_dict_set(&s->frame_metadata, "gamma", gamma_str, AV_DICT_DONT_STRDUP_VAL);
+ 
+@@ -1757,7 +1758,8 @@ exit_loop:
+ 
+     if (avctx->codec_id == AV_CODEC_ID_PNG &&
+         avctx->skip_frame == AVDISCARD_ALL) {
+-        return 0;
++        ret = 0;
++        goto fail;
+     }
+ 
+     if (percent_missing(s) > avctx->discard_damaged_percentage) {
+@@ -1779,7 +1781,7 @@ exit_loop:
+         FFSWAP(AVDictionary *, p->metadata, s->frame_metadata);
+         if (ret < 0) {
+             av_log(avctx, AV_LOG_WARNING, "unable to attach EXIF buffer\n");
+-            return ret;
++            goto fail;
+         }
+     }
+ 
+diff --git a/libavcodec/rasc.c b/libavcodec/rasc.c
+index d784a440..4586942b 100644
+--- a/libavcodec/rasc.c
++++ b/libavcodec/rasc.c
+@@ -53,6 +53,7 @@ typedef struct RASCContext {
+     int             delta_size;
+     uint8_t        *mv_scratch;
+     unsigned int    mv_scratch_size;
++    int64_t         packet_written_area;
+     uint8_t        *cursor;
+     int             cursor_size;
+     unsigned        cursor_w;
+@@ -67,6 +68,19 @@ typedef struct RASCContext {
+     FFZStream       zstream;
+ } RASCContext;
+ 
++static int count_written_area(AVCodecContext *avctx, int64_t area)
++{
++    RASCContext *s = avctx->priv_data;
++
++    s->packet_written_area += area;
++    if (s->packet_written_area > 16LL * avctx->width * avctx->height) {
++        avpriv_request_sample(avctx, "Packet writing more than 16 times the frame area");
++        return AVERROR_PATCHWELCOME;
++    }
++
++    return 0;
++}
++
+ static void clear_plane(AVCodecContext *avctx, AVFrame *frame)
+ {
+     RASCContext *s = avctx->priv_data;
+@@ -121,6 +135,10 @@ static int decode_fint(AVCodecContext *avctx,
+     unsigned w, h, fmt;
+     int ret;
+ 
++    ret = count_written_area(avctx, 2LL * avctx->width * avctx->height);
++    if (ret < 0)
++        return ret;
++
+     if (bytestream2_peek_le32(gb) != 0x65) {
+         if (!s->frame2->data[0] || !s->frame1->data[0])
+             return AVERROR_INVALIDDATA;
+@@ -280,6 +298,10 @@ static int decode_move(AVCodecContext *avctx,
+         if (!s->frame2->data[0] || !s->frame1->data[0])
+             return AVERROR_INVALIDDATA;
+ 
++        ret = count_written_area(avctx, w * h);
++        if (ret < 0)
++            return ret;
++
+         b1 = s->frame1->data[0] + s->frame1->linesize[0] * (start_y + h - 1) + start_x * s->bpp;
+         b2 = s->frame2->data[0] + s->frame2->linesize[0] * (start_y + h - 1) + start_x * s->bpp;
+         e2 = s->frame2->data[0] + s->frame2->linesize[0] * (mov_y + h - 1) + mov_x * s->bpp;
+@@ -696,6 +718,7 @@ static int decode_frame(AVCodecContext *avctx, AVFrame *frame,
+         return avpkt->size;
+ 
+     s->frame = frame;
++    s->packet_written_area = 0;
+ 
+     while (bytestream2_get_bytes_left(gb) > 0) {
+         unsigned type, size = 0;
+diff --git a/libavcodec/vp8.c b/libavcodec/vp8.c
+index ba22a9ee..57018873 100644
+--- a/libavcodec/vp8.c
++++ b/libavcodec/vp8.c
+@@ -2372,10 +2372,10 @@ static int vp8_decode_mv_mb_modes(AVCodecContext *avctx, VP8Frame *cur_frame,
+         int sliced_threading = (avctx->active_thread_type == FF_THREAD_SLICE) && \
+                                (num_jobs > 1);                                \
+         int is_null          = !next_td || !prev_td;                          \
++        atomic_store(&td->thread_mb_pos, pos);                                \
+         int pos_check        = (is_null) ? 1 :                                \
+             (next_td != td && pos >= atomic_load(&next_td->wait_mb_pos)) ||   \
+             (prev_td != td && pos >= atomic_load(&prev_td->wait_mb_pos));     \
+-        atomic_store(&td->thread_mb_pos, pos);                                \
+         if (sliced_threading && pos_check) {                                  \
+             pthread_mutex_lock(&td->lock);                                    \
+             pthread_cond_broadcast(&td->cond);                                \
+@@ -2511,7 +2511,7 @@ static av_always_inline int decode_mb_row_no_filter(AVCodecContext *avctx, void
+         td->mv_bounds.mv_min.x -= 64;
+         td->mv_bounds.mv_max.x -= 64;
+ 
+-        if (mb_x == s->mb_width + 1) {
++        if (mb_x == s->mb_width - 1) {
+             update_pos(td, mb_y, s->mb_width + 3);
+         } else {
+             update_pos(td, mb_y, mb_x);
+diff --git a/libavformat/http.c b/libavformat/http.c
+index 08c82319..800a877e 100644
+--- a/libavformat/http.c
++++ b/libavformat/http.c
+@@ -1940,6 +1940,11 @@ static int http_buf_read_compressed(URLContext *h, uint8_t *buf, int size)
+     if (ret != Z_OK && ret != Z_STREAM_END)
+         av_log(h, AV_LOG_WARNING, "inflate return value: %d, %s\n",
+                ret, s->inflate_stream.msg);
++    if (ret == Z_STREAM_END ? s->inflate_stream.avail_in : ret != Z_OK) {
++        s->willclose = 1;
++        if (s->inflate_stream.avail_out == size)
++            return ret == Z_STREAM_END ? AVERROR_EOF : AVERROR_INVALIDDATA;
++    }
+ 
+     return size - s->inflate_stream.avail_out;
+ }
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+index 497edbef..b35463a1 100644
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -12997,7 +12997,7 @@ static int mov_read_packet(AVFormatContext *s, AVPacket *pkt)
+     int i;
+     mov->fc = s;
+  retry:
+-    if (s->pb->pos == 0) {
++    if (s->pb->pos == 0 && !s->pb->seek) {
+ 
+         // Discard current fragment index
+         if (mov->frag_index.allocated_size > 0) {
+diff --git a/libavformat/mpc8.c b/libavformat/mpc8.c
+index 1540524c..895f297d 100644
+--- a/libavformat/mpc8.c
++++ b/libavformat/mpc8.c
+@@ -55,6 +55,7 @@ typedef struct MPCContext {
+     int64_t samples;
+ 
+     int64_t apetag_start;
++    int seek_table_offset_seen;
+ } MPCContext;
+ 
+ static inline int64_t bs_get_v(const uint8_t **bs)
+@@ -212,12 +213,18 @@ static int mpc8_parse_seektable(AVFormatContext *s, int64_t off)
+ 
+ static int mpc8_handle_chunk(AVFormatContext *s, int tag, int64_t chunk_pos, int64_t size)
+ {
++    MPCContext *c = s->priv_data;
+     AVIOContext *pb = s->pb;
+     int64_t pos, off;
+     int ret;
+ 
+     switch(tag){
+     case TAG_SEEKTBLOFF:
++        if (c->seek_table_offset_seen) {
++            avio_skip(pb, size);
++            break;
++        }
++        c->seek_table_offset_seen = 1;
+         pos = avio_tell(pb);
+         off = ffio_read_varlen(pb);
+         if (pos > INT64_MAX - size || off < 0 || off > INT64_MAX - chunk_pos)
+diff --git a/libavformat/nutdec.c b/libavformat/nutdec.c
+index ffb0a2a0..c7ac63a1 100644
+--- a/libavformat/nutdec.c
++++ b/libavformat/nutdec.c
+@@ -1174,6 +1174,8 @@ static int nut_read_packet(AVFormatContext *s, AVPacket *pkt)
+         case STREAM_STARTCODE:
+         case INDEX_STARTCODE:
+             skip = get_packetheader(nut, bc, 0, tmp);
++            if (skip < 0)
++                goto resync;
+             avio_skip(bc, skip);
+             break;
+         case INFO_STARTCODE:
+diff --git a/libavformat/rdt.c b/libavformat/rdt.c
+index 8228016a..3aa4889e 100644
+--- a/libavformat/rdt.c
++++ b/libavformat/rdt.c
+@@ -206,7 +206,7 @@ ff_rdt_parse_header(const uint8_t *buf, int len,
+             return -1; /* not followed by a data packet */
+ 
+         pkt_len = AV_RB16(buf+3);
+-        if (pkt_len > len)
++        if (!pkt_len || pkt_len > len)
+             return AVERROR_INVALIDDATA;
+         buf += pkt_len;
+         len -= pkt_len;
+diff --git a/libavformat/subtitles.c b/libavformat/subtitles.c
+index 69e4df88..7d22ded4 100644
+--- a/libavformat/subtitles.c
++++ b/libavformat/subtitles.c
+@@ -193,7 +193,7 @@ static void drop_dups(void *log_ctx, FFDemuxSubtitlesQueue *q)
+         if (q->subs[i]->pts        == last->pts &&
+             q->subs[i]->duration   == last->duration &&
+             q->subs[i]->stream_index == last->stream_index &&
+-            !strcmp(q->subs[i]->data, last->data)) {
++            (q->subs[i]->data == last->data || !strcmp(q->subs[i]->data, last->data))) {
+ 
+             av_packet_free(&q->subs[i]);
+             drop++;
+diff --git a/libavformat/wtvdec.c b/libavformat/wtvdec.c
+index 7ee85e88..8c6f66d1 100644
+--- a/libavformat/wtvdec.c
++++ b/libavformat/wtvdec.c
+@@ -773,6 +773,7 @@ static int parse_chunks(AVFormatContext *s, int mode, int64_t seekts, int *len_p
+     while (!avio_feof(pb)) {
+         ff_asf_guid g;
+         int len, sid, consumed;
++        int64_t chunk_pos = avio_tell(pb);
+ 
+         ff_get_guid(pb, &g);
+         len = avio_rl32(pb);
+@@ -945,7 +946,7 @@ static int parse_chunks(AVFormatContext *s, int mode, int64_t seekts, int *len_p
+         if (avio_feof(pb))
+             break;
+ 
+-        avio_skip(pb, WTV_PAD8(len) - consumed);
++        avio_seek(pb, chunk_pos + WTV_PAD8(len), SEEK_SET);
+     }
+     return AVERROR_EOF;
+ }

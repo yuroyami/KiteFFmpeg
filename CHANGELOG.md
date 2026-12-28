@@ -393,6 +393,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A MOV with a timecode can be longer than 20 hours, and a track of a fragmented MP4 can begin before the first one. Both could end the
   process.
 - A BRSTM, BCSTM or BFSTM file whose blocks hold no samples is refused. A seek in it divided by zero and ended the process.
+- FFmpeg carries 25 fixes of endless or very long loops and of threads that wait for each other, in the readers of MP4, HTTP, NUT, WTV,
+  RealRTSP and Musepack and in the decoders of HEVC, VP8, H.264, PNG, MJPEG-B, ADX, JPEG-LS and more. The AAC encoder never came
+  back when it was asked for 1000 bits a second. The patch `0077` names each fix and its author.
 
 ### Security
 

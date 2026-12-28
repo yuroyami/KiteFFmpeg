@@ -685,6 +685,48 @@ static void case_a_line_of_lyrics_with_many_times_is_kept_once(void)
     av_packet_free(&next);
 }
 
+/* ---- AAC ---- */
+
+/* The encoder tried the first loud frame for ever. */
+static void case_sound_at_a_very_low_rate_ends(void)
+{
+    enum { FRAMES = 20, LENGTH = 1024 };
+    AVFrame *frame = av_frame_alloc();
+    AVPacket *packet = av_packet_alloc();
+    AVCodecContext *codec = avcodec_alloc_context3(avcodec_find_encoder(AV_CODEC_ID_AAC));
+    unsigned noise = 1;
+    int packets = 0;
+    KC_NOT_NULL(frame);
+    KC_NOT_NULL(packet);
+    KC_NOT_NULL(codec);
+    if (linked_tree_carries("0077-")) {
+        kc_case("AAC of 1000 bits a second");
+        codec->bit_rate = 1000;
+        codec->sample_rate = frame->sample_rate = 48000;
+        codec->sample_fmt = frame->format = AV_SAMPLE_FMT_FLTP;
+        frame->nb_samples = LENGTH;
+        av_channel_layout_default(&codec->ch_layout, 2);
+        av_channel_layout_default(&frame->ch_layout, 2);
+        KC_EQ_INT(avcodec_open2(codec, codec->codec, NULL), 0);
+        KC_EQ_INT(av_frame_get_buffer(frame, 0), 0);
+        for (int i = 0; i <= FRAMES; i++) {
+            KC_EQ_INT(av_frame_make_writable(frame), 0);
+            for (int channel = 0; channel < 2; channel++)
+                for (int k = 0; k < LENGTH; k++) {
+                    noise = noise * 1103515245u + 12345u;
+                    ((float *)frame->data[channel])[k] = i < FRAMES / 2 ? 0 : (float)(noise >> 16 & 0x7FFF) / 16384 - 1;
+                }
+            frame->pts = i * LENGTH;
+            KC_EQ_INT(avcodec_send_frame(codec, i < FRAMES ? frame : NULL), 0);
+            for (; avcodec_receive_packet(codec, packet) >= 0; av_packet_unref(packet)) packets++;
+        }
+        KC_EQ_INT(packets, FRAMES + 1);
+    }
+    avcodec_free_context(&codec);
+    av_packet_free(&packet);
+    av_frame_free(&frame);
+}
+
 /* ---- Filters ---- */
 
 /* Sends one small picture with these primaries through the text and answers what the filters say of it. */
@@ -778,6 +820,7 @@ int main(void)
     case_the_first_page_of_vorbis_has_its_time_behind_a_seek();
     case_a_brstm_without_samples_in_its_blocks_does_not_open();
     case_a_line_of_lyrics_with_many_times_is_kept_once();
+    case_sound_at_a_very_low_rate_ends();
     case_primaries_without_a_meaning_are_not_converted();
     case_a_filter_with_the_most_inputs_keeps_their_order();
     return kc_suite_end();
