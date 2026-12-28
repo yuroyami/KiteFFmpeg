@@ -47,7 +47,7 @@
 # upload. A publish from the maintainer's machine gets no document; run the script by hand there.
 #
 # BUILD ATTESTATION (#215). The attest job signs a build provenance attestation of every file the
-# run hands out: each jar, klib, AAR, POM and module metadata file of the ten modules, the bill of
+# run hands out: each jar, klib, AAR, POM and module metadata file of the twelve modules, the bill of
 # materials, the debug symbols and the npm package. The publish-library job lists them as checksums from a Maven Local
 # publication; the attest job signs that list; only then does the upload job build again on a
 # fresh runner, fail before the upload when any listed byte differs, upload, and compare once more.
