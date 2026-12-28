@@ -1479,7 +1479,8 @@ KC_API int  ffkmp_fmt_find_stream_info2(kc_fmt_ctx *c, int max_pixels);
  * paused it reads nothing, and FFmpeg asks for the place at the next play (#411). A seek the format
  * cannot make answers KC_SEEK_REFUSED. A file without times is refused before anything moves, so the
  * reader goes on where it stood (#581). Of a file that starts with sound alone, a seek to before the
- * first keyframe lands on the sound of that time (#586).
+ * first keyframe lands on the sound of that time (#586). In a Matroska file the sound can lie far before the
+ * pictures of its time. The reader then hands out the keyframe first and behind it the sound that lies before it.
  */
 KC_API int  ffkmp_fmt_seek_micros(kc_fmt_ctx *ctx, int stream_index, int64_t micros);
 

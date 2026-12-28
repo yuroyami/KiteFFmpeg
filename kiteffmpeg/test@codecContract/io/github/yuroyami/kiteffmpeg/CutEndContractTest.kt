@@ -238,4 +238,24 @@ internal class CutEndContractTest {
         assertEquals(false, first.passed(1, 5_960_000L))
         assertEquals(true, first.passed(1, 12_100_000L))
     }
+
+    /** The slides of a film can lie minutes behind their sound, so the sound ends the read late until one of them has passed the end. */
+    @Test
+    fun soundPastTheEndWaitsForThePictures() {
+        fun cut() = CutEnd(listOf(1, 2), endMicros = 8_000_000L, pictures = listOf(1)).apply {
+            note(1, 0L)
+            note(2, 7_980_000L)
+        }
+        assertEquals(false, cut().passed(2, 700_000_000L))
+        assertEquals(true, cut().passed(2, 730_000_000L), "the pictures ended before the cut does")
+        val both = cut()
+        assertEquals(false, both.passed(2, 200_000_000L))
+        assertEquals(true, both.passed(1, 10_000_000L), "both have passed")
+        // Nothing says how long the sound without a time goes on, so its packets are counted.
+        val untimed = cut()
+        repeat(32_768) { assertEquals(false, untimed.passed(2), "packet $it") }
+        assertEquals(true, untimed.passed(2))
+        // Sound does not wait as long behind the pictures.
+        assertEquals(true, cut().passed(1, 25_000_000L))
+    }
 }

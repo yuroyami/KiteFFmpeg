@@ -15,13 +15,19 @@ package io.github.yuroyami.kiteffmpeg
  * A segment of HLS and a fragment of an MP4 can hold all their pictures and then all their sound. Read in that order, the
  * pictures pass the end long before the sound of the same piece comes, so the window grows with what the read has seen.
  *
+ * An encoder holds forty pictures and more, so those of a slide show can lie minutes behind the sound of their time. So until a
+ * picture has passed the end, the sound that has ends the read only [AHEAD_OF_PICTURES_MICROS] behind it.
+ *
  * @param firstWindowMicros the window while a stream has given nothing yet, so nobody knows how far behind it lies.
+ * @param pictures the streams of pictures that can lie that far behind. Empty for an input that gives its packets in the order of
+ *                 their times, and for a live one, which would make the run wait for as long.
  */
 internal class CutEnd(
     waiting: Iterable<Int>,
     private val endMicros: Long,
     private val windowMicros: Long = WINDOW_MICROS,
     private val firstWindowMicros: Long = windowMicros,
+    private val pictures: List<Int> = emptyList(),
 ) {
     private val waited = waiting.toSet()
     private val open = waited.toMutableSet()
@@ -55,11 +61,12 @@ internal class CutEnd(
         open.remove(index)
         pastEnd++
         if (index in waited && micros != Long.MIN_VALUE) isPassed = true
+        val beforePictures = index !in pictures && pictures.isNotEmpty() && open.containsAll(pictures)
         // Twice, because a piece can be longer than those before it.
-        val window = maxOf(windowMicros, 2 * behindMicros, if (open.all { it in readTo }) 0L else firstWindowMicros)
+        val window = maxOf(windowMicros, 2 * behindMicros, if (open.all { it in readTo }) 0L else firstWindowMicros, if (beforePictures) AHEAD_OF_PICTURES_MICROS else 0L)
         return open.isEmpty() ||
             (micros != Long.MIN_VALUE && micros - endMicros > window) ||
-            pastEnd > MAX_PAST_END
+            pastEnd > if (beforePictures) MAX_AHEAD_OF_PICTURES else MAX_PAST_END
     }
 
     internal companion object {
@@ -82,11 +89,20 @@ internal class CutEnd(
             val formats = source.formatName.split(',')
             // From an MP4 that can seek, the reader gives the packets in the order of their times.
             val inPieces = "hls" in formats || "dash" in formats || "mp4" in formats && !source.isSeekable
-            return CutEnd(waiting, endMicros, window, if (inPieces) maxOf(window, PIECE_MICROS) else window)
+            val pictures = if (inPieces || "mp4" in formats || !source.isSeekable) emptyList() else {
+                selected.filter { it.type == MediaType.Video && it.index in waiting }.map { it.index }
+            }
+            return CutEnd(waiting, endMicros, window, if (inPieces) maxOf(window, PIECE_MICROS) else window, pictures)
         }
 
         /** Packets past the end read while a stream still owes some, before the read gives up on it. */
         const val MAX_PAST_END: Int = 4096
+
+        /** How far the sound can lie ahead of slides that change every ten seconds, when an encoder holds some seventy of them. */
+        const val AHEAD_OF_PICTURES_MICROS: Long = 720_000_000L
+
+        /** The packets of that time, for sound that does not say it: AAC has 47 a second. */
+        const val MAX_AHEAD_OF_PICTURES: Int = 32_768
 
         /** The streams of [selected] a cut waits for: sound and pictures, not a cover or subtitles. */
         fun waitingFor(selected: List<StreamInfo>): List<Int> = selected

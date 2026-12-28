@@ -16,6 +16,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   first two pictures behind its end too and was that much longer, and so was a cut of some segments of an HLS stream.
 - A transcoded cut in a hole of the sound before the first picture is refused with "has nothing between", as a remux is. When the
   film went on more than some seconds behind the cut, the answer was OK and the file was empty.
+- A cut of a Matroska film with few pictures, such as a song with a still picture or a slide show, has its sound and its pictures.
+  Such a file can hold the sound of a time minutes before the pictures of that time. A cut began behind that sound, so it had none
+  for as long, and a cut from the start of a slide show, also of one in MPEG-TS, ended before the first picture came. A cut from a
+  pipe lost the sound in the same way, and so did the packets that a reader gives after a seek. It was the same behind the last
+  keyframe of a clip with a longer song.
 
 ## [0.10.0] - 2026-12-28
 

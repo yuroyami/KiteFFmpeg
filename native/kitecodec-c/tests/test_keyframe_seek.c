@@ -660,6 +660,122 @@ static void case_a_seek_to_the_start_misses_no_track(void)
     }
 }
 
+#define SONG_PICTURES 40
+#define SONG_HELD 12
+
+/* What the pictures of a song are: one a second, a clip of 25 a second that ends before it, or two of a slide every five seconds. */
+enum song { SONG_OF_SECONDS, SONG_WITH_CLIP, SONG_WITH_SLIDES };
+static const char *const song_names[] = { "a picture a second", "a clip that ends early", "slides" };
+
+/* When picture i of a song shows, in milliseconds. */
+static int song_picture_at(enum song song, int i)
+{
+    return song == SONG_WITH_CLIP ? i * 40 : song == SONG_WITH_SLIDES ? i / 2 * 5000 + i % 2 * 40 : i * 1000;
+}
+
+static int write_song_packet(AVFormatContext *oc, AVPacket *pkt, int is_sound, int at, int lasts, int is_key)
+{
+    if (av_new_packet(pkt, is_sound ? 1600 : 3000) < 0) return -1;
+    memset(pkt->data, 0, (size_t)pkt->size);
+    pkt->stream_index = is_sound;
+    pkt->pts = pkt->dts = at;
+    pkt->duration = lasts;
+    pkt->flags = is_key ? AV_PKT_FLAG_KEY : 0;
+    int written = av_write_frame(oc, pkt);
+    av_packet_unref(pkt);
+    return written;
+}
+
+/* Writes a song with forty pictures and a keyframe every fifth one as Matroska, as an encoder makes it that holds twelve
+ * pictures back: each comes behind the sound of the time of the twelfth one after it, and the last ones a second before the end
+ * of the sound, which lasts sound_seconds. Returns 0, or -1 when this FFmpeg cannot write it. */
+static int write_song(const char *path, enum song song, int sound_seconds)
+{
+    AVFormatContext *oc = NULL;
+    AVPacket *pkt = NULL;
+    int ok = -1;
+    if (avformat_alloc_output_context2(&oc, NULL, "matroska", path) < 0) return -1;
+    pkt = av_packet_alloc();
+    if (!pkt) goto done;
+    for (int i = 0; i < 2; i++) {
+        AVStream *st = avformat_new_stream(oc, NULL);
+        if (!st) goto done;
+        st->codecpar->codec_type = i ? AVMEDIA_TYPE_AUDIO : AVMEDIA_TYPE_VIDEO;
+        st->codecpar->codec_id = i ? AV_CODEC_ID_PCM_S16LE : AV_CODEC_ID_MPEG4;
+        st->codecpar->width = i ? 0 : 64;
+        st->codecpar->height = i ? 0 : 48;
+        if (i) {
+            st->codecpar->sample_rate = 8000;
+            st->codecpar->bits_per_coded_sample = 16;
+            st->codecpar->block_align = 2;
+            av_channel_layout_default(&st->codecpar->ch_layout, 1);
+        }
+        st->time_base = (AVRational){ 1, 1000 };
+    }
+    if (avio_open(&oc->pb, path, AVIO_FLAG_WRITE) < 0) goto done;
+    if (avformat_write_header(oc, NULL) < 0) goto done;
+    for (int tenth = 0, picture = 0; tenth < sound_seconds * 10 || picture < SONG_PICTURES; tenth++) {
+        for (; picture < SONG_PICTURES; picture++) {
+            const int next = picture + SONG_HELD + 1, at = song_picture_at(song, picture);
+            if (tenth < (next < SONG_PICTURES ? song_picture_at(song, next) / 100 : sound_seconds * 10 - 10)) break;
+            if (write_song_packet(oc, pkt, 0, at, song_picture_at(song, picture + 1) - at, picture % 5 == 0) < 0) goto done;
+        }
+        if (tenth < sound_seconds * 10 && write_song_packet(oc, pkt, 1, tenth * 100, 100, 1) < 0) goto done;
+    }
+    if (av_write_trailer(oc) < 0) goto done;
+    ok = 0;
+done:
+    av_packet_free(&pkt);
+    if (oc && oc->pb) avio_closep(&oc->pb);
+    avformat_free_context(oc);
+    return ok;
+}
+
+/* The index of Matroska names the place of the keyframe, and the sound of its time lies before that. */
+static void check_the_sound_of_a_seek(enum song song, int sound_seconds)
+{
+    kc_case("a seek to a picture brings its sound, which comes far before it in the file: %d s of sound with %s", sound_seconds, song_names[song]);
+    KC_CHECKF(write_song(tiny_path, song, sound_seconds) == 0, "this FFmpeg cannot write the Matroska fixture");
+    kc_fmt_ctx *ctx = NULL;
+    KC_EQ_INT(open_fixture(tiny_path, &ctx), 0);
+    if (!ctx) return;
+    AVPacket *p = av_packet_alloc();
+    for (int windowed = 0; windowed < 2; windowed++) {
+        for (int picture = 0; picture < SONG_PICTURES; picture += 3) {
+            const int key = picture / 5 * 5, from = song_picture_at(song, key);
+            const int64_t target = song_picture_at(song, picture) * 1000LL + 20000;
+            int rc = windowed ? ffkmp_fmt_seek_file(ctx, -1, INT64_MIN, target, target, ffkmp_avseek_flag_backward())
+                              : ffkmp_fmt_seek_micros(ctx, 0, target);
+            KC_CHECKF(rc >= 0, "the seek to picture %d answered %d", picture, rc);
+            int pictures = 0, sounds = 0, holes = 0, first = -1;
+            int64_t next_sound = -1;
+            while (ffkmp_fmt_read_frame(ctx, p) >= 0) {
+                const int is_sound = p->stream_index;
+                if (first < 0) first = is_sound || !(p->flags & AV_PKT_FLAG_KEY) ? 0 : 1;
+                if (!is_sound) holes += p->pts != song_picture_at(song, key + pictures++);
+                else holes += sounds++ ? p->pts != next_sound : p->pts > from || p->pts < from - 200;
+                if (is_sound) next_sound = p->pts + 100;
+                av_packet_unref(p);
+            }
+            const int left = sound_seconds * 10 - from / 100;
+            KC_CHECKF(first == 1, "the seek to picture %d does not start with its keyframe", picture);
+            KC_CHECKF(holes == 0 && pictures == SONG_PICTURES - key && sounds >= left && sounds <= FFMAX(left, 0) + 2,
+                      "behind the seek to picture %d come %d pictures of %d and %d packets of sound of %d, with %d breaks", picture,
+                      pictures, SONG_PICTURES - key, sounds, FFMAX(left, 0), holes);
+        }
+    }
+    av_packet_free(&p);
+    ffkmp_fmt_close_input(&ctx);
+}
+
+static void case_a_seek_brings_the_sound_before_its_keyframe(void)
+{
+    check_the_sound_of_a_seek(SONG_OF_SECONDS, SONG_PICTURES);
+    check_the_sound_of_a_seek(SONG_OF_SECONDS, 8);
+    check_the_sound_of_a_seek(SONG_WITH_CLIP, 20);
+    check_the_sound_of_a_seek(SONG_WITH_SLIDES, 100);
+}
+
 static void case_the_index_and_a_look_at_the_bytes(void)
 {
     kc_case("the index names its keyframes, and a look at the bytes moves nothing");
@@ -731,6 +847,7 @@ int main(void)
     case_a_seek_with_a_floor();
     case_a_file_without_times_refuses_a_seek_and_reads_on();
     case_a_seek_to_the_start_misses_no_track();
+    case_a_seek_brings_the_sound_before_its_keyframe();
     case_the_index_and_a_look_at_the_bytes();
 
     return kc_suite_end();

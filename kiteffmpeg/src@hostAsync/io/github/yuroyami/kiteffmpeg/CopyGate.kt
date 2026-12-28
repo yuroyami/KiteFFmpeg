@@ -80,9 +80,9 @@ internal class CopyFromFirstByte(
             started -> write(packet, stream, time)
             leading == null && time.decodes != CopyTime.UNKNOWN && time.decodes < startMicros -> Unit
             else -> {
+                val next = Held(packet.reference(), stream, time)
                 // A keyframe that shows after the cut does not hold its first picture.
-                if (stream.index == leading && packet.isKeyframe && time.shows <= startMicros) dropHeld()
-                held.addLast(Held(packet.reference(), stream, time))
+                if (stream.index == leading && packet.isKeyframe && time.shows <= startMicros) startAgain(next) else held.addLast(next)
                 limit?.note(packet, time)
                 if (limit?.isReached == true) giveUp()
             }
@@ -113,11 +113,20 @@ internal class CopyFromFirstByte(
         }
     }
 
-    private fun dropHeld() {
+    /**
+     * Drops what is held before [keyframe], but not the sound of its time, which can come far before it in a file. That goes behind
+     * it, because the output starts at zero where the first of its packets show. Texts go, because those of a track of chapters
+     * stand before the whole film.
+     */
+    private fun startAgain(keyframe: Held) {
+        val from = if (keyframe.time.shows != CopyTime.UNKNOWN) keyframe.time.shows else keyframe.time.decodes
         held.removeAll {
-            if (!it.stream.isCover) it.packet.free()
-            !it.stream.isCover
+            val isItsSound = it.stream.type == MediaType.Audio && from != CopyTime.UNKNOWN && it.time.shows >= from
+            val stays = it.stream.isCover || isItsSound
+            if (!stays) it.packet.free()
+            !stays
         }
+        held.add(held.takeWhile { it.stream.isCover }.size, keyframe)
     }
 
     /** Writes what is held. The run calls it once more at the end of the input, for a cut after the last keyframe. */

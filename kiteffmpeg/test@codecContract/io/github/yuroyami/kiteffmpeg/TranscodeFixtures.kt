@@ -45,9 +45,9 @@ internal object TranscodeFixtures {
     }
 
     /** Writes one flat mpeg4 frame per entry of [timestampsMicros] into [path]. */
-    fun writeVideo(path: String, encoderRate: Rational, timestampsMicros: List<Long>) {
+    fun writeVideo(path: String, encoderRate: Rational, timestampsMicros: List<Long>, spec: VideoEncoderSpec = videoSpec(encoderRate)) {
         MediaSink.open(path).use { sink ->
-            val encoder = sink.addVideoEncoder(videoSpec(encoderRate))
+            val encoder = sink.addVideoEncoder(spec)
             runBlocking {
                 encoder.drive(
                     timestampsMicros.indices.asFlow().map { index ->

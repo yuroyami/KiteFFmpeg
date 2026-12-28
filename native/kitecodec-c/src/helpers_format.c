@@ -1139,6 +1139,125 @@ static int kc_seek_before_pictures(AVFormatContext *ctx, const AVStream *st, int
     return 0;
 }
 
+/* FFmpeg's muxers wait ten seconds for a stream and then write what they have, while an encoder can hold forty pictures
+   and more. So with a picture a second, as in a song with a still picture, the sound lies far before the pictures of its
+   time. And where the pictures end before the sound, the encoder gives the last ones only at the end of both. The index of
+   Matroska names the place of a keyframe, and a read from there has no sound until the two meet again.
+
+   In this many pictures behind its keyframe a film has sound, when it has any there and those are not the last ones. */
+#define KC_SOUND_PICTURES 8
+/* How many pictures an encoder holds, at most. */
+#define KC_HELD_PICTURES 128
+/* Pictures closer than this, in microseconds, add up to those ten seconds only at the end of a film. */
+#define KC_SLOW_PICTURE 80000
+/* Sound that begins this much behind a keyframe, in microseconds, can lie before it. A block of Matroska holds less. */
+#define KC_SOUND_LATE 500000
+
+/* When packet p of ctx shows, in microseconds, or AV_NOPTS_VALUE. */
+static int64_t kc_shows_micros(const AVFormatContext *ctx, const AVPacket *p) {
+    int64_t at = p->pts != AV_NOPTS_VALUE ? p->pts : p->dts;
+    return at == AV_NOPTS_VALUE ? at : av_rescale_q(at, ctx->streams[p->stream_index]->time_base, AV_TIME_BASE_Q);
+}
+
+static int kc_is_sound(const AVFormatContext *ctx, const AVPacket *p) {
+    return ctx->streams[p->stream_index]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO;
+}
+
+/* How long the pictures that an encoder holds last, at most, when they are apart microseconds from each other. */
+static int64_t kc_held_micros(int64_t apart) {
+    return apart > INT64_MAX / KC_HELD_PICTURES ? INT64_MAX : apart * KC_HELD_PICTURES;
+}
+
+/* Whether a keyframe of st that shows at shows can be among the last pictures, which the encoder held until the end of its
+   input. The index then has no keyframe that comes later than those pictures last. */
+static int kc_held_to_the_end(AVStream *st, int64_t shows, int64_t apart) {
+    const AVIndexEntry *last = avformat_index_get_entry(st, avformat_index_get_entries_count(st) - 1);
+    return !last || kc_time_gap(av_rescale_q(last->timestamp, st->time_base, AV_TIME_BASE_Q), shows) <= kc_held_micros(apart);
+}
+
+/* How much earlier than its keyframe at place key, which shows at shows in microseconds, run has to start to have the sound
+   of that time, in microseconds, and in *most how much at most, because the last pictures of a film lie together behind their
+   sound. 0 when it has it, or when none is missing. This can read ctx on into run. Returns a read's negative AVERROR. */
+static int64_t kc_sound_ahead(AVFormatContext *ctx, AVStream *st, kc_run *run, int key, int64_t shows, int64_t *most) {
+    int64_t latest = shows, late = INT64_MAX;
+    int pictures = 0;
+    for (int i = 0, look = KC_SOUND_PICTURES; pictures < look; i++) {
+        if (i == run->count) {
+            if (run->bytes > KC_SEEK_LOOK_BYTES) return 0;
+            int rc = kc_run_read(ctx, run);
+            if (rc == AVERROR_EOF) break;
+            if (rc < 0) return rc;
+        }
+        const AVPacket *p = run->packets[i];
+        const int64_t at = kc_shows_micros(ctx, p);
+        if (kc_is_sound(ctx, p) && at != AV_NOPTS_VALUE) {
+            late = kc_time_gap(at, shows);
+            /* Beside the pictures of its time, a sound that begins a little late only ends a gap. */
+            if (late <= KC_SOUND_LATE && kc_time_gap(at, latest) <= KC_SOUND_PASSED) return 0;
+            break;
+        }
+        if (p->stream_index != st->index || i <= key) continue;
+        pictures++;
+        if (at != AV_NOPTS_VALUE) latest = FFMAX(latest, at);
+        const int64_t lasts = kc_time_gap(latest, shows);
+        if (pictures == look && lasts / look < KC_SLOW_PICTURE && kc_held_to_the_end(st, shows, lasts / look)) look = KC_HELD_PICTURES;
+    }
+    const int64_t apart = latest > shows ? kc_time_gap(latest, shows) / pictures
+                                         : av_rescale_q(kc_packet_ticks(st, run->packets[key]), st->time_base, AV_TIME_BASE_Q);
+    if (late == INT64_MAX && apart < KC_SLOW_PICTURE) return 0;
+    *most = apart > 0 ? kc_held_micros(apart) : INT64_MAX;
+    return FFMIN(late, *most);
+}
+
+/* Seeks once more, to ahead microseconds before run's keyframe at place key, and reads on to that keyframe for the sound
+   that a landing on it passes over. Where only pictures come before it, the seek goes to most before it. run then has the
+   keyframe and behind it the sound and the texts of its time, which come before it in the file. Answers 1 when it has, 0 when
+   it found none and ctx stands anywhere, or a negative AVERROR. */
+static int kc_run_with_sound(AVFormatContext *ctx, const AVStream *st, kc_run *run, int key, int64_t shows, int64_t ahead, int64_t most) {
+    const kc_packet_id wanted = { st->index, run->packets[key]->size, run->packets[key]->pts, 0, run->packets[key]->pos };
+    const int64_t from = kc_time_gap(shows, KC_SOUND_PREROLL);
+    for (int tries = 0; tries < KC_SEEK_TRIES; tries++) {
+        const int64_t aim = av_rescale_q(kc_time_gap(shows, ahead), AV_TIME_BASE_Q, st->time_base);
+        const int is_start = st->start_time == AV_NOPTS_VALUE || aim <= st->start_time;
+        kc_run_free(run);
+        int rc = kc_seek_once(ctx, st->index, 0, INT64_MIN, aim, AVSEEK_FLAG_BACKWARD);
+        if (kc_ctx_state(ctx) != KC_READ_STATE_READY) return kc_cell_answer(kc_ctx_state(ctx));
+        /* All that lies between the two is read. */
+        if (rc < 0 || kc_time_gap(wanted.pos, avio_tell(ctx->pb)) > KC_SEEK_LOOK_BYTES) return 0;
+        for (int pictures = 0, sounds = 0;;) {
+            /* What is dropped below counts too, because it was read. */
+            if (run->bytes > KC_SEEK_LOOK_BYTES || (rc = kc_run_read(ctx, run)) < 0)
+                return kc_ctx_state(ctx) != KC_READ_STATE_READY ? kc_cell_answer(kc_ctx_state(ctx)) : 0;
+            AVPacket *p = run->packets[run->count - 1];
+            const AVStream *s = ctx->streams[p->stream_index];
+            const int is_cover = (s->disposition & AV_DISPOSITION_ATTACHED_PIC) != 0;
+            const int64_t at = kc_shows_micros(ctx, p);
+            const int is_wanted = p->stream_index == wanted.stream && p->size == wanted.size && p->pts == wanted.pts && p->pos == wanted.pos;
+            if (!sounds && !is_start && ahead < most && (is_wanted || (s == st && pictures == KC_SOUND_PICTURES))) {
+                ahead = most;
+                break;
+            }
+            if (is_wanted) {
+                int first = 0;
+                while (first < run->count - 1 && (ctx->streams[run->packets[first]->stream_index]->disposition & AV_DISPOSITION_ATTACHED_PIC)) first++;
+                memmove(run->packets + first + 1, run->packets + first, (size_t)(run->count - 1 - first) * sizeof(*run->packets));
+                run->packets[first] = p;
+                return 1;
+            }
+            if (kc_is_sound(ctx, p) && at != AV_NOPTS_VALUE && !sounds++ && !is_start && kc_time_gap(at, shows) > KC_SOUND_PASSED) {
+                ahead = kc_time_later(kc_time_later(ahead, ahead), kc_time_gap(at, shows));
+                break;
+            }
+            /* Nothing sounds here either, so the film has a stretch without sound. */
+            if (s == st && !sounds && ++pictures > KC_SOUND_PICTURES) return 0;
+            const int64_t lasts = av_rescale_q(FFMAX(p->duration, 0), s->time_base, AV_TIME_BASE_Q);
+            if (!is_cover && (s->codecpar->codec_type == AVMEDIA_TYPE_VIDEO || at == AV_NOPTS_VALUE || kc_time_later(at, lasts) < from))
+                av_packet_free(&run->packets[--run->count]);
+        }
+    }
+    return 0;
+}
+
 /* How long before it shows a keyframe may decode, at most, in microseconds: FFmpeg reorders 16 pictures, and a search
    by bytes lands some way beside its aim. */
 #define KC_SEEK_BELOW 3000000
@@ -1160,6 +1279,8 @@ static int kc_seek_before_pictures(AVFormatContext *ctx, const AVStream *st, int
 
    With sound before that first keyframe, the reader starts at the sound instead (#586).
 
+   A keyframe of a Matroska file can lie far behind its sound, so there the reader starts at that too, unless as_landed.
+
    floor is about when a keyframe shows, and MPEG-TS and MPEG-PS are searched by when one decodes. So
    when nothing from floor on shows in time there, the search goes on below it, for a keyframe that
    decodes before floor and shows after it (#580). With floor at the target it does so in every
@@ -1168,7 +1289,7 @@ static int kc_seek_before_pictures(AVFormatContext *ctx, const AVStream *st, int
    A paused input sends nothing, so a look would wait for ever. The seek is FFmpeg's own there: its
    RTSP reader asks the server for the place at the next play, and the server picks the keyframe
    (#411). */
-static int kc_seek_keyframe(AVFormatContext *ctx, int si, int windowed, int64_t floor, int64_t target, int flags) {
+static int kc_seek_picture(AVFormatContext *ctx, int si, int windowed, int64_t floor, int64_t target, int flags, int as_landed) {
     kc_tiles_follow(ctx);
     kc_held_drop(ctx);
     int ref = si >= 0 ? si : av_find_default_stream_index(ctx);
@@ -1217,6 +1338,16 @@ static int kc_seek_keyframe(AVFormatContext *ctx, int si, int windowed, int64_t 
             }
         }
         if (best >= 0) {
+            const int64_t key_shows = kc_shows_micros(ctx, run.packets[best]);
+            int64_t most = 0;
+            const int64_t ahead = as_landed || key_shows == AV_NOPTS_VALUE ? 0 : kc_sound_ahead(ctx, st, &run, best, key_shows, &most);
+            if (ahead) {
+                rc = ahead > 0 ? kc_run_with_sound(ctx, st, &run, best, key_shows, ahead, most) : 0;
+                if (rc > 0) return kc_held_put(ctx, &run, &seek);
+                kc_run_free(&run);
+                if (kc_ctx_state(ctx) != KC_READ_STATE_READY) return kc_cell_answer(kc_ctx_state(ctx));
+                return rc < 0 ? rc : kc_seek_picture(ctx, si, windowed, floor, target, flags, 1);
+            }
             kc_run_drop_before_key(&run, ref, best);
             return kc_held_put(ctx, &run, &seek);
         }
@@ -1282,6 +1413,14 @@ static int kc_seek_keyframe(AVFormatContext *ctx, int si, int windowed, int64_t 
         if (rc < 0) return kc_seek_once(ctx, si, windowed, floor, target, flags);
         if (kc_ctx_state(ctx) != KC_READ_STATE_READY) return kc_cell_answer(kc_ctx_state(ctx));
     }
+}
+
+static int kc_seek_keyframe(AVFormatContext *ctx, int si, int windowed, int64_t floor, int64_t target, int flags) {
+    int has_sound = 0;
+    for (unsigned i = 0; i < ctx->nb_streams; i++)
+        has_sound |= kc_stream_on(ctx, i) && ctx->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO;
+    const int as_landed = !has_sound || !av_match_name("matroska", ctx->iformat->name) || !ctx->pb || !(ctx->pb->seekable & AVIO_SEEKABLE_NORMAL);
+    return kc_seek_picture(ctx, si, windowed, floor, target, flags, as_landed);
 }
 
 KC_API int  ffkmp_fmt_seek_micros(AVFormatContext *ctx, int stream_index, int64_t micros) {

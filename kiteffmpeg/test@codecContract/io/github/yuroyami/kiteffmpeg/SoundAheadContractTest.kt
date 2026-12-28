@@ -1,0 +1,190 @@
+package io.github.yuroyami.kiteffmpeg
+
+import kotlinx.coroutines.runBlocking
+import kotlin.math.roundToInt
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * Cuts of songs with a picture a second, or with a slide every fifth one, in Matroska. An encoder holds forty of those pictures, and
+ * a muxer waits ten seconds for them, so older FFmpeg commands put each one far behind the sound of its time.
+ */
+@OptIn(KiteFFmpegLowLevelApi::class)
+class SoundAheadContractTest {
+    private val paths = mutableListOf<String>()
+
+    private fun path(extension: String): String = contractOutputPath(extension).also(paths::add)
+
+    @AfterTest
+    fun cleanup() {
+        paths.forEach(::deleteContractPath)
+        paths.clear()
+    }
+
+    private fun generated(vararg arguments: String): String = path("mp4").also { MediaOracle.generate(listOf(*arguments), it) }
+
+    /** Forty seconds with a keyframe every fifth one. */
+    private val song: String by lazy { behindTheirSound(generated("-f", "lavfi", "-i", "testsrc2=s=64x64:r=1:d=40", "-c:v", "mpeg4", "-g", "5"), 22) }
+
+    /** Eight slides of five seconds with one keyframe, in a film that states 25 pictures a second. All of them lie behind the whole sound. */
+    private val slides: String by lazy {
+        val oneKeyframe = TranscodeFixtures.videoSpec(Rational(25, 1)).copy(options = mapOf("sc_threshold" to "1000000000"))
+        behindTheirSound(path("mkv").also { TranscodeFixtures.writeVideo(it, Rational(25, 1), List(8) { slide -> slide * 5_000_000L }, oneKeyframe) }, 60)
+    }
+
+    /** A film of these pictures and forty seconds of sound. Each picture comes [seconds] after the sound of its time, and the muxer waits for ten of them. */
+    private fun behindTheirSound(film: String, seconds: Int): String {
+        val pictures = MediaSource.open(film)
+        val sounds = MediaSource.open(generated("-f", "lavfi", "-i", "sine=r=48000:d=40", "-c:a", "aac"))
+        return path("mkv").also { output ->
+            MediaSink.open(output).use { sink ->
+                val video = checkNotNull(pictures.primaryVideo)
+                val audio = checkNotNull(sounds.primaryAudio)
+                val pictureCopy = sink.addCopyStream(pictures, video)
+                val soundCopy = sink.addCopyStream(sounds, audio)
+                pictures.openPacketReader(listOf(video)).use { pictureReader ->
+                    sounds.openPacketReader(listOf(audio)).use { soundReader ->
+                        var next = pictureReader.read()
+                        while (true) {
+                            val sound = soundReader.read() ?: break
+                            val at = checkNotNull(sound.ptsMicros)
+                            sound.use(soundCopy::write)
+                            while (true) {
+                                val picture = next?.takeIf { checkNotNull(it.ptsMicros) + seconds * 1_000_000L <= at } ?: break
+                                picture.use(pictureCopy::write)
+                                next = pictureReader.read()
+                            }
+                        }
+                        while (true) {
+                            (next ?: break).use(pictureCopy::write)
+                            next = pictureReader.read()
+                        }
+                    }
+                }
+            }
+            pictures.close()
+            sounds.close()
+        }
+    }
+
+    private class Pipe(private val bytes: ByteArray) : MediaByteSource {
+        override val size: Long? = null
+        override val seekable: Boolean = false
+        private var at = 0
+
+        override fun read(into: ByteArray, offset: Int, length: Int): Int {
+            if (at == bytes.size) return -1
+            val count = minOf(length, bytes.size - at)
+            bytes.copyInto(into, offset, at, at + count)
+            at += count
+            return count
+        }
+
+        override fun seek(position: Long): Unit = error("a pipe cannot seek")
+
+        override fun close() = Unit
+    }
+
+    /** When the packets of [type] start and end, in seconds and in the order of their times. */
+    private fun spans(file: String, type: MediaType): List<Pair<Double, Double>> = MediaSource.open(file).use { source ->
+        source.openPacketReader(listOf(source.streams.first { it.type == type })).use { reader ->
+            generateSequence(reader::read).map { packet -> packet.use { checkNotNull(it.ptsMicros) / 1e6 to (checkNotNull(it.ptsMicros) + (it.durationMicros ?: 0L)) / 1e6 } }
+                .toList().sortedBy { it.first }
+        }
+    }
+
+    private fun assertWhole(file: String, seconds: Int, what: String) {
+        val pictures = spans(file, MediaType.Video)
+        assertTrue(pictures.first().first in 0.0..0.1, "$what: the first picture shows at ${pictures.first().first} s")
+        assertHeard(file, 0, seconds, what)
+    }
+
+    private fun assertHeard(file: String, from: Int, to: Int, what: String) {
+        val sound = spans(file, MediaType.Audio)
+        assertTrue(sound.isNotEmpty() && sound.first().first < from + 0.1 && sound.last().second > to - 0.1, "$what: sound from ${sound.firstOrNull()} to ${sound.lastOrNull()}")
+        val hole = sound.zipWithNext().maxOf { (one, other) -> other.first - one.second }
+        assertTrue(hole < 0.05, "$what: a hole of $hole s in the sound")
+    }
+
+    private fun written(extension: String, copy: suspend (MediaOutput) -> Unit): String = path(extension).also { runBlocking { copy(MediaOutput.path(it)) } }
+
+    /** A seek lands on the keyframe, and the sound of the first twelve seconds was not there. The last ten seconds lie beside their pictures. */
+    @Test
+    fun aCutHasTheSoundOfItsPictures() {
+        val bytes = readContractBytes(song)
+        for ((name, input) in listOf("a file" to MediaInput.path(song), "a pipe" to MediaInput.bytes { Pipe(bytes) })) {
+            for ((start, end) in listOf(10 to 20, 25 to 35, 30 to 40)) {
+                val part = RemuxInput(input, startMicros = start * 1_000_000L, endMicros = end * 1_000_000L)
+                for (extension in listOf("mkv", "mp4")) assertWhole(written(extension) { Remuxer.remux(part, it) }, end - start, "$start to $end s of $name in $extension")
+                val options = TranscodeOptions(videoCopy = true, audioSpec = AudioEncoderSpec(CodecId.Aac), startMicros = part.startMicros, endMicros = part.endMicros)
+                assertWhole(written("mp4") { Transcoder.transcode(input, it, options) }, end - start, "$start to $end s of $name with new sound")
+            }
+        }
+    }
+
+    /** The sound passes the end of a cut long before the read comes to the pictures. A cut from the start had none of them. */
+    @Test
+    fun aCutHasTheSlidesOfItsSound() {
+        for ((start, end) in listOf(0 to 14, 10 to 33)) {
+            val shown = List(8) { it }.filter { it * 5 < end }
+            val part = RemuxInput(MediaInput.path(slides), startMicros = start * 1_000_000L, endMicros = end * 1_000_000L)
+            val copied = TranscodeOptions(videoCopy = true, audioSpec = AudioEncoderSpec(CodecId.Aac), startMicros = part.startMicros, endMicros = part.endMicros)
+            val files = listOf("mkv", "mp4").associateWith { extension -> written(extension) { Remuxer.remux(part, it) } } +
+                ("new sound" to written("mp4") { Transcoder.transcode(part.input, it, copied) })
+            for ((name, file) in files) {
+                val what = "$start to $end s, $name"
+                assertEquals(shown, TranscodeFixtures.decodedFrameIndices(file), what)
+                assertEquals(shown.map { it * 5 }, TranscodeFixtures.decodedFrameTimes(file).map { (it / 1e6).roundToInt() }, what)
+                // The copy starts at the keyframe, and new sound at the cut.
+                assertHeard(file, if (name == "new sound") start else 0, end, what)
+            }
+            val encoded = written("mp4") {
+                Transcoder.transcode(part.input, it, TranscodeOptions(TranscodeFixtures.videoSpec(Rational(5, 1)), audioSpec = AudioEncoderSpec(CodecId.Aac), startMicros = part.startMicros, endMicros = part.endMicros))
+            }
+            assertEquals(List((end - start) * 5) { (start + it / 5) / 5 }, TranscodeFixtures.decodedFrameIndices(encoded), "$start to $end s, encoded")
+            assertHeard(encoded, 0, end - start, "$start to $end s, encoded")
+        }
+    }
+
+    /** A clip of five seconds with a longer song. The encoder gives its last pictures, with a keyframe among them, at the end of the song. */
+    @Test
+    fun aCutBehindTheLastPictureHasItsSound() {
+        val film = behindTheirSound(generated("-f", "lavfi", "-i", "testsrc2=s=64x64:r=25:d=5", "-c:v", "mpeg4", "-g", "50"), 60)
+        val part = RemuxInput(MediaInput.path(film), startMicros = 20_000_000L, endMicros = 28_000_000L)
+        // A copy starts at the last keyframe, at four seconds.
+        for (extension in listOf("mkv", "mp4")) assertWhole(written(extension) { Remuxer.remux(part, it) }, 24, "a copy in $extension")
+        val copied = TranscodeOptions(videoCopy = true, audioSpec = AudioEncoderSpec(CodecId.Aac), startMicros = part.startMicros, endMicros = part.endMicros)
+        assertHeard(written("mp4") { Transcoder.transcode(part.input, it, copied) }, 16, 24, "new sound")
+        val options = TranscodeOptions(TranscodeFixtures.videoSpec(Rational(5, 1)), audioSpec = AudioEncoderSpec(CodecId.Aac), startMicros = part.startMicros, endMicros = part.endMicros)
+        val encoded = written("mp4") { Transcoder.transcode(part.input, it, options) }
+        assertWhole(encoded, 8, "an encode")
+        assertEquals(40, spans(encoded, MediaType.Video).size)
+    }
+
+    /** From a pipe the names of the chapters come as texts before the first picture, and those behind the cut must not end the read. */
+    @Test
+    fun aPipedCutOfAFilmWithChaptersIsWhole() {
+        val names = path("txt")
+        val chapters = (0..3).joinToString("") { "[CHAPTER]\nTIMEBASE=1/1\nSTART=${it * 20}\nEND=${it * 20 + 20}\ntitle=part $it\n" }
+        writeContractBytes(names, ";FFMETADATA1\n$chapters".encodeToByteArray())
+        val film = generated(
+            "-f", "lavfi", "-i", "testsrc2=s=64x64:r=10:d=80", "-f", "lavfi", "-i", "sine=r=48000:d=80", "-i", names,
+            "-map", "0", "-map", "1", "-map_metadata", "2", "-c:v", "mpeg4", "-g", "10", "-c:a", "aac", "-movflags", "+faststart",
+        )
+        val bytes = readContractBytes(film)
+        for ((start, end) in listOf(6 to 8, 25 to 45)) {
+            val part = RemuxInput(MediaInput.bytes { Pipe(bytes) }, startMicros = start * 1_000_000L, endMicros = end * 1_000_000L)
+            for (extension in listOf("mp4", "mkv")) assertWhole(written(extension) { Remuxer.remux(part, it) }, end - start, "$start to $end s in $extension")
+        }
+    }
+
+    @Test
+    fun aJoinAndAnEncodeHaveIt() {
+        val parts = listOf(5 to 10, 25 to 30).map { (start, end) -> RemuxInput(MediaInput.path(song), startMicros = start * 1_000_000L, endMicros = end * 1_000_000L) }
+        assertWhole(written("mp4") { Remuxer.join(parts, it) }, 10, "a join")
+        val options = TranscodeOptions(VideoEncoderSpec(CodecId.Mpeg4), audioSpec = AudioEncoderSpec(CodecId.Aac), startMicros = 13_000_000L, endMicros = 18_000_000L)
+        assertWhole(written("mp4") { Transcoder.transcode(MediaInput.path(song), it, options) }, 5, "an encode")
+    }
+}
