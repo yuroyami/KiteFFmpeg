@@ -1,0 +1,215 @@
+# What a person read of the master branch of FFmpeg, beside scripts/upstream-read.txt, which holds the release branches.
+#
+#   FFmpeg <commit> <decision>: <subject>
+#
+# Read on 28 December 2026: the commits from aecf409c, where the pinned n9.1 left master, to 77904f36. The next reader starts there.
+# The list has the commits of the code whose message names a memory fault, an assertion, a division by zero, an overflow, an endless
+# loop, a deadlock or memory without a bound. The diff of each one that is carried was read. The others in the range were read by their
+# subject only and are not listed. Neither are the faults in files that no target here compiles, nor what n9.1 or the patches 0048 to
+# 0059 have already. No script reads this file.
+# Delete it when the pin moves to a release that was cut from a later master.
+
+FFmpeg 246d0da2c1b1 a wrong value or a refused file, no memory fault and no hang: avformat/img2enc: Split rawvideo planes only for fully planar formats
+FFmpeg fa4daf630eb5 no fault of the code, a warning of the compiler: avcodec/rv60dec: validate angular prediction buffer bounds
+FFmpeg 6c6a2764d95f a wrong value or a refused file, no memory fault and no hang: avcodec/cavsdsp: widen the qpel interpolation intermediate
+FFmpeg 202cde51adef a wrong value or a refused file, no memory fault and no hang: avcodec/cavsdec: do not re-parse slice headers
+FFmpeg e3f2e92f1444 a wrong value or a refused file, no memory fault and no hang: avcodec/cavsdec: clear the residual after a failed dequant
+FFmpeg b8f159858e2f not built: libavcodec/v4l2_buffers: fixing buffer alignment issue
+FFmpeg ea4162f223e5 new code only: avcodec/aarch64: Add NEON llviddsp left and gradient prediction
+FFmpeg cac8deb2f919 a wrong value or a refused file, no memory fault and no hang: avformat/mov: keep the current sample when a fragment is inserted at it
+FFmpeg c0c7f3366ab5 not built: avcodec/v4l2_buffers: copy the frame planes into multi-plane buffers row by row
+FFmpeg 6364d8606ca6 patch 0076: avcodec/ffv1enc: reject 32bit float Golomb-Rice slices above 2^18 pixels
+FFmpeg fea5ff255e05 a wrong value or a refused file, no memory fault and no hang: avutil/pixfmt: document color range for floating point formats
+FFmpeg d35c57874ba7 a wrong value or a refused file, no memory fault and no hang: Revert "swscale/swscale: Do not crash on floats"
+FFmpeg 5602b24f43db the fault came after n9.1: avcodec/hevc: decode tiles serially with constrained intra prediction
+FFmpeg 8876f61947bf patch 0077: avcodec/aacenc: Use the right element type when restoring coefficients
+FFmpeg 0706d0ab1fad no fault of the code, a warning of the compiler: avcodec/vvc/intra_template: bound reference corner extension
+FFmpeg dae77f2d458b a wrong value or a refused file, no memory fault and no hang: swscale/filters: properly handle filter tails
+FFmpeg 35c1620e7c8d new code only: swscale/internal: add ff_refstruct_calloc() helper
+FFmpeg 72844226eb8c patch 0077: avcodec/aacenc: bound the frame re-encode loop
+FFmpeg aebc956a224e a leak only: avformat/http: free the zlib state when the open fails
+FFmpeg 4a942afe8192 in n9.1 already, as 50b6f84f: avutil/encryption_info: set size fields only after allocation checks
+FFmpeg 93e5b180a79e a wrong value or a refused file, no memory fault and no hang: avcodec/x86/cavsidct: fix overflow on large coefficients
+FFmpeg 7ff075287103 not carried, needs a pool of more than 127 surfaces, which only an app can ask for: avcodec/dxva2_{h264,hevc,vp9}: reject the invalid surface index 127
+FFmpeg 35ce5707d0f8 not carried, needs a pool of more than 127 surfaces, which only an app can ask for: avcodec/dxva2: limit the surface pool to 127 surfaces
+FFmpeg 9bee1e603cdb a wrong value or a refused file, no memory fault and no hang: avutil/hwcontext_d3d11va: remove initial_pool_size restriction
+FFmpeg b089902f6d10 arithmetic that wraps, no memory fault: avcodec/ffv1enc: accumulate the RCT coefficient statistics in 64bit
+FFmpeg 7b00cbd7edf6 a wrong value or a refused file, no memory fault and no hang: avformat/demux: ignore corrupt packets when estimating the frame rate
+FFmpeg 46dd03dabace no fault of the code, a warning of the compiler: avcodec/aacenc: make psychoacoustic window-count bound explicit
+FFmpeg 25cc947f444f no fault of the code, a warning of the compiler: avcodec/aacsbr: bound trailing envelope writes
+FFmpeg 3f18b1398a57 a wrong value or a refused file, no memory fault and no hang: avcodec/aac: take a missing sample rate from the configuration in the ER frame path
+FFmpeg 73d3b57be521 a wrong value or a refused file, no memory fault and no hang: avcodec/g723_1dec: follow Annex A when the first SID frame is lost
+FFmpeg 4f924efab554 a wrong value or a refused file, no memory fault and no hang: avcodec/g723_1dec: saturate the synthesis filter like the reference
+FFmpeg 604ef3784d6f a wrong value or a refused file, no memory fault and no hang: avcodec/cbs_h266: do not reject an OLS without output layers
+FFmpeg 95bf06561d50 not carried, needs an AMF device or a failed allocation in the driver, and nothing here can test it: avcodec/amfdec: re-init the frames context when the surface size differs
+FFmpeg 3d34541443dc a wrong value or a refused file, no memory fault and no hang: avformat/http: do not treat HEAD replies and CONNECT tunnels as sized bodies
+FFmpeg 64f6bcffaf26 not built: avfilter/dnn: add DNN_UINT8 tensor support to ONNX Runtime and LibTorch
+FFmpeg 90c61d9ba93a a wrong value or a refused file, no memory fault and no hang: avfilter/af_amix: preserve next_pts while waiting for the first input's EOF
+FFmpeg a1bd814fcca7 a wrong value or a refused file, no memory fault and no hang: avformat/hevc: fail on a truncated hvcC record
+FFmpeg b780a940477a a wrong value or a refused file, no memory fault and no hang: avformat/dss: take DSS SP framing from the block headers
+FFmpeg 8839da28d2e5 a wrong value or a refused file, no memory fault and no hang: avformat/dss: give packets after a seek the right timestamps
+FFmpeg 9bc85ea0cbab a wrong value or a refused file, no memory fault and no hang: avformat/dss: stop LP reads at the frame count of each block
+FFmpeg b6ae964963a9 a wrong value or a refused file, no memory fault and no hang: avformat/dss: seek along the frames of a read from the start
+FFmpeg cf2653f6a3f9 a wrong value or a refused file, no memory fault and no hang: avformat/dss: preserve operational seek callback errors
+FFmpeg 019b1b45cec4 a wrong value or a refused file, no memory fault and no hang: avformat/cafdec: clamp the Opus pre-skip to 16 bits
+FFmpeg 87e413a32cd2 a wrong value or a refused file, no memory fault and no hang: avcodec/mpegvideo_enc: reconstruct 4:4:4 intra chroma blocks
+FFmpeg 20f4d72bb335 slow only: avfilter/vf_chromakey: read the neighbours of interior pixels directly
+FFmpeg eeaad057e5ef a wrong value or a refused file, no memory fault and no hang: avformat/mxfenc: split index tables when the IndexEntryArray exceeds 65535 bytes
+FFmpeg 05c674c9132e a leak only: avformat/http: fix leak on failed proxy reconnect
+FFmpeg 6e839cf77142 a wrong value or a refused file, no memory fault and no hang: avcodec/mpegvideo_enc: set noise-shaping weights for all 4:4:4 blocks
+FFmpeg 54cec21601db a wrong value or a refused file, no memory fault and no hang: aarch64/vc1dsp: fix 16-bit overflow in the 4-point stage of inv_trans_4x4/8x4
+FFmpeg e23552de18cc a wrong value or a refused file, no memory fault and no hang: arm/vc1dsp: fix 16-bit overflows in inv_trans_8x4, 4x8 and 4x4
+FFmpeg df1bb639853d a wrong value or a refused file, no memory fault and no hang: avutil/hdr_dynamic_metadata: tolerate zero padding past the payload
+FFmpeg 03ec575ff3f6 new code only: avcodec/vc1,vc1dec: Pad blocks for LASX, MSA
+FFmpeg d119b626ca50 new code only: avformat/mov: support multiple extents in iloc for HEIF items
+FFmpeg bddf141cff7a a wrong value or a refused file, no memory fault and no hang: swscale/aarch64: handle odd heights in rgb24toyv12
+FFmpeg a8bff80d75ae patch 0076: avcodec/vvc/ps: fix chroma QP table OOB for 16-bit
+FFmpeg edb9e65d1e79 arithmetic that wraps, no memory fault: avcodec/vvc/ctu: fix palette escape scaling overflow
+FFmpeg bfce5ca571a7 no fault of the code, a warning of the compiler: avcodec/s302m: silence uninitialized warning for channel property
+FFmpeg e689cc63f0a5 slow only: avcodec/x86/hevc: skip zero columns in the 16x16 and 32x32 idct
+FFmpeg 948010e6ab62 the answer after a failed allocation: avformat/mov: reset the ctts allocation size when freeing ctts_data
+FFmpeg f45a79f62997 a wrong value or a refused file, no memory fault and no hang: avformat/ogg/demuxer/vorbis: do not count the priming packet in the end trim
+FFmpeg 5ff139cc8bd0 a wrong value or a refused file, no memory fault and no hang: avformat/hlsenc: finalize the child before publishing its last segment
+FFmpeg 8f4b37664a7b a wrong value or a refused file, no memory fault and no hang: avutil/avsscanf: round decimal and hexadecimal input once
+FFmpeg adf4e8ed2c93 a wrong value or a refused file, no memory fault and no hang: avcodec/h264dec: reset has_b_frames when a new SPS follows a flush
+FFmpeg 8c284ab5a907 arithmetic that wraps, no memory fault: avcodec/wmavoice: prevent float-cast-overflow on zero energy
+FFmpeg bef9251aa343 a wrong value or a refused file, no memory fault and no hang: avformat/movenc: cap the QuickTime chapter timescale at 1000
+FFmpeg 169486c67d7e a wrong value or a refused file, no memory fault and no hang: avfilter/avfiltergraph: do not insert a conversion filter on a link with unset format lists
+FFmpeg 7b5591277759 a wrong value or a refused file, no memory fault and no hang: avcodec/pngenc: fix mDCV primary coordinate offsets
+FFmpeg 90a63e009264 a wrong value or a refused file, no memory fault and no hang: avcodec/vvc_parser: start the POC of the first picture at 0
+FFmpeg e5031bd8b401 arithmetic that wraps, no memory fault: avformat/mov: saturate the end of the last sample of an edit
+FFmpeg 9911777cc6d8 arithmetic that wraps, no memory fault: avformat/mov: saturate the duration of the edit list
+FFmpeg f22845804beb arithmetic that wraps, no memory fault: avformat/mov: saturate the pts of a frame in an edit
+FFmpeg 02af33a27314 slow only: avcodec/x86/vp9: convert loop_filter_h_4 MMXEXT to SSE2
+FFmpeg 7b8d6d474214 a wrong value or a refused file, no memory fault and no hang: avcodec/ac3dec: fix initial downmix state
+FFmpeg 921877e766e5 slow only: avcodec/h264_slice: reject slices overlapping already-decoded MBs
+FFmpeg ebbe65a1fe9d new code only: avformat/mov: add the best_fit_ts option
+FFmpeg 91222970c56c a wrong value or a refused file, no memory fault and no hang: avformat/flvdec: store FLVMasteringMeta values as doubles
+FFmpeg cf01a64a1327 arithmetic that wraps, no memory fault: avformat/flvdec: validate colorInfo values in amf_parse_object
+FFmpeg 5a00a8e2ddbf arithmetic that wraps, no memory fault: avformat/flvdec: fix bounds check in parse_keyframes_index
+FFmpeg 0bc27c69b016 arithmetic that wraps, no memory fault: avformat/flvdec: validate trusted metadata values in amf_parse_object
+FFmpeg c2b6faf82895 arithmetic that wraps, no memory fault: avformat/cafdec: prevent integer overflow in read_seek
+FFmpeg b1f775e4582c a wrong value or a refused file, no memory fault and no hang: avformat/cafdec: validate data chunk size in read_header
+FFmpeg 16d32b4996fa patch 0077: avcodec/hevc/hevcdec: reject current picture referencing in the software decoder
+FFmpeg 21520cfae636 the fault came after n9.1: avcodec/hevc/hevcdec: start the QP predictor of a tile in the row order walk at the slice QP
+FFmpeg 44e389e2d8bf arithmetic that wraps, no memory fault: avcodec/hevc/cabac: limit the Rice parameter increment with persistent Rice adaptation
+FFmpeg f3abe5282d87 arithmetic that wraps, no memory fault: avcodec/hevc/hevcdec: decode a slice that starts mid-row without the wavefront row jobs
+FFmpeg 19ffef588f53 a wrong value or a refused file, no memory fault and no hang: avcodec/g723_1: saturate like the ITU-T reference
+FFmpeg d3bc3a73f498 patch 0076: avformat/demux: update codec contexts before flushing the parsers
+FFmpeg 04a65071375f a wrong value or a refused file, no memory fault and no hang: avcodec/h263: keep the stored motion vector at a video packet start
+FFmpeg 36c78bc2eb70 a wrong value or a refused file, no memory fault and no hang: avcodec/mpegvideo_motion: clip 4MV references to the edge positions
+FFmpeg fe7ce19e6879 a wrong value or a refused file, no memory fault and no hang: avformat/nutdec: resynchronize on avformat_flush()
+FFmpeg 60a52807d7a1 patch 0075: avformat/brstm: reject zero samples per block
+FFmpeg 43ba395aa553 new code only: avformat/ogg/demuxer: implement read_seek2
+FFmpeg 16ae2b211ac7 a wrong value or a refused file, no memory fault and no hang: avcodec/vvc/dec: flush the DPB of all frame contexts
+FFmpeg e247d57e0b8f a wrong value or a refused file, no memory fault and no hang: avformat/fifo: end the timeshift delay with a flag instead of INT64_MAX
+FFmpeg 5afe92bad7ba not built: avformat/fifo: stop the writer thread when freeing without a trailer
+FFmpeg d1046700610f a wrong value or a refused file, no memory fault and no hang: avcodec/ccaption_dec: position rows by cursor, keep the row contents
+FFmpeg c08af5449786 new code only: avcodec/ccaption_dec: support flash and background attributes
+FFmpeg b7f1ec8c9dfb arithmetic that wraps, no memory fault: avcodec/ccaption_dec: do not overflow the length of an event
+FFmpeg f2cd33c9248f a wrong value or a refused file, no memory fault and no hang: avcodec/vvc: fix RPR reference progress row derivation
+FFmpeg 5288f4889ce0 patch 0077: avcodec/mjpegbdec: go to the second field only from the first
+FFmpeg 75551b931b46 a wrong value or a refused file, no memory fault and no hang: avcodec/jpeg2000dec: store alpha in the last slot of packed formats too
+FFmpeg 8c523fdd7451 a wrong value or a refused file, no memory fault and no hang: avcodec/jpeg2000dec: compute the frame size from the component sizes
+FFmpeg 3e9f0c67eb15 a wrong value or a refused file, no memory fault and no hang: avcodec/mjpegdec: do not output a picture without a scan at EOI
+FFmpeg 55fba4f07eca a wrong value or a refused file, no memory fault and no hang: avcodec/mxpegdec: do not output a picture without a scan
+FFmpeg 941a1f628169 a wrong value or a refused file, no memory fault and no hang: avcodec/mjpegbdec: do not output a picture without a scan
+FFmpeg dc16404555ee a wrong value or a refused file, no memory fault and no hang: avcodec/pngdec: unpack interlaced sub-8-bit APNG frames before applying the offset
+FFmpeg a08f7b803eb6 patch 0077: avcodec/h264_slice: report progress for the field of an already output picture that is not decoded
+FFmpeg dd3c3e3f6163 a wrong value or a refused file, no memory fault and no hang: avcodec/h264_slice: pass the count of unpaired fields to the next frame thread
+FFmpeg 5088b5f1b3fe a wrong value or a refused file, no memory fault and no hang: avcodec/mpeg12dec: do not output a dummy next picture when draining
+FFmpeg 63722c69b3c3 patch 0077: avcodec/jpeglsdec: check A[Q] for overflow in ls_get_code_runterm()
+FFmpeg e65822152348 patch 0077: avcodec/pngdec: report frame progress when attaching the EXIF data fails
+FFmpeg 2b10c4106bdf patch 0077: avcodec/pngdec: report frame progress when the frame is skipped
+FFmpeg 32e5cef3a745 patch 0077: avcodec/pngdec: report frame progress when the gAMA string cannot be allocated
+FFmpeg 4cec6d38245f patch 0077: avcodec/rasc: limit the area moved by the MOVE records of a packet
+FFmpeg 2740a1c7a094 patch 0077: avcodec/rasc: count the frame clears of FINT chunks in the limit of a packet
+FFmpeg 8c24ee3d6ff8 patch 0077: avcodec/vp8: report the end of a decoded row to the other slice threads
+FFmpeg 0a6731168e15 patch 0077: avcodec/vp8: store the row position before looking for waiting slice threads
+FFmpeg d32236d585d9 a wrong value or a refused file, no memory fault and no hang: avcodec/vp8: do not exchange the top left border of the first macroblock of a row
+FFmpeg 2a0ef8faa29b a wrong value or a refused file, no memory fault and no hang: avcodec/proresdec: negotiate the format again after get_format() refused it
+FFmpeg 7ae16c6b5450 a wrong value or a refused file, no memory fault and no hang: avcodec/prores_raw: negotiate the format again after get_format() refused it
+FFmpeg 1bf6e4a8eb2e a wrong value or a refused file, no memory fault and no hang: avcodec/rw2dec: negotiate the format again after get_format() refused it
+FFmpeg a8ea6cc41c4c a wrong value or a refused file, no memory fault and no hang: avcodec/ac3dec: remove FFMIN() made redundant by the buf_size limit
+FFmpeg da4169cb781a patch 0077: avcodec/adxdec: do not output a frame without samples
+FFmpeg 3f04372a0bbf patch 0077: avformat/rdt: reject status packets with a zero length
+FFmpeg c3bf2fadc92e new code only: swscale/lut3d: pad the 3DLUTs for over-reads
+FFmpeg 272b13ddf9d2 a wrong value or a refused file, no memory fault and no hang: avcodec/aac/aacdec_usac: do not configure the output again for every frame
+FFmpeg 4ed0aaec95fd patch 0076: avcodec/aacsbr: keep the synthesis filterbank offset inside the buffer when the downsampling changes
+FFmpeg 15e2ce76b43b patch 0077: avcodec/aac/aacdec_usac: check the length of an extension payload against the packet
+FFmpeg 38e3ad8a39ca patch 0077: avcodec/aac/aacdec_usac: skip the fragments of extension payloads that are not parsed
+FFmpeg 2160611616c1 a wrong value or a refused file, no memory fault and no hang: avcodec/arm/sbrdsp: use the sign of the even subband for the last subband of an odd m_max in hf_apply_noise_1/3
+FFmpeg 53a5820e2c2d patch 0077: avcodec/jpegxl_parse: limit the box size when collecting the codestream header
+FFmpeg 19f0099b3918 a wrong value or a refused file, no memory fault and no hang: avcodec/jpegxl_parser: do not resume parsing at a truncated frame end
+FFmpeg 66415b5ac95a arithmetic that wraps, no memory fault: avcodec/jpegxl_parser: sum the TOC entries of a frame in 64 bit
+FFmpeg 6f9635cb206f a wrong value or a refused file, no memory fault and no hang: swscale/ops_dispatch: set SwsOpExec dispatch size from actual planes
+FFmpeg 6dcf0b21bdd8 a wrong value or a refused file, no memory fault and no hang: swscale/ops_dispatch: remove SwsOpExec.in_sub_x/y
+FFmpeg 8f24d53f216a the fault came after n9.1: avformat/mov: initialize and bound-check cenc.sample_frags
+FFmpeg cc9c63d69236 patch 0076: avformat/movenc: require enough DNxHD header bytes for the Avid tags
+FFmpeg 67971d52c249 arithmetic that wraps, no memory fault: avcodec/h263dec: use a 64-bit padding bug score
+FFmpeg a3514ae77cac a wrong value or a refused file, no memory fault and no hang: avformat/mov: read fragments missing from a sparse mfra
+FFmpeg 0bd08d43b717 slow only: avcodec/vvc/inter: check interpolation bounds once without reference wraparound
+FFmpeg cbb93badaee8 a wrong value or a refused file, no memory fault and no hang: avcodec/wmaprodec,wmalosslessdec: preserve packet timing and trim
+FFmpeg 9b549fe43de3 not carried, needs scaler parameters that only an app sets: swscale/utils: validate scaler parameters and guard filter overflow
+FFmpeg 29836ea94267 not carried, needs scaler parameters that only an app sets: swscale/output: bound YUV-to-RGB LUT accesses
+FFmpeg 0a4757173b2f not built: swscale/loongarch: bound YUV-to-RGB LUT accesses
+FFmpeg b92b69ed70fb a wrong value or a refused file, no memory fault and no hang: avformat/mpegtsenc: avoid overflow when rounding PES payload size
+FFmpeg e81663016f1c a wrong value or a refused file, no memory fault and no hang: avformat/mpegtsenc: centralize audio PES buffering
+FFmpeg 2ba9ac7c6f2d new code only: avcodec/packet: add AV_PKT_FLAG_DECODER_RESET
+FFmpeg 2a85fcb4a88c a wrong value or a refused file, no memory fault and no hang: avformat/dss: leave out a recording date that does not parse
+FFmpeg 7110baaf0652 a wrong value or a refused file, no memory fault and no hang: avformat/dss: read files whose block format changes
+FFmpeg 92635b3c587d the fault came after n9.1: avformat/dss, avformat/ds2: start a QP7 frame where its first word is
+FFmpeg 97a5050af126 a wrong value or a refused file, no memory fault and no hang: avcodec/dss_sp: reset non-finite synthesis state
+FFmpeg c515d4721437 not built: avfilter/dnn: synchronize task completion with the result reader
+FFmpeg 3fe4bbab7973 not built: avfilter/dnn: complete analytics tasks whose post-processing failed
+FFmpeg 065ec55e1dd4 not built: avfilter/dnn_backend_openvino: complete tasks when reading the output fails
+FFmpeg 532d57dbfc77 the answer after a failed allocation: avformat/mov: propagate index allocation failures
+FFmpeg 57a0bc0d24b7 a wrong value or a refused file, no memory fault and no hang: avfilter/af_biquads: fix data race in block mode
+FFmpeg 098c7804b523 new code only: avformat/matroskadec: implement read_seek2
+FFmpeg 7933859739bb not built: avformat/ogg/demuxer: fail a seek that no landing fits
+FFmpeg 426ee0d59445 a wrong value or a refused file, no memory fault and no hang: avfilter/overlay: fix data race when blending subsampled YUV
+FFmpeg 60adb1518c7c the answer after a failed allocation: avcodec/bsf/h264_mp4toannexb: return parameter set allocation failures
+FFmpeg bd3471a1905e slow only: avcodec/h264_slice: reset slice_table and ER boundary on failed MBs
+FFmpeg e44443efc169 slow only: avfilter/vf_transpose: pass height 8 for right-edge strip
+FFmpeg b498a459ab1a not carried, needs hardware input with pre-analysis on an AMD card, and nothing here can test it: avcodec/amfenc: copy hardware input frames for pre-analysis
+FFmpeg 055e3abdc980 a wrong value or a refused file, no memory fault and no hang: avcodec/amfenc: submit YUV420P input as NV12
+FFmpeg bd909dbcbe46 not carried, needs an AMF device or a failed allocation in the driver, and nothing here can test it: avcodec/amfenc: initialize the whole attached frame property
+FFmpeg 84e9b854ff98 not carried, needs an AMF device or a failed allocation in the driver, and nothing here can test it: avcodec/amfenc: reserve the timestamp before submitting a frame
+FFmpeg 5ea8afe3d989 not carried, needs an AMF device or a failed allocation in the driver, and nothing here can test it: avcodec/amfdec: handle frame conversion failures
+FFmpeg ff6e6504b685 patch 0076: avcodec/amfdec: propagate input buffer conversion failures
+FFmpeg 1b1e38fb41cb arithmetic that wraps, no memory fault: avformat/movenc: fix signed int overflow because of NOPTS
+FFmpeg 21f25ce1cc87 not built: avutil/vulkan: keep the frames context of a dependency frame alive
+FFmpeg 915bd2520fb5 patch 0076: avcodec/huffyuvdec: pad the temp buffers for the vectors add_left_pred() reads
+FFmpeg 09dd7d5b9e25 patch 0076: avfilter/buffersrc: keep the caller's frame when it is rejected
+FFmpeg fb83b7e732b4 a wrong value or a refused file, no memory fault and no hang: avcodec/aacdec: preserve spectral precision through prediction and synthesis
+FFmpeg dced5f47f251 not built: avfilter/qsvvpp: avoid freeing output frames twice
+FFmpeg 21575ebb33d2 not built: avfilter/vf_vibrance: fix writes past rgb24 and rgb48 pixels
+FFmpeg 9537d7a1ead2 patch 0076: avfilter/f_ebur128: do not request input while a whole block is queued
+FFmpeg 5cdcc3c5111b arithmetic that wraps, no memory fault: avcodec/bsf/dts2pts: avoid integer overflow of the initial HEVC nb_frame
+FFmpeg 26c239613708 patch 0076: avcodec/bsf/dovi_rpu: reject a configuration record with profile 0
+FFmpeg 4a2e1b21e166 arithmetic that wraps, no memory fault: avcodec/hevc/ps: avoid signed integer overflow in ff_hevc_compute_poc2()
+FFmpeg 55f9086fa484 a leak only: avformat/rtmpproto: free the packet when handling a message received while writing fails
+FFmpeg 51a3e3c8800f the fault came after n9.1: avformat/mov: do not fit the sample table when a trun filled the index
+FFmpeg 6c86fd46b566 patch 0077: avformat/mov: only take a position of 0 as a reset without a seek callback
+FFmpeg 5545e6cd2054 the fault came after n9.1: avformat/mov: keep the stsc of a track without chunks when it holds fragment runs
+FFmpeg f944f46731d7 arithmetic that wraps, no memory fault: avcodec/ffv1dec: reject remap for Bayer
+FFmpeg d978060277bb patch 0077: avcodec/ffv1dec: reject Golomb Rice slices of 32bit floats above 2^18 pixels
+FFmpeg 1dcf0d9e50f6 patch 0076: avformat/asfdec_f: use the position of the media object for key frames without position in asf_read_pts()
+FFmpeg 37767a246ed1 arithmetic that wraps, no memory fault: avformat/gxf: fail the seek when no media packet is found
+FFmpeg a84e7932843e arithmetic that wraps, no memory fault: avformat/gxf: use the binary search when the start time is unknown in gxf_seek()
+FFmpeg eda2e3b2e725 not built: avcodec/ohdec: use the layout an output buffer was queued with
+FFmpeg aee6ffe7fe33 patch 0076: avcodec/vaapi_vvc: do not write more reference list entries than RefPicList holds
+FFmpeg 7f9e58da92b2 not built: avcodec/qsvenc: copy frames with a negative line size
+FFmpeg 83990258feda not built: avfilter/vf_colormatrix: use the linesize of the V plane for the V plane
+FFmpeg e0dcf2dc9e83 not built: avfilter/phase_template: count the rows to analyze
+FFmpeg a926ef46d9d6 a leak only: avformat/ftp: take everything after the facts as the MLSD file name
+FFmpeg da7f582947d3 arithmetic that wraps, no memory fault: avformat/concatdec: drop the seek bounds of try_seek() that are outside the int64 range
+FFmpeg 532622207a2f patch 0077: avformat/http: do not call inflate() again without new input or output
+FFmpeg 45f10ea3af79 patch 0076: avformat/lrcdec: share the text of a line between its timestamps
+FFmpeg 69b640096350 patch 0077: avformat/subtitles: do not compare events that share their data
+FFmpeg 1ee1d12b6e43 patch 0077: avformat/mpc8: parse the seek table only for the first SO chunk
+FFmpeg 32417dd5c1f4 patch 0077: avformat/nutdec: resync when the size of a skipped packet is negative
+FFmpeg 7beec6067731 patch 0077: avformat/wtvdec: seek to the next chunk by its position
+FFmpeg 2ce2c39c370b a wrong value or a refused file, no memory fault and no hang: avformat/avidec: stop at the end of a complete RIFF
+FFmpeg 564a21cf631d a wrong value or a refused file, no memory fault and no hang: avcodec/h264_slice: carry FrameNumOffset across a frame_num gap that wraps
+FFmpeg 2a8e9696197f a wrong value or a refused file, no memory fault and no hang: avfilter/avfiltergraph: stop waiting for a frame when the sink link ends

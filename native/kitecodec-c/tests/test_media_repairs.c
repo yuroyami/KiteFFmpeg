@@ -647,6 +647,44 @@ static void case_a_brstm_without_samples_in_its_blocks_does_not_open(void)
     }
 }
 
+/* ---- LRC ---- */
+
+/* The text was copied for each time, so 200 kB took 1 GB. */
+static void case_a_line_of_lyrics_with_many_times_is_kept_once(void)
+{
+    enum { TIMES = 1000, LENGTH = 1000 };
+    static const char time[] = "[00:01.00]";
+    const int size = TIMES * (int)(sizeof(time) - 1) + LENGTH;
+    AVPacket *first = av_packet_alloc(), *next = av_packet_alloc();
+    int texts = 1;
+    if (linked_tree_carries("0076-")) {
+        memory lyrics = { av_malloc((size_t)size), size, 0 };
+        KC_NOT_NULL(lyrics.bytes);
+        KC_NOT_NULL(first);
+        KC_NOT_NULL(next);
+        kc_case("a line of lyrics with %d times is in memory once", TIMES);
+        for (int i = 0; i < TIMES; i++) {
+            memcpy(lyrics.bytes + i * (sizeof(time) - 1), time, sizeof(time) - 1);
+            /* No two are the same, or the reader drops them. */
+            lyrics.bytes[i * (int)(sizeof(time) - 1) + 1] = (uint8_t)('0' + i / 600);
+            lyrics.bytes[i * (int)(sizeof(time) - 1) + 2] = (uint8_t)('0' + i / 60 % 10);
+            lyrics.bytes[i * (int)(sizeof(time) - 1) + 4] = (uint8_t)('0' + i % 60 / 10);
+            lyrics.bytes[i * (int)(sizeof(time) - 1) + 5] = (uint8_t)('0' + i % 10);
+        }
+        memset(lyrics.bytes + size - LENGTH, 'a', LENGTH);
+        AVFormatContext *in = open_memory(&lyrics);
+        KC_EQ_INT(av_read_frame(in, first), 0);
+        KC_CHECK(first->size >= LENGTH);
+        for (; av_read_frame(in, next) >= 0; av_packet_unref(next)) texts += next->data != first->data;
+        av_packet_unref(first);
+        close_memory(&in);
+        av_free(lyrics.bytes);
+        KC_EQ_INT(texts, 1);
+    }
+    av_packet_free(&first);
+    av_packet_free(&next);
+}
+
 /* ---- Filters ---- */
 
 /* Sends one small picture with these primaries through the text and answers what the filters say of it. */
@@ -739,6 +777,7 @@ int main(void)
     case_a_turned_picture_states_the_type_of_its_projection();
     case_the_first_page_of_vorbis_has_its_time_behind_a_seek();
     case_a_brstm_without_samples_in_its_blocks_does_not_open();
+    case_a_line_of_lyrics_with_many_times_is_kept_once();
     case_primaries_without_a_meaning_are_not_converted();
     case_a_filter_with_the_most_inputs_keeps_their_order();
     return kc_suite_end();

@@ -6,6 +6,7 @@
 # from calling the pin behind until a newer release comes out. The library is the name in the report, the
 # commit has 12 to 40 digits, and the decision is free text, such as "not built" or "patch 0024".
 # Delete the lines of a library when its pin moves past them.
+# scripts/upstream-read-master.txt holds what was read of the master branch of FFmpeg.
 
 FFmpeg 91216b5b771e not built, or not in the library: configure: use pkg-config for libmp3lame when available
 FFmpeg 19aaa5e6f07d a wrong value or a refused file, no memory fault: avformat/http: treat unknown-length clean EOF as EOF, not EIO

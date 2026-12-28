@@ -180,6 +180,7 @@ gets these:
 | `0073` | Reads what a cut MP4 still holds of every stream, where it stopped at the first sample behind the end |
 | `0074` | Writes a timecode track of more than 20 hours and a track that begins before the first one, where an assert ended the process |
 | `0075` | Carries upstream's check of BRSTM files whose blocks hold no samples. A seek divided by zero |
+| `0076` | Carries the memory fixes and the assertions that upstream repaired on its master branch only |
 
 ## Apple targets
 

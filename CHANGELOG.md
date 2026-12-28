@@ -423,8 +423,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   every decoder refuse a larger picture with the new `FFmpegError.PictureTooLarge`, which names the size and the limit.
   `DemuxOptions(maxPicturePixels = ...)` sets another limit for a source, and the `max_pixels` of `DecoderOptions` for one decoder.
 - FFmpeg carries 169 memory fixes that its developers published after n9.1, among them the 43 of GHSA-597g-jqxg-97qm and the one of
+- FFmpeg carries 182 memory fixes that its developers published after n9.1, among them the 43 of GHSA-597g-jqxg-97qm and the one of
   CVE-2026-125243. A damaged or hostile file could write or read outside a buffer in the decoders of HEVC, VVC, AAC, JPEG XL and others,
-  in the readers of MP4, HLS, RTSP and RTMP, and in some encoders and filters. The patches `0048` to `0059` name each fix and its author.
+  in the readers of MP4, HLS, RTSP and RTMP, and in some encoders and filters. The patches `0048` to `0059` and `0076` name each fix and its author.
 - What the playlists of one HLS input keep in memory has a limit of 256 MiB, and 64 MiB on the web, and a master playlist names 200
   others at most (GHSA-2p46-jqpg-9m4c). A playlist of 2 MB could take 600 MB before. The memory that the variants themselves take comes
   on top, 2 to 7 MB for each one. The options `max_playlist_memory` and `max_playlists` of the input raise the limits.
