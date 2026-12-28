@@ -308,6 +308,7 @@ internal class WebAsyncEngine(internal val module: JsAny) : AsyncEngine {
             sleep = { micros, done -> answer(done) { lane.providerSleep(micros.toLong()) } },
             tags = ::tags,
             location = ::location,
+            outOfMemory = { lane.recordFailure(outOfCodecMemory("a call that waits for its byte source")) },
         )
     }
 
@@ -468,6 +469,7 @@ private fun settle(done: JsAny, value: Int): Unit = js("done(value)")
 /**
  * Sets the module's `kiteAsync` object. The six members that can wait answer a Promise, which
  * the Kotlin side settles through the function it is handed. `tags` and `location` answer at once.
+ * The module calls `outOfMemory` when a member that can wait was not asked, because no memory was left to park the call.
  */
 private fun installAsyncHost(
     module: JsAny,
@@ -479,6 +481,7 @@ private fun installAsyncHost(
     sleep: (Double, JsAny) -> Unit,
     tags: (Int, Int) -> Int,
     location: (Int, Int, Int) -> Int,
+    outOfMemory: () -> Unit,
 ): Unit =
     js("""{
         module.kiteAsync = {
@@ -488,7 +491,7 @@ private fun installAsyncHost(
             openRange: (u, r, s, z, k) => new Promise((done) => openRange(u, r, s, z, k, done)),
             close: (s) => new Promise((done) => close(s, done)),
             sleep: (u) => new Promise((done) => sleep(u >>> 0, done)),
-            tags, location,
+            tags, location, outOfMemory,
         };
     }""")
 

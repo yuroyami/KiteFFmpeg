@@ -21,9 +21,9 @@ const SEEK_SIZE = 0x10000;
 const AVERROR_EOF = -541478725;
 
 /** One module with a host side that serves `playlist` at live.m3u8 or media.m3u8 and the fixture's files. */
-async function open(playlist, name) {
+async function open(playlist, name, prepare = () => {}) {
   const sources = new Map();
-  const counts = { reads: 0, opens: 0, closes: 0, sleeps: 0, inFlight: 0, deepest: 0 };
+  const counts = { reads: 0, opens: 0, closes: 0, sleeps: 0, inFlight: 0, deepest: 0, outOfMemory: 0 };
   let nextId = 1;
   let M;
   const parked = async (millis, body) => {
@@ -63,6 +63,7 @@ async function open(playlist, name) {
     tags: () => 0,
     // Zero says the bytes came from the address that was asked for.
     location: () => 0,
+    outOfMemory: () => { counts.outOfMemory++; },
   };
   function serve(url, source, size, seekable) {
       // FFmpeg loads a live playlist again through the opener, by the address the input was given.
@@ -78,6 +79,7 @@ async function open(playlist, name) {
       return 0;
   }
   M = await createModule({ kiteAsync: host, printErr: () => {} });
+  prepare(M);
   const text = (value) => {
     const size = M.lengthBytesUTF8(value) + 1;
     const at = M._malloc(size);
@@ -168,6 +170,56 @@ async function open(playlist, name) {
   check(beats >= waited / 5 / 2, `the event loop ran ${beats} times in ${took} ms`);
   await run.close();
   check(run.counts.closes === run.counts.opens, `${run.counts.opens} nested opens and ${run.counts.closes} closes after an interrupt`);
+}
+
+/**
+ * Takes the whole heap of `M` but for `holes` gaps of 192 KiB, so a small allocation works and the
+ * 256 KiB that a waiting call needs with Asyncify do not. Answers a function that gives it all back.
+ */
+function fillHeap(M, holes) {
+  const blocks = [];
+  for (;;) {
+    const block = M._malloc(192 * 1024);
+    if (block === 0) break;
+    blocks.push(block);
+  }
+  for (let hole = 0; hole < holes; hole++) M._free(blocks.splice(hole * 2 + 1, 1)[0]);
+  return () => blocks.forEach((block) => M._free(block));
+}
+
+// A full heap: a waiting call never answers 0 without its result, and the module works on once there is memory.
+{
+  const run = await open(fixture.playlist, 'media.m3u8');
+  check(run.status === 0, `the open before the full heap failed with ${run.status}`);
+  const { M } = run;
+  const low = M.HEAPU8.slice(0, 1024);
+  const giveBack = fillHeap(M, 24);
+  const packet = M._ffkmp_packet_alloc();
+  let packets = 0;
+  for (let i = 0; i < 30; i++) {
+    const read = await M.kiteAsyncCall('ffkmp_fmt_read_frame', [run.context, packet]);
+    if (read === 0) {
+      check(M._ffkmp_packet_size(packet) > 0, `read ${i} on a full heap answered 0 and brought no packet`);
+      packets++;
+    }
+    M._ffkmp_packet_unref(packet);
+  }
+  check(M.HEAPU8.slice(0, 1024).every((byte, at) => byte === low[at]), 'a waiting call on a full heap wrote over the lowest bytes of the module');
+  giveBack();
+  const rest = await run.drain();
+  check(packets + rest.packets === 40 && rest.ended === AVERROR_EOF, `${packets} packets on a full heap and ${rest.packets} after it, of 40`);
+  M._ffkmp_packet_free(packet);
+  await run.close();
+}
+
+// The first waiting call of a module can meet a full heap too.
+{
+  let giveBack;
+  const run = await open(fixture.playlist, 'media.m3u8', (M) => { giveBack = fillHeap(M, 24); });
+  check(run.context !== 0 ? run.status === 0 : run.status < 0, `the open on a full heap answered ${run.status} with context ${run.context}`);
+  if (expected === 'asyncify') check(run.counts.outOfMemory > 0, 'the host did not hear that the memory ran out');
+  giveBack();
+  if (run.context !== 0) await run.close();
 }
 
 if (failures.length > 0) {

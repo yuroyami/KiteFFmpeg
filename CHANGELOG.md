@@ -398,6 +398,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   refuses these addresses now, unless `protocol_whitelist` names their protocols. A `MediaByteSource` without an opener did so already.
 - The message of an `FFmpegException` holds each address without its query and its fragment. A failed HLS open put the whole address of a
   segment, a key or a playlist there, with its signature or token, and apps send messages to their logs. `logged` still holds the query.
+- On the web without JSPI, as in Safari, a call that waits for its byte source while the memory of the codec module is full fails with an
+  error, or works. It answered success with nothing done and wrote over the lowest memory of the module, so every later call failed. A long
+  hostile playlist could get there. The module keeps the 256 KB that such a call needs from the first one on.
 
 ## [0.9.0] - 2026-12-24
 
