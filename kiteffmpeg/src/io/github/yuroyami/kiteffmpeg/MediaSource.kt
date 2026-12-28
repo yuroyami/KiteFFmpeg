@@ -640,8 +640,9 @@ public expect class MediaSource : AutoCloseable {
          *   with an HLS type, such as `application/vnd.apple.mpegurl`.
          * - [nestedOpener] opens the other addresses that the media names, such as the segments and
          *   keys of an HLS playlist, or the `.sub` file beside a VobSub index. Without it, such an
-         *   address does not open, unless the option `protocol_whitelist` names its protocol. An
-         *   inline `data:` address always opens.
+         *   address does not open, unless the option `protocol_whitelist` names its protocol. The same
+         *   holds with it for an address that FFmpeg does not ask it for, such as one of an SDP text or
+         *   an `ffconcat` script. An inline `data:` address always opens.
          *
          * An HLS stream over https needs [url] and [nestedOpener], and [mimeType] too when [url]
          * does not end in `.m3u8`:

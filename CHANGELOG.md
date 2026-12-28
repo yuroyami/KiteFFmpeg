@@ -393,6 +393,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   library emptied the folder that a junction named, and the library could load from a folder of another account. This needed a
   temporary folder that other accounts can write to, as a service has. Only the account of the process can open the folder of the
   library now.
+- A byte source with a `nestedOpener` opens no address past the opener. The bytes of an SDP text opened UDP sockets, and an `ffconcat`
+  script sent plain http requests or read files of the working directory, whatever the address and the type of the source said. FFmpeg
+  refuses these addresses now, unless `protocol_whitelist` names their protocols. A `MediaByteSource` without an opener did so already.
 
 ## [0.9.0] - 2026-12-24
 

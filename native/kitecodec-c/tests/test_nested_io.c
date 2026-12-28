@@ -1050,6 +1050,39 @@ static void case_a_correct_open_logs_no_warning(void)
     free(wav);
 }
 
+/* FFmpeg picks the reader by the bytes, and the readers of these texts open their addresses in a context of
+   their own, which no opener sees. */
+static void case_a_script_opens_nothing_past_the_opener(const char *format, const char *text, const char *refused)
+{
+    static const char *const keys[] = { "protocol_whitelist" };
+    static const char *const values[] = { "none" };
+    if (!av_find_input_format(format)) { kc_note("the linked FFmpeg has no %s reader, so its case did not run", format); return; }
+    network net = { 0 };
+    kc_io_opener opener = opener_for(&net);
+    for (int with_opener = 0; with_opener < 2; with_opener++) {
+        cursor top = { (const unsigned char *)text, (int)strlen(text), 0, 0 };
+        kc_fmt_ctx *ctx = NULL;
+        kc_case("a %s text %s an opener opens no address of its own", format, with_opener ? "with" : "without");
+        kc_logged[0] = 0;
+        av_log_set_callback(capture_errors);
+        KC_CHECK(ffkmp_fmt_open_input_io2(&ctx, &top, cursor_read, cursor_seek, NULL, top.size, "movie.mp4", NULL,
+                                          "video/mp4", with_opener ? &opener : NULL, NULL, NULL, 0, NULL, NULL) < 0);
+        KC_NULL(ctx);
+        KC_CHECKF(strstr(kc_logged, refused) != NULL, "logged: %s", kc_logged);
+        KC_EQ_INT(net.asked_count, 0);
+        if (ctx) ffkmp_fmt_close_input_io(&ctx);
+
+        kc_case("a %s text %s an opener keeps the list of the caller", format, with_opener ? "with" : "without");
+        kc_logged[0] = 0;
+        top.position = 0;
+        KC_CHECK(ffkmp_fmt_open_input_io2(&ctx, &top, cursor_read, cursor_seek, NULL, top.size, "movie.mp4", NULL,
+                                          "video/mp4", with_opener ? &opener : NULL, keys, values, 1, NULL, NULL) < 0);
+        av_log_set_callback(av_log_default_callback);
+        KC_CHECKF(strstr(kc_logged, "whitelist 'none'") != NULL, "logged: %s", kc_logged);
+        if (ctx) ffkmp_fmt_close_input_io(&ctx);
+    }
+}
+
 /* ---- A rendition the reads leave (#178) ---- */
 
 #define KC_RENDITION_SEGMENTS 8
@@ -2403,6 +2436,11 @@ int main(void)
     case_the_input_location_rebases_its_variants("");
     case_the_input_location_rebases_its_variants(NULL);
     case_a_correct_open_logs_no_warning();
+    case_a_script_opens_nothing_past_the_opener("concat", "ffconcat version 1.0\nfile a.ts\n",
+                                                "Protocol 'file' not on whitelist 'data'");
+    case_a_script_opens_nothing_past_the_opener("sdp",
+        "v=0\no=- 0 0 IN IP4 127.0.0.1\ns=x\nc=IN IP4 127.0.0.1\nt=0 0\nm=audio 45678 RTP/AVP 0\n",
+        "Protocol 'rtp' not on whitelist 'data'");
     case_a_long_location_takes_a_second_call();
     case_a_failed_location_fails_that_address();
     case_a_rendition_the_reads_leave_stops_downloading();

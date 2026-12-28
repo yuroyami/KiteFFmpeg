@@ -108,8 +108,9 @@ reader opens only `file`, `http` and `data` addresses, whatever else the build c
 segment opens through `crypto`, which reads such an address and decrypts its bytes. FFmpeg opens a
 local file for a playlist only under a media extension, so a key saved as `film.key` needs the option
 `allowed_extensions`, for example `mapOf("allowed_extensions" to "ts,m3u8,key")`. An
-input opened from a file reaches only the three protocols above. A `MediaByteSource` without a nested
-opener reaches `data` addresses alone, unless `protocolWhitelist` names more. Any other open that must reach no
+input opened from a file reaches only the three protocols above. A `MediaByteSource`
+reaches `data` addresses alone, unless `protocolWhitelist` names more. A nested opener serves the other addresses, and needs
+no wider list. Any other open that must reach no
 further than it needs can say so with `protocolWhitelist`, which holds every nested open to the same
 list.
 
@@ -333,6 +334,10 @@ Here `fetch` stands for your own HTTP client, and it returns a `MediaByteSource`
 The opener also serves other media that name a second file. A VobSub index
 (`https://host.example/subs/movie.idx`) asks it for the pictures beside it, `movie.sub`, so `url` has
 to be the address of the index. The web build reads no VobSub.
+
+FFmpeg does not ask the opener for the addresses of an SDP text or an `ffconcat` script, and refuses them. It picks the reader by
+the bytes, so a file that says it is an MP4 can be one of these. Name their protocols in `protocolWhitelist` only for bytes you
+trust, because FFmpeg then opens the addresses with its own client.
 
 The opener runs on the thread that drives the demuxer, and it may block. The `MediaSource` closes
 every source the opener returned.

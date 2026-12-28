@@ -149,7 +149,6 @@ import ffmpeg.kc_fmt_ctx
 import ffmpeg.kc_io_opener
 import ffmpeg.kc_packet
 import ffmpeg.kc_stream
-import io.github.yuroyami.kiteffmpeg.dsl.byteSourceOpenOptions
 import io.github.yuroyami.kiteffmpeg.dsl.pairsFor
 import io.github.yuroyami.kiteffmpeg.dsl.refuseSeekBreakingOptions
 import io.github.yuroyami.kiteffmpeg.dsl.unusedOptions
@@ -1082,8 +1081,7 @@ public actual class MediaSource internal constructor(
             refuseSeekBreakingOptions(options)
             val waits = ByteWaits(io, nestedOpener) { interrupt?.isInterrupted == true }
             openUnder(interrupt, ::newInterruptCell, { ffkmp_interrupt_raise(it) }, ::freeInterruptCell, waits) { cell ->
-                val all = byteSourceOpenOptions(options, nestedOpener)
-                withLoggedReason { openMediaSourceIo(handOver(), all, cell, url, mimeType, nestedOpener != null, waits) }
+                withLoggedReason { openMediaSourceIo(handOver(), options, cell, url, mimeType, nestedOpener != null, waits) }
             }
         }
 

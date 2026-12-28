@@ -1,6 +1,5 @@
 package io.github.yuroyami.kiteffmpeg
 
-import io.github.yuroyami.kiteffmpeg.dsl.byteSourceOpenOptions
 import io.github.yuroyami.kiteffmpeg.dsl.pairsFor
 import io.github.yuroyami.kiteffmpeg.dsl.refuseSeekBreakingOptions
 import io.github.yuroyami.kiteffmpeg.dsl.unusedOptions
@@ -813,8 +812,7 @@ public actual class MediaSource internal constructor(
             refuseSeekBreakingOptions(options)
             val waits = ByteWaits(io, nestedOpener) { interrupt?.isInterrupted == true }
             openUnder(interrupt, Internals::interruptNew, { Internals.interruptRaise(it) }, { Internals.interruptFree(it) }, waits) { cell ->
-                val all = byteSourceOpenOptions(options, nestedOpener)
-                withLoggedReason { openMediaSourceIo(handOver(), all, cell ?: 0L, url, mimeType, nestedOpener != null, waits) }
+                withLoggedReason { openMediaSourceIo(handOver(), options, cell ?: 0L, url, mimeType, nestedOpener != null, waits) }
             }
         }
 

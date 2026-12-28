@@ -23,6 +23,10 @@ package io.github.yuroyami.kiteffmpeg
  * scheme of an address when a source has an opener, so the opener decides which addresses open.
  * Open only the schemes and hosts you expect, and return null for every other address.
  *
+ * FFmpeg picks the reader by the bytes, so a source can also turn out to be an `ffconcat` script or an
+ * SDP text. FFmpeg does not ask the opener for an address of those two. It refuses the address, unless
+ * the option `protocol_whitelist` names its protocol, and then opens it with its own client.
+ *
  * Threading and blocking follow [MediaByteSource]. Calls arrive on the thread that drives the
  * demuxer, one at a time, and [open] may block, for example on a network request. A null or an
  * exception fails that one address. FFmpeg's HLS demuxer then logs the failure and moves to the

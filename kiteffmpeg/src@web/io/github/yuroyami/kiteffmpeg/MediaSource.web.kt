@@ -1,7 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
 import io.github.yuroyami.kiteffmpeg.dsl.DecoderOptions
-import io.github.yuroyami.kiteffmpeg.dsl.byteSourceOpenOptions
 import io.github.yuroyami.kiteffmpeg.dsl.refuseSeekBreakingOptions
 import io.github.yuroyami.kiteffmpeg.dsl.unusedOptions
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codec_id_name
@@ -801,11 +800,10 @@ public actual class MediaSource internal constructor(
             nestedOpener: MediaByteOpener?,
         ): MediaSource = openOwning(io) { handOver ->
             refuseSeekBreakingOptions(options)
-            val all = byteSourceOpenOptions(options, nestedOpener)
             openUnderSingleThreaded(interrupt) {
                 val m = requireModule()
                 // What FFmpeg logged while it refused rides on the exception (#170).
-                withLoggedReason { openIo(m, handOver(), all, url, mimeType, nestedOpener) }
+                withLoggedReason { openIo(m, handOver(), options, url, mimeType, nestedOpener) }
             }
         }
 

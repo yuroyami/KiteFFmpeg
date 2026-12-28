@@ -1199,6 +1199,10 @@ KC_API int  ffkmp_io_tag(kc_io_tags *tags, const char *key, const char *value);
  * FFmpeg lacks the trust_io_open patch, the open is refused with AVERROR(ENOSYS); see
  * ffkmp_fmt_nested_io_available. An opener with a NULL open_fn, read_fn or close_fn is refused
  * with AVERROR(EINVAL).
+ *
+ * The bytes reach nothing by themselves. Unless a key names protocol_whitelist, this open and
+ * ffkmp_fmt_open_input_io set it to "data", so FFmpeg opens no address of an SDP text, an ffconcat script or a
+ * playlist through its own protocols. FFmpeg asks the opener for no address of the first two.
  */
 KC_API int  ffkmp_fmt_open_input_io2(kc_fmt_ctx **out,
                                      void *opaque, kc_io_read_fn read_fn, kc_io_seek_fn seek_fn,

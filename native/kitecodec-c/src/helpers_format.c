@@ -3680,14 +3680,18 @@ KC_API int ffkmp_fmt_open_input_io2(AVFormatContext **out,
     AVDictionary *options = NULL;
     const AVInputFormat *forced = NULL;
     int built = kc_open_options(keys, values, n, &options, &forced);
-    /* This layer's own keys. FFmpeg turns the last two off by itself for a caller's io_open, and warns
-       about each (#496). A key the caller set stays the caller's. */
-    static const struct { const char *key, *value; } own[] = {
-        { KC_TRUST_IO_OPEN_KEY, "1" }, { "http_persistent", "0" }, { "http_multiple", "0" },
+    /* This layer's own keys. A key the caller set stays the caller's.
+       Bytes from a caller reach nothing by themselves (#239): a script, a session text or an index opens its
+       addresses in a context of its own, which no opener sees, so the list holds with an opener too. HLS does
+       not look at it once trust_io_open is set.
+       FFmpeg turns the last two off by itself for a caller's io_open, and warns about each (#496). */
+    static const struct { const char *key, *value; int opener_only; } own[] = {
+        { "protocol_whitelist", "data", 0 }, { KC_TRUST_IO_OPEN_KEY, "1", 1 },
+        { "http_persistent", "0", 1 }, { "http_multiple", "0", 1 },
     };
     int added[FF_ARRAY_ELEMS(own)] = { 0 };
-    for (size_t i = 0; opener && built >= 0 && i < FF_ARRAY_ELEMS(own); i++) {
-        if (i > 0 && av_dict_get(options, own[i].key, NULL, 0)) continue;
+    for (size_t i = 0; built >= 0 && i < FF_ARRAY_ELEMS(own); i++) {
+        if ((own[i].opener_only && !opener) || av_dict_get(options, own[i].key, NULL, AV_DICT_MATCH_CASE)) continue;
         added[i] = 1;
         built = av_dict_set(&options, own[i].key, own[i].value, 0);
     }
