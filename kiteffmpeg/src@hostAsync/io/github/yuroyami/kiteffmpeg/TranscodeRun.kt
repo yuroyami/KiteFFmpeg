@@ -401,7 +401,8 @@ private class TranscodeRun(
         )
         if (!stoppedAtEnd) soundWithoutTimes.finish(::take)
         requireDecoded()
-        if (!stoppedAtEnd) reach.requireReached()
+        // One stream far behind the end can stop the read before the others say that they have nothing in the cut either.
+        if (!goesOn || shownAtStart?.isKeeping != true) reach.requireReached()
         try {
             fromFirstByte?.flush()
         } catch (_: StopDemux) {

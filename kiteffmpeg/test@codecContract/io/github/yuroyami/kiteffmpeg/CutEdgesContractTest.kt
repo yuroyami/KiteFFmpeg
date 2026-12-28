@@ -156,10 +156,10 @@ class CutEdgesContractTest {
     }
 
     /**
-     * Ten seconds of sound, and two seconds of pictures from 7 s on. The first two decode at the start: x264 gives the first ones behind a
-     * hole the decode times of the last ones before it, and a segment of HLS can start in the hole.
+     * Ten seconds of sound without what shows in [hole], and two seconds of pictures from 7 s on. The first two decode at the start: x264
+     * gives the first ones behind a hole the decode times of the last ones before it, and a segment of HLS can start in the hole.
      */
-    private fun filmWithLatePictures(): String {
+    private fun filmWithLatePictures(hole: LongRange = LongRange.EMPTY): String {
         val pictures = path("mkv").also { TranscodeFixtures.writeConstantRateVideo(it, Rational(25, 1), 50) }
         val sounds = generated("m4a", "-f", "lavfi", "-i", "sine=r=48000:d=10", "-c:a", "aac")
         val film = path("ts")
@@ -174,7 +174,9 @@ class CutEdgesContractTest {
                             Packet.of(read.copyBytes(), Rational(1, 1000), shows, decodes, read.isKeyframe, 40L).use(copies[0]::write)
                         }
                     }
-                    sound.openPacketReader(sound.streams).use { reader -> while (true) (reader.read() ?: break).use(copies[1]::write) }
+                    sound.openPacketReader(sound.streams).use { reader ->
+                        while (true) (reader.read() ?: break).use { if (checkNotNull(it.ptsMicros) !in hole) copies[1].write(it) }
+                    }
                 }
             }
         }
@@ -203,6 +205,40 @@ class CutEdgesContractTest {
                 val count = packets.count { it.first != sound }
                 assertTrue(count in pictures, "$film, $start to $end: $count pictures")
                 assertTrue(packets.maxOf { it.second } in end - start - 60_000L..end - start + 60_000L, "$film, $start to $end: the last packet shows at ${packets.maxOf { it.second }}")
+            }
+        }
+    }
+
+    /** The pictures behind a hole end the read before its sound comes, so nothing but the reach of the cut says that it is empty. */
+    @Test
+    fun aTranscodeOfAHoleIsRefused() {
+        val film = filmWithLatePictures(hole = 500_000L..8_000_000L)
+        for (spec in listOf(null, VideoEncoderSpec(codec = CodecId.Mpeg4))) {
+            val failure = assertFailsWith<FFmpegException>("with pictures of $spec") {
+                runBlocking {
+                    Transcoder.transcode(
+                        film, path("mp4"), spec = spec, videoCopy = spec == null, audioSpec = AudioEncoderSpec(codec = CodecId.Aac),
+                        startMicros = 1_000_000L, endMicros = 2_300_000L,
+                    )
+                }
+            }
+            assertTrue("has nothing between 1.000 s and 2.300 s" in failure.message.orEmpty(), failure.message)
+        }
+    }
+
+    /** Two seconds of pictures, and sound from 8 s on. The last picture stays on screen between them, and a copy cannot hold it. */
+    @Test
+    fun aPictureFillsAHole() {
+        for (extension in listOf("mkv", "mp4")) {
+            val film = generated(
+                extension, "-f", "lavfi", "-i", "testsrc2=s=64x64:r=25:d=2", "-itsoffset", "8", "-f", "lavfi", "-i", "sine=r=48000:d=4",
+                "-c:v", "mpeg4", "-c:a", "aac",
+            )
+            val output = path("mp4")
+            runBlocking { Transcoder.transcode(film, output, spec = TranscodeFixtures.videoSpec(Rational(25, 1)), audioSpec = AudioEncoderSpec(codec = CodecId.Aac), startMicros = 3_000_000L, endMicros = 4_000_000L) }
+            assertEquals(25, showTimes(output).size, extension)
+            assertFailsWith<FFmpegException>(extension) {
+                runBlocking { Transcoder.transcode(film, path("mp4"), videoCopy = true, audioSpec = AudioEncoderSpec(codec = CodecId.Aac), startMicros = 3_000_000L, endMicros = 4_000_000L) }
             }
         }
     }

@@ -19,6 +19,9 @@ internal class ShownAtStart(
 ) : AutoCloseable {
     private var kept: Frame? = null
 
+    /** Whether a picture from before the cut is kept, which can be on screen in it. */
+    val isKeeping: Boolean get() = kept != null
+
     /** Keeps a copy of [frame], which starts before the cut, and frees the one before it. */
     fun keep(frame: Frame) {
         val copy = frame.copy()
