@@ -37,6 +37,8 @@ KC_API const char* ffkmp_strerror(int errnum) {
         snprintf(buf, sizeof(buf), "The picture has %d x %d pixels, and the limit is %" PRId64 " pixels", width, height, limit);
         return buf;
     }
+    if (errnum == KC_STILL_ENCRYPTED)
+        return "This stream is encrypted, and the input has no key for it. DemuxOptions.decryptionKeys takes the key";
     av_strerror(errnum, buf, sizeof(buf));
     return buf;
 }

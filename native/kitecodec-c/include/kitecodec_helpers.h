@@ -547,7 +547,11 @@ KC_API int   ffkmp_codecctx_open(kc_codec_ctx *c, const kc_codec *codec);
  */
 KC_API int   ffkmp_codecctx_from_par(kc_codec_ctx *c, kc_codec_par *p);
 
-/* FFmpeg's own answer as it is. A NULL packet is passed through to flush, while a NULL context is refused.
+/* What a send answers when the decoder refused a packet that is still encrypted, because its input has no key.
+ * FFERRTAG('K','E','N','C'), the same number on every platform. */
+#define KC_STILL_ENCRYPTED (-0x434E454B)
+
+/* FFmpeg's own answer as it is, but for KC_STILL_ENCRYPTED. A NULL packet is passed through to flush, while a NULL context is refused.
  */
 KC_API int ffkmp_codecctx_send_packet(kc_codec_ctx *ctx, const kc_packet *packet);
 

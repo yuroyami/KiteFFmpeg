@@ -135,9 +135,11 @@ static int damage_(const AVCodecContext *c, int code) {
     if (code >= 0 || code == KC_PICTURE_TOO_LARGE) return 0;
     if (code == AVERROR_INVALIDDATA || parser_number_(code)) return 1;
     if (code == AVERROR(EAGAIN) || code == AVERROR_EOF || code == AVERROR(ENOMEM) || code == AVERROR_EXIT) return 0;
+    if (code == KC_STILL_ENCRYPTED) return 0;
     if (c->hw_device_ctx || c->hw_frames_ctx || c->hwaccel || !c->codec) return 0;
     if (c->codec->capabilities & (AV_CODEC_CAP_HARDWARE | AV_CODEC_CAP_HYBRID)) return 0;
-    return c->frame_num > 0;
+    /* The AAC decoder answers a bare -1 for what it cannot read. */
+    return code == -1 || c->frame_num > 0;
 }
 
 /* Sends one held packet, or the drain, to the fallback, emptying its output while it is full. A
@@ -519,9 +521,12 @@ KC_API int ffkmp_codecctx_send_packet(kc_codec_ctx *ctx, const kc_packet *packet
        so nothing could put the tiles of a photo in their places. */
     if (ctx->codec && ctx->codec->capabilities & (AV_CODEC_CAP_HARDWARE | AV_CODEC_CAP_HYBRID) &&
         kc_tiles_is_part(packet)) return AVERROR_PATCHWELCOME;
-    if (r) return name_refusal_(ctx, route_send_(r, packet));
-    int rc = kc_alpha_prepare(ctx, packet);
-    return name_refusal_(ctx, rc < 0 ? rc : kc_alpha_send(ctx, packet));
+    int rc = r ? 0 : kc_alpha_prepare(ctx, packet);
+    if (rc >= 0) rc = r ? route_send_(r, packet) : kc_alpha_send(ctx, packet);
+    /* What FFmpeg says of these bytes is not the reason. The start of an encrypted film can be clear, so only a failure counts. */
+    if (rc < 0 && rc != AVERROR(EAGAIN) && rc != AVERROR_EOF && packet && av_packet_get_side_data(packet, AV_PKT_DATA_ENCRYPTION_INFO, NULL))
+        return KC_STILL_ENCRYPTED;
+    return name_refusal_(ctx, rc);
 }
 static int receive_one_(AVCodecContext *ctx, AVFrame *frame) {
     kc_route_ *r = route_of_(ctx);

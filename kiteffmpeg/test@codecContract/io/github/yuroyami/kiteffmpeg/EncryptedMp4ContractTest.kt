@@ -264,6 +264,41 @@ class EncryptedMp4ContractTest {
         }
     }
 
+    /** FFmpeg's AAC decoder answers -1 for bytes that it cannot read, and that came out as a permission that was missing. */
+    @Test
+    fun aTranscodeWithoutTheKeyAsksForIt() {
+        val locked = path("mp4").also { runBlocking { Remuxer.remux(MediaInput.path(second("aac", "m4a")), MediaOutput.path(it, encrypted)) } }
+        val failure = assertFailsWith<FFmpegException> { runBlocking { Transcoder.transcode(locked, path("wav"), audioSpec = AudioEncoderSpec(CodecId.PcmS16)) } }
+        assertIs<FFmpegError.InvalidData>(failure.error, "${failure.error}")
+        assertTrue("decryptionKeys" in failure.error.message, failure.error.message)
+        MediaSource.open(locked).use { source ->
+            val stream = source.streams.single()
+            source.openDecoder(stream).use { decoder ->
+                source.openPacketReader(listOf(stream)).use { reader ->
+                    val direct = assertFailsWith<FFmpegException> { while (true) (reader.read() ?: break).use(decoder::send) }
+                    assertTrue("decryptionKeys" in direct.error.message, direct.error.message)
+                }
+            }
+        }
+    }
+
+    /** The last picture of a recording that was cut off ends in the middle, and FFmpeg does not encrypt a part of one. */
+    @Test
+    fun aRecordingThatWasCutOffCanBeEncrypted() {
+        val whole = path("flv").also {
+            MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc2=s=160x120:r=25:d=2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", "0"), it)
+        }
+        val bytes = readContractBytes(whole)
+        for (part in listOf(60, 61, 62, 63)) {
+            val cut = path("flv").also { writeContractBytes(it, bytes.copyOf(bytes.size * part / 100)) }
+            val locked = path("mp4").also { runBlocking { Remuxer.remux(MediaInput.path(cut), MediaOutput.path(it, encrypted)) } }
+            val clear = path("mp4").also { runBlocking { Remuxer.remux(cut, it) } }
+            val opened = packets(locked, DemuxOptions(decryptionKeys = listOf(key))).values.single()
+            val expected = packets(clear, DemuxOptions()).values.single()
+            assertEquals(expected.dropLast(1), opened.take(expected.size - 1), "$part")
+        }
+    }
+
     private companion object {
         val PICTURES = setOf("libvpx-vp9", "libsvtav1", "libaom-av1", "mpeg2video", "mjpeg", "prores", "dnxhd", "ffv1")
     }

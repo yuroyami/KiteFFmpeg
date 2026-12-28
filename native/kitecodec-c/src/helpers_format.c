@@ -666,7 +666,8 @@ static int kc_held_take(AVFormatContext *ctx, AVPacket *p) {
         kc_seek_args seek = stale->seek;
         kc_held_free(stale);
         int rc = kc_seek_keyframe(ctx, seek.si, seek.windowed, seek.floor, seek.target, seek.flags);
-        if (rc < 0) return rc;
+        /* FFmpeg's bare -1 reads as a permission that is missing. */
+        if (rc < 0) return rc == -1 ? KC_SEEK_REFUSED : rc;
     }
 }
 
@@ -2769,6 +2770,36 @@ static int kc_av1_check(const AVFormatContext *ctx, AVPacket *p) {
     return !is_written;
 }
 
+/* FFmpeg reads the units of a picture to encrypt it, and answers a bare -1 for one that goes on behind the packet, as the last one of a
+   recording that was cut off does. The whole units in front of it stay, as in kc_av1_check, and 1 says that none of them is a picture. */
+static int kc_nal_check(const AVFormatContext *ctx, AVPacket *p) {
+    if (p->stream_index < 0 || p->stream_index >= (int) ctx->nb_streams || p->size <= 0) return 0;
+    AVStream *st = ctx->streams[p->stream_index];
+    const AVCodecParameters *par = st->codecpar;
+    const int is_hevc = par->codec_id == AV_CODEC_ID_HEVC;
+    if (!is_hevc && par->codec_id != AV_CODEC_ID_H264) return 0;
+    /* The units of a transport stream have start codes, and FFmpeg finds those itself. */
+    if (par->extradata_size <= (is_hevc ? 21 : 4) || (is_hevc ? AV_RB24(par->extradata) <= 1 : par->extradata[0] != 1)) return 0;
+    if (!kc_mov_encrypts(ctx, st)) return 0;
+    const int prefix = (par->extradata[is_hevc ? 21 : 4] & 3) + 1;
+    int pictures = 0;
+    for (int at = 0; at < p->size;) {
+        uint32_t size = 0;
+        const int left = p->size - at - prefix;
+        for (int i = 0; left > 0 && i < prefix; i++) size = size << 8 | p->data[at + i];
+        if (left <= 0 || !size || size > (uint32_t) left) {
+            kc_mux_notes *notes = pictures ? NULL : kc_mux_notes_of(st);
+            if (notes) notes->is_damaged = 1;
+            p->size = at;
+            return !pictures;
+        }
+        const int head = p->data[at + prefix];
+        if (is_hevc ? (head >> 1 & 63) < 32 : (head & 31) >= 1 && (head & 31) <= 5) pictures++;
+        at += prefix + (int) size;
+    }
+    return 0;
+}
+
 /* Whether damaged packets were left out, and the output got no other. */
 static int kc_mux_has_only_damage(const AVFormatContext *ctx) {
     int is_damaged = 0;
@@ -2790,6 +2821,7 @@ KC_API int ffkmp_fmt_write_frame(AVFormatContext *ctx, AVPacket *p) {
     if (p && kc_cannot_go_back(ctx) && !strcmp(ctx->oformat->name, "apng") && ctx->nb_streams > 0 && ctx->streams[0]->nb_frames > 0)
         return kc_refuse_unseekable(ctx);
     int rc = p ? kc_av1_check(ctx, p) : 0;
+    if (p && rc == 0) rc = kc_nal_check(ctx, p);
     if (p && rc == 0) rc = kc_hls_pass_pause(ctx, p);
     if (p && rc == 0) rc = kc_mov_settle_start(ctx, p);
     if (p && rc == 0) kc_mov_settle_padding(ctx, p);

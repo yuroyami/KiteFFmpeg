@@ -363,6 +363,8 @@ public sealed class FFmpegError(public val code: Int, public val message: String
         internal val KC_TILES_APART             = tag('K', 'A', 'V', '1')
         /** `KC_PICTURE_TOO_LARGE`: a picture above the limit of its decoder. */
         internal val KC_PICTURE_TOO_LARGE       = tag('K', 'P', 'I', 'X')
+        /** `KC_STILL_ENCRYPTED`: a packet without its key that the decoder refused. */
+        internal val KC_STILL_ENCRYPTED         = tag('K', 'E', 'N', 'C')
         internal val AVERROR_INVALIDDATA        = tag('I', 'N', 'D', 'A')
         internal val AVERROR_PATCHWELCOME       = tag('P', 'A', 'W', 'E')
         internal val AVERROR_DECODER_NOT_FOUND  = tag(0xF8, 'D', 'E', 'C')
@@ -418,6 +420,7 @@ public sealed class FFmpegError(public val code: Int, public val message: String
             KC_TIMECODE_FULL            -> Unsupported(code, message)
             KC_TILES_APART              -> Unsupported(code, message)
             KC_PICTURE_TOO_LARGE        -> pictureTooLarge(code, message)
+            KC_STILL_ENCRYPTED          -> InvalidData(code, message)
             AVERROR_INVALIDDATA         -> InvalidData(code, message)
             AVERROR_PATCHWELCOME        -> Unsupported(code, message)
             AVERROR_DECODER_NOT_FOUND   -> DecoderNotFound(code, message)
