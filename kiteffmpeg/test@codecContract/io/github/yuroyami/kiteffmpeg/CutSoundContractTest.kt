@@ -3,12 +3,13 @@ package io.github.yuroyami.kiteffmpeg
 import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-/** Cuts of sound whose first packets state no time, of inputs that cannot seek, and in a join. */
+/** Cuts of sound whose first packets state no time or a layout, of inputs that cannot seek, and in a join. */
 @OptIn(KiteFFmpegLowLevelApi::class)
 class CutSoundContractTest {
     private val paths = mutableListOf<String>()
@@ -23,6 +24,11 @@ class CutSoundContractTest {
 
     private fun generated(extension: String, vararg arguments: String): String =
         path(extension).also { MediaOracle.generate(listOf(*arguments), it) }
+
+    private companion object {
+        /** The bytes of an ADTS header. */
+        const val HEADER = 7
+    }
 
     private class Pipe(private val bytes: ByteArray) : MediaByteSource {
         override val size: Long? = null
@@ -160,6 +166,63 @@ class CutSoundContractTest {
             Remuxer.remux(both, output, startMicros = 2_000_000L)
         }
         assertTrue(lengthOf(output) in lengthOf(whole) - 2_000L..lengthOf(whole) - 1_800L, "${lengthOf(output)} of ${lengthOf(whole)}")
+    }
+
+    private fun soundPackets(file: String): List<ByteArray> = MediaSource.open(file).use { source ->
+        source.openPacketReader(listOf(source.streams.first { it.type == MediaType.Audio })).use { reader ->
+            generateSequence(reader::read).map { packet ->
+                packet.use { ByteArray(it.sizeBytes).also { bytes -> assertEquals(bytes.size, it.copyInto(bytes)) } }
+            }.toList()
+        }
+    }
+
+    /** The layouts of the decoded sound of [file], and how many milliseconds of it there are. */
+    private fun decodedSound(file: String): Pair<Set<String?>, Long> = MediaSource.open(file).use { source ->
+        val layouts = mutableSetOf<String?>()
+        var samples = 0L
+        runBlocking {
+            source.decodedFrames(source.streams.first { it.type == MediaType.Audio }).collect { frame ->
+                frame.use {
+                    layouts += it.info.channelLayout
+                    samples += it.info.sampleCount
+                }
+            }
+        }
+        layouts to samples / 48
+    }
+
+    /**
+     * The header of AAC has no number for a layout such as 5.1(side), so the sound says where its channels lie. FFmpeg says it in the
+     * first packet of an MPEG-TS alone, and that packet is over when the first picture shows, so a cut leaves it out.
+     */
+    @Test
+    fun aCutKeepsTheLayoutThatOnlyTheFirstPacketStates() {
+        for ((layout, isInSound) in listOf("5.1(side)" to true, "quad" to true, "5.1" to false, "stereo" to false)) {
+            val film = generated(
+                "ts", "-f", "lavfi", "-i", "testsrc=s=64x64:r=25:d=5", "-f", "lavfi", "-i", "sine=r=48000:d=5",
+                "-af", "aformat=channel_layouts=$layout", "-c:v", "mpeg4", "-g", "250", "-c:a", "aac",
+            )
+            val inFilm = soundPackets(film)
+            val heard = decodedSound(film).first
+            assertEquals(1, heard.size, "$layout: $heard")
+            val input = readContractBytes(film)
+            for (extension in listOf("mp4", "mkv", "ts")) for (isPipe in listOf(false, true)) {
+                val output = path(extension)
+                val source = if (isPipe) MediaInput.bytes { Pipe(input) } else MediaInput.path(film)
+                runBlocking { Remuxer.remux(RemuxInput(source, startMicros = 1_000_000L, endMicros = 4_000_000L), MediaOutput.path(output)) }
+                val what = "$layout in $extension${if (isPipe) " from a pipe" else ""}"
+                val (layouts, millis) = decodedSound(output)
+                assertEquals(heard, layouts, what)
+                assertTrue(millis in 3_900L..4_100L, "$what: $millis ms")
+                if (extension != "ts") continue
+                // MPEG-TS keeps the packets as they are, and only the first one can need more.
+                val copied = soundPackets(output)
+                val first = copied[0]
+                assertTrue(first.size > inFilm[1].size == isInSound, "$what: ${first.size} bytes for ${inFilm[1].size}")
+                assertContentEquals(inFilm[1].drop(HEADER), first.takeLast(inFilm[1].size - HEADER), what)
+                for (at in 1 until copied.size) assertContentEquals(inFilm[at + 1], copied[at], "$what, packet $at")
+            }
+        }
     }
 
     /** Damage is left out, but a stream of which nothing is left is no copy. */

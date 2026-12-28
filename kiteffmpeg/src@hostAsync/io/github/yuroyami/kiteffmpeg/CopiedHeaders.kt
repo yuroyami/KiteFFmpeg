@@ -49,6 +49,28 @@ internal class LatestSoundHeaders {
     }
 }
 
+/** Whether this is AAC whose packets have the headers of ADTS, as in MPEG-TS and in a raw `.aac` file. */
+internal val StreamInfo.isAdts: Boolean get() = codec == CodecId.Aac && codecExtradata?.isNotEmpty() != true
+
+/**
+ * Puts on the first packet of a copy what the sound said about how its channels lie. The headers of ADTS have no number for a layout
+ * such as 5.1(side), so the sound says it, and FFmpeg writes that into the first packet of an MPEG-TS alone. A cut can leave it out.
+ */
+internal class LatestSoundLayouts {
+    private val latest = HashMap<Int, ByteArray>()
+
+    /** Reads [packet], which the copy may leave out. */
+    fun note(packet: PacketHandle, stream: StreamInfo) {
+        if (stream.isAdts) AdtsFrame.of(packet.bytes())?.layout?.let { latest[stream.index] = it }
+    }
+
+    /** Completes [packet], the first one of [stream] that stays. */
+    fun complete(packet: PacketHandle, stream: StreamInfo) {
+        val layout = latest[stream.index] ?: return
+        AdtsFrame.withLayout(packet.bytes(), layout)?.let { replaceData(packet, it, "a sound with its layout") }
+    }
+}
+
 /** Where an output keeps headers of sound that change inside its stream. */
 internal enum class SoundPlace {
     /** Beside the packets: another sample entry of MP4, or another sequence header of FLV. */

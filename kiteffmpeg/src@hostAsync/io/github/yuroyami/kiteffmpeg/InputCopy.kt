@@ -55,6 +55,7 @@ internal class InputCopy(
     }
 
     private val soundSays = LatestSoundHeaders()
+    private val layouts = LatestSoundLayouts()
 
     private val untilReached = reach?.takeIf { landing != null || picture == null }?.let { HeldUntilReached(it, ::write) }
 
@@ -75,6 +76,7 @@ internal class InputCopy(
     fun accept(packet: PacketHandle, stream: StreamInfo, time: CopyTime) {
         progress.read(stream.index, time.decodes)
         soundSays.remind(packet, stream)
+        if (stream.index !in begun) layouts.note(packet, stream)
         reach?.note(stream, time.shows, rescaleQ(packet.duration, stream.timeBase, Rational.Microseconds))
         when {
             landing != null -> leadIn.accept(packet, stream, time)
@@ -100,6 +102,7 @@ internal class InputCopy(
 
     private fun put(packet: PacketHandle, stream: StreamInfo, time: CopyTime) {
         if (startMicros > 0 && isBeforeStart(packet, stream, time.shows)) return
+        if (stream.index !in begun) layouts.complete(packet, stream)
         // Read before the write, which moves the packet to the clock of the output.
         val lasts = rescaleQ(packet.duration, stream.timeBase, Rational.Microseconds)
         if (time.shows != CopyTime.UNKNOWN && stream.type != MediaType.Subtitle) begun += stream.index

@@ -331,17 +331,6 @@ public actual class CopyStream internal constructor(
         replaceData(packet, numbered, "a numbered FLAC frame")
     }
 
-    /** Gives [packet] the payload [bytes] and keeps its times. */
-    private fun replaceData(packet: PacketHandle, bytes: ByteArray, what: String) {
-        val shown = packet.pts
-        val decoded = packet.dts
-        val lasts = packet.duration
-        check0(packet.setData(bytes), what)
-        packet.pts = shown
-        packet.dts = decoded
-        packet.duration = lasts
-    }
-
     /** Whether a packet of this stream, or of a clip before it, stated headers of its own. */
     private var hasStated: Boolean = before?.hasStated == true
 
@@ -450,6 +439,17 @@ public actual class CopyStream internal constructor(
         packet.dts = packet.pts
         sink.writePacket(packet, streamIndex)
     }
+}
+
+/** Gives [packet] the payload [bytes] and keeps its times. */
+internal fun replaceData(packet: PacketHandle, bytes: ByteArray, what: String) {
+    val shown = packet.pts
+    val decoded = packet.dts
+    val lasts = packet.duration
+    check0(packet.setData(bytes), what)
+    packet.pts = shown
+    packet.dts = decoded
+    packet.duration = lasts
 }
 
 /** A first packet this far behind the start of its stream is not the first one of that. */

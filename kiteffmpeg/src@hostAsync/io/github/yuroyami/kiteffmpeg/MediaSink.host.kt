@@ -579,8 +579,6 @@ public actual class MediaSink internal constructor(
 
     private val StreamInfo.takesAdtsOff: Boolean get() = isAdts && keepsAdts
 
-    private val StreamInfo.isAdts: Boolean get() = codec == CodecId.Aac && codecExtradata?.isNotEmpty() != true
-
     /** How far the times of [source] are moved to count on the clock of this sink's first source. */
     private fun placedMicros(source: MediaSource): Long =
         (firstSourceStart ?: source.startTimeMicros.also { firstSourceStart = it }) - source.startTimeMicros
