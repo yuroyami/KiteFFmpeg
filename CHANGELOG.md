@@ -377,6 +377,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - An HLS stream that is discarded before its first segment ends closes the files that it had begun. In MP4 segments it left one open
   for each quality and sound, in a folder and at a path or an address alike (#540).
 
+### Security
+
+- A text in a typed filter step stays one value. A quote in it ended the value, so the rest was read as more filters, and `curves` and
+  `loudnorm` can write a file. An app was affected when it passed text from outside to `Pad`, `DrawBox`, `Rotate`, `Fade`, `SetPts`,
+  `Pan`, `AudioFormat`, `Format` or `escapeFilterValue`. The text that `compile()` gives has backslashes and no quotes now, and
+  a `:`, an apostrophe or a space at an end reaches the filter as it is. A colour with other characters than letters, digits, `#`, `@` and
+  `.` throws `IllegalArgumentException`.
+
 ## [0.9.0] - 2026-12-24
 
 ### Added

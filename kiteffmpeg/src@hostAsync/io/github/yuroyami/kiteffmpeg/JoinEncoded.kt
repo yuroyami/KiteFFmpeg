@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
+import io.github.yuroyami.kiteffmpeg.dsl.escapeFilterValue
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
@@ -33,7 +34,7 @@ private class JoinedLook(val spec: VideoEncoderSpec, private val fit: ClipFit) {
         fun side(size: Int, other: String) = "'2*${limits.second}(${limits.first}($size,$other)/2)'"
         val scale = "scale=w=${side(width, "$height*dar")}:h=${side(height, "$width/dar")}:${colors(stream.video?.color)}"
         val shape = if (fit == ClipFit.Bars) "pad=$width:$height:(ow-iw)/2:(oh-ih)/2" else "crop=$width:$height"
-        return "$scale,setsar=1,$shape,format=${spec.pixelFormat.name}"
+        return "$scale,setsar=1,$shape,format=${escapeFilterValue(spec.pixelFormat.name)}"
     }
 
     /**
@@ -59,7 +60,7 @@ private class JoinedLook(val spec: VideoEncoderSpec, private val fit: ClipFit) {
         fun take(frame: Frame) {
             if (made == null) made = frame.copy()
         }
-        val filter = "scale=$width:$height:out_range=${if (color.fullRange) "pc" else "tv"},format=${spec.pixelFormat.name}"
+        val filter = "scale=$width:$height:out_range=${if (color.fullRange) "pc" else "tv"},format=${escapeFilterValue(spec.pixelFormat.name)}"
         FilterGraph.buildVideo(filter, 16, 16, PixelFormat.Yuv420p, Rational.Microseconds, checkNotNull(spec.frameRate), inputColor = tagged).use { graph ->
             graph.feedInput(0, Frame.ofVideo(small, 16, 16, PixelFormat.Yuv420p, tagged, ptsMicros = 0L), ::take)
             if (made == null) graph.flushInput(0, ::take)

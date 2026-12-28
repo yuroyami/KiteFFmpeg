@@ -127,7 +127,7 @@ public class Crop @Throws(IllegalArgumentException::class) public constructor(
  * Pads to [width] by [height] pixels with [color], with the input at [x] and [y]. An offset that is null
  * centres the input on that axis, and FFmpeg reads a negative one the same way.
  */
-public class Pad(
+public class Pad @Throws(IllegalArgumentException::class) public constructor(
     /** The whole width in pixels. */
     public val width: Int,
     /** The whole height in pixels. */
@@ -139,6 +139,10 @@ public class Pad(
     /** A colour name of FFmpeg, or `0xRRGGBB`, with `@` and an opacity of 0 to 1 behind it when needed. */
     public val color: String = "black",
 ) : VideoStep {
+    init {
+        requireColor(color)
+    }
+
     override val filterName: String get() = "pad"
     override fun compile(): String {
         val px = if (x == null || x < 0) "(ow-iw)/2" else x.toString()
@@ -168,6 +172,7 @@ public class Pad(
     override fun toString(): String = "Pad(width=$width, height=$height, x=$x, y=$y, color=$color)"
 
     /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
     public fun copy(
         width: Int = this.width,
         height: Int = this.height,
@@ -230,7 +235,7 @@ public class Fps(public val rate: Rational) : VideoStep {
  */
 public class Format(public val format: PixelFormat) : VideoStep {
     override val filterName: String get() = "format"
-    override fun compile(): String = "format=${format.name}"
+    override fun compile(): String = "format=${escapeFilterValue(format.name)}"
 
     override fun equals(other: Any?): Boolean = this === other || other is Format && format == other.format
 
@@ -289,7 +294,7 @@ public class Deinterlace(
  * Draws the outline of a [width] by [height] box at [x] and [y], in [color], [thickness] pixels wide. With
  * [fill] the whole box has the colour, and [thickness] counts for nothing.
  */
-public class DrawBox(
+public class DrawBox @Throws(IllegalArgumentException::class) public constructor(
     /** The left edge of the box in pixels. */
     public val x: Int,
     /** The top edge of the box in pixels. */
@@ -305,6 +310,10 @@ public class DrawBox(
     /** True for a box that is one colour all over. */
     public val fill: Boolean = false,
 ) : VideoStep {
+    init {
+        requireColor(color)
+    }
+
     override val filterName: String get() = "drawbox"
     override fun compile(): String =
         "drawbox=$x:$y:$width:$height:${escapeFilterValue(color)}:${if (fill) "fill" else thickness}"
@@ -335,6 +344,7 @@ public class DrawBox(
     override fun toString(): String = "DrawBox(x=$x, y=$y, width=$width, height=$height, color=$color, thickness=$thickness, fill=$fill)"
 
     /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
     public fun copy(
         x: Int = this.x,
         y: Int = this.y,
@@ -372,6 +382,7 @@ public class Rotate @Throws(IllegalArgumentException::class) public constructor(
 ) : VideoStep {
     init {
         require(degrees.isFinite()) { "an angle is a finite number of degrees, got $degrees" }
+        requireColor(fillColor)
     }
 
     override val filterName: String get() = "rotate"
@@ -435,6 +446,7 @@ public class Fade @Throws(IllegalArgumentException::class) public constructor(
     init {
         require(durationMicros > 0) { "a fade takes longer than 0, got $durationMicros" }
         require(startMicros >= 0) { "a fade starts at 0 or later, got $startMicros" }
+        requireColor(color)
     }
 
     override val filterName: String get() = "fade"
@@ -818,8 +830,7 @@ public class Aresample(public val sampleRate: Int) : AudioStep {
 
 /**
  * A downmix or routing matrix: `Pan("stereo", "c0=FL+0.7*FC", "c1=FR+0.7*FC")`. The channel
- * expressions are FFmpeg's own pan syntax, escaped as one value because pan's separator is the
- * pipe, which the chain separator must not see.
+ * expressions are FFmpeg's own pan syntax, escaped as one value.
  *
  * @property layout the channel layout that comes out, such as `stereo` or `5.1`
  * @property outputs one expression for each channel that comes out, such as `c0=FL+0.7*FC`
@@ -860,10 +871,7 @@ public class Pan @Throws(IllegalArgumentException::class) public constructor(pub
 /** Pins the sample format, the rate or the channel layout that the next stage receives. */
 public class AudioFormat(
     /**
-     * The sample format to pin, typed. It was a raw String while [SampleFormat] already existed,
-     * which is the one place in this DSL where a caller could spell a format FFmpeg would reject
-     * and only find out at parse time. Still escaped on the way out: a value class holds whatever
-     * it was constructed with.
+     * The sample format to pin, or null to leave it as it is. A [SampleFormat] holds any text, and [compile] escapes it.
      */
     public val sampleFormat: SampleFormat? = null,
     /** Samples a second, for each channel, or null to leave it as it is. */
@@ -874,9 +882,6 @@ public class AudioFormat(
     override val filterName: String get() = "aformat"
     override fun compile(): String {
         val args = buildList {
-            // Escaped like every other value. This one alone was interpolated raw, one
-            // line above a neighbour that did escape, so `AudioFormat(sampleFormat = "fltp,volume=0")`
-            // silently appended a whole extra filter to the graph.
             sampleFormat?.let { add("sample_fmts=${escapeFilterValue(it.name)}") }
             sampleRate?.let { add("sample_rates=$it") }
             channelLayout?.let { add("channel_layouts=${escapeFilterValue(it)}") }
@@ -1319,6 +1324,7 @@ public class VideoFilterBuilder internal constructor() {
     @Throws(IllegalArgumentException::class)
     public fun crop(width: Int, height: Int, x: Int? = null, y: Int? = null) { steps += Crop(width, height, x, y) }
     /** Adds a [Pad] step. */
+    @Throws(IllegalArgumentException::class)
     public fun pad(width: Int, height: Int, x: Int? = null, y: Int? = null, color: String = "black") {
         steps += Pad(width, height, x, y, color)
     }
@@ -1333,6 +1339,7 @@ public class VideoFilterBuilder internal constructor() {
         steps += Deinterlace(with, perField, onlyInterlaced)
     }
     /** Adds a [DrawBox] step. */
+    @Throws(IllegalArgumentException::class)
     public fun drawBox(x: Int, y: Int, width: Int, height: Int, color: String = "red", thickness: Int = 3, fill: Boolean = false) {
         steps += DrawBox(x, y, width, height, color, thickness, fill)
     }

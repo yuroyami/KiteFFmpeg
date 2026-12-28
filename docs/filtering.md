@@ -117,7 +117,9 @@ val voice = audioFilters {
 - `deinterlace(perField = true)` makes a picture of each field, so 25 frames a second become 50 smoother ones.
   `onlyInterlaced = true` leaves the frames alone that the source does not mark as interlaced.
 - A typed step escapes its values. In a text of your own, `escapeFilterValue(value)` does that for a value with a
-  `:`, a `,` or a quote in it.
+  `:`, a `,` or a quote in it. Do not put quotes around the result.
+- The colour of `pad`, `drawBox`, `rotate` and `fade` has letters, digits, `#`, `@` and `.` only. Another text throws
+  `IllegalArgumentException`.
 
 The rest of this page uses text, because it says more about FFmpeg.
 

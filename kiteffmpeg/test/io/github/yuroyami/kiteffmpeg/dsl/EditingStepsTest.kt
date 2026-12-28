@@ -41,7 +41,7 @@ class EditingStepsTest {
                 "trim=start=1000000us:end=2500000us",
                 "trim=start=5us",
                 "trim=end=5us",
-                "setpts='if(eq(N,0),0,PTS)'",
+                "setpts=if(eq(N\\,0)\\,0\\,PTS)",
                 "setpts=PTS/2.0",
                 "gblur=sigma=3.0",
                 "gblur=sigma=3.0:sigmaV=0.0",

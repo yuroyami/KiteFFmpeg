@@ -71,39 +71,39 @@ class KdGoldensTest {
             "volume=0.5," +
                 "atempo=1.5," +
                 "aresample=48000," +
-                "pan='stereo|c0=FL+0.7*FC|c1=FR+0.7*FC'," +
+                "pan=stereo|c0\\\\=FL+0.7*FC|c1\\\\=FR+0.7*FC," +
                 "aformat=sample_fmts=fltp:sample_rates=48000," +
                 "loudnorm=I=-24.0:TP=-2.0:LRA=7.0",
             chain.compile(),
         )
     }
 
+    /** What FFmpeg reads out of these texts is in `FilterValueContractTest`. */
     @Test
-    fun escapingQuotesExactlyTheStructuralAlphabet() {
+    fun aPlainValueKeepsItsTextAndAnotherIsEscapedForBothReaders() {
         assertEquals("plain", escapeFilterValue("plain"))
         assertEquals("0x11FF22", escapeFilterValue("0x11FF22"))
-        assertEquals("'red:blue'", escapeFilterValue("red:blue"))
-        assertEquals("'a,b'", escapeFilterValue("a,b"))
-        assertEquals("'a\\'b'", escapeFilterValue("a'b"))
-        assertEquals("'a\\\\b'", escapeFilterValue("a\\b"))
-        assertEquals("'two words'", escapeFilterValue("two words"))
+        assertEquals("two words", escapeFilterValue("two words"))
+        assertEquals("""red\\:blue""", escapeFilterValue("red:blue"))
+        assertEquals("""a\,b""", escapeFilterValue("a,b"))
+        assertEquals("""a\\\'b""", escapeFilterValue("a'b"))
+        assertEquals("""a\\\\b""", escapeFilterValue("a\\b"))
+        assertEquals("""\\ a\\\ """, escapeFilterValue(" a "))
+        assertEquals("aformat=sample_fmts=fltp", AudioFormat(sampleFormat = SampleFormat.FltP).compile())
+        assertEquals("""aformat=sample_fmts=fltp\,volume\\=0""", AudioFormat(sampleFormat = SampleFormat("fltp,volume=0")).compile())
     }
 
     @Test
-    fun aSampleFormatCannotAppendAnExtraFilter() {
-        // `sample_fmts=$it` was interpolated raw, one line above a neighbour that escaped,
-        // so a value carrying a comma closed the aformat step and opened a filter of its own.
-        assertEquals(
-            "aformat=sample_fmts='fltp,volume=0'",
-            AudioFormat(sampleFormat = SampleFormat("fltp,volume=0")).compile(),
-        )
-        assertEquals(
-            "aformat=sample_fmts='a:b'",
-            AudioFormat(sampleFormat = SampleFormat("a:b")).compile(),
-        )
-        // The ordinary value is unchanged, which is why the golden above did not have to move:
-        // escapeFilterValue quotes only values that carry a structural character.
-        assertEquals("aformat=sample_fmts=fltp", AudioFormat(sampleFormat = SampleFormat.FltP).compile())
+    fun aColourWithOtherCharactersThanAColourHasIsRefused() {
+        for (color in listOf("blac'k,curves=plot=x", "red:blue", "red ", "a\\b", "a=b", "")) {
+            assertFailsWith<IllegalArgumentException> { Pad(4, 4, color = color) }
+            assertFailsWith<IllegalArgumentException> { DrawBox(0, 0, 4, 4, color = color) }
+            assertFailsWith<IllegalArgumentException> { Rotate(1.0, fillColor = color) }
+            assertFailsWith<IllegalArgumentException> { Fade(FadeDirection.In, 1L, color = color) }
+        }
+        for (color in listOf("LightGoldenRodYellow", "0x11FF22CC", "#11ff22@0.5", "white@0x80")) {
+            assertEquals("pad=4:4:(ow-iw)/2:(oh-ih)/2:$color", Pad(4, 4, color = color).compile())
+        }
     }
 
     @Test
