@@ -1,5 +1,7 @@
 # The calls of kiteffmpeg for Java source: builders with plain names, a blocking call and a CompletableFuture (#558).
 # Kotlin code needs none of it.
+# The sources are in src, not in an alias of both platforms: the toolchain writes no POM for a module with an alias that names
+# all of its platforms.
 product:
   type: kmp/lib
   platforms: [ jvm, android ]
@@ -10,9 +12,6 @@ description: >-
 
 apply:
   - ../library.module-template.yaml
-
-aliases:
-  - jvmAndAndroid: [ jvm, android ]
 
 dependencies:
   - //kiteffmpeg: exported

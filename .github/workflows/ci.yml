@@ -951,6 +951,8 @@ jobs:
           ANDROID_NDK_HOME="$(bash .github/scripts/pinned-ndk.sh)"; export ANDROID_NDK_HOME
           scripts/check-test-skips.sh android bash .github/scripts/retry-on-429.sh ./kotlin test -m kiteffmpeg -m kiteffmpeg-android-check -p android
           bash .github/scripts/retry-on-429.sh ./kotlin build -m kiteffmpeg-java -m kiteffmpeg-command -p android
+          # The toolchain can compile a module and still refuse to write its POM, which only a publish showed.
+          bash .github/scripts/retry-on-429.sh ./kotlin task ':kiteffmpeg-java:prepareMavenPublishables'
       - name: Upload build reports
         if: failure()
         uses: actions/upload-artifact@v7

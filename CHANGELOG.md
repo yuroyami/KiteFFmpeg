@@ -6,31 +6,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 **Versioning policy:** KiteFFmpeg is pre-1.0. During 0.x, minor versions may contain breaking API changes; they are called out here when they happen. From 1.0 on, breaking changes only land in major versions.
 
-## [Unreleased]
-
-### Fixed
-
-- The subtitles of a film keep their times in a file of their own, such as an `.srt`. The output started at the first line, so all of
-  them came too early by as long as the film runs before it. The same happened to an `.srt` that became a `.vtt`, and to the lines of
-  an app that writes them with `addPacketStream`. `atMicros` moves such a file now, and a line that it moves before the start of a
-  film no longer holds the film back in Matroska.
-- A picture of an encrypted MP4 that is read without its key is refused, also where the headers of its slices are clear, as most
-  services write them. The decoder took such a picture and gave noise, for HEVC without a mark, so `extractFrame` answered it as a
-  thumbnail. A file whose bytes were decrypted in place, and that still lists them as encrypted, is refused too.
-- The clear start of an encrypted film decodes to its last picture without the key. The decoder still held some pictures when the
-  first encrypted packet came, and they were lost with the refusal. `extractFrame` failed for them, and so did a transcode that ends
-  where the clear part does. 0.9.0 gave both.
-- A copy from a pipe keeps a sound that begins in the first seven seconds, but behind the first 5 MB, which is all that the open
-  reads. `Remuxer` left it out, and `Transcoder` refused it with `audioCopy`. Where a sound begins later than that, the reason names
-  the `DemuxOptions` that read further.
-- A cut that starts under a subtitle shows it from the first picture on. The subtitle kept its own time, so the whole output began
-  with it: up to some seconds with nothing on the screen, for the subtitles of television, of a Blu-ray and of a DVD, and for those
-  of an MP4 that become SubRip in Matroska. In a join it showed over the end of the clip before. The data of a transport stream, such
-  as the title of a song, did the same.
-- A cut of an MP4 whose sound has a gap starts and ends with its pictures. The file counts the gap to the sound before it, so a cut
-  inside the gap started with nothing on the screen for as long as the gap had lasted, one that ended inside it held its last picture
-  for the rest of the gap, and a join did both between its clips. A cut of sound alone is as long as was asked for there.
-
 ## [0.10.0] - 2026-12-28
 
 ### Added
@@ -153,6 +128,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The subtitles of a film keep their times in a file of their own, such as an `.srt`. The output started at the first line, so all of
+  them came too early by as long as the film runs before it. The same happened to an `.srt` that became a `.vtt`, and to the lines of
+  an app that writes them with `addPacketStream`. `atMicros` moves such a file now, and a line that it moves before the start of a
+  film no longer holds the film back in Matroska.
+- A picture of an encrypted MP4 that is read without its key is refused, also where the headers of its slices are clear, as most
+  services write them. The decoder took such a picture and gave noise, for HEVC without a mark, so `extractFrame` answered it as a
+  thumbnail. A file whose bytes were decrypted in place, and that still lists them as encrypted, is refused too.
+- The clear start of an encrypted film decodes to its last picture without the key. The decoder still held some pictures when the
+  first encrypted packet came, and they were lost with the refusal. `extractFrame` failed for them, and so did a transcode that ends
+  where the clear part does. 0.9.0 gave both.
+- A copy from a pipe keeps a sound that begins in the first seven seconds, but behind the first 5 MB, which is all that the open
+  reads. `Remuxer` left it out, and `Transcoder` refused it with `audioCopy`. Where a sound begins later than that, the reason names
+  the `DemuxOptions` that read further.
+- A cut that starts under a subtitle shows it from the first picture on. The subtitle kept its own time, so the whole output began
+  with it: up to some seconds with nothing on the screen, for the subtitles of television, of a Blu-ray and of a DVD, and for those
+  of an MP4 that become SubRip in Matroska. In a join it showed over the end of the clip before. The data of a transport stream, such
+  as the title of a song, did the same.
+- A cut of an MP4 whose sound has a gap starts and ends with its pictures. The file counts the gap to the sound before it, so a cut
+  inside the gap started with nothing on the screen for as long as the gap had lasted, one that ended inside it held its last picture
+  for the rest of the gap, and a join did both between its clips. A cut of sound alone is as long as was asked for there.
 - A cut of HLS with fMP4 segments, or of a fragmented MP4 that comes through a pipe, keeps its sound to the end. Such a piece can hold
   all its pictures and then its sound. The read stopped among the pictures, so the sound of the last piece was missing, up to some
   seconds. A transcode and a join of such parts lost it too, and 0.9.0 has the same fault.
