@@ -139,9 +139,9 @@ Remuxer.remux(MediaInput.path("input.mp4", options), MediaOutput.path("copy.mkv"
 - `maxPicturePixels` holds the most pixels of one picture, width times height. A few bytes of a file can claim any size, and
   the memory goes by the claim. A larger picture fails with `FFmpegError.PictureTooLarge`, whose `width`, `height` and
   `maxPixels` name the size and the limit. Without it a still picture has at most 16384 x 12288 pixels, one of an H.264 film
-  8192 x 4352, one of any other film 16384 x 8704, and a picture of a subtitle 8192 x 4320. The limit is for one picture: a
-  film keeps up to 16 of them and more at once, and the open decodes some too. An app that opens files from strangers on a
-  phone can set `3840 * 2160`.
+  8192 x 4352, one of any other film 16384 x 8704, and the images of one subtitle together 8192 x 4320. The limit is for one
+  picture: a film keeps up to 16 of them and more at once, and the open decodes some too. An app that opens files from
+  strangers on a phone can set `3840 * 2160`.
 
 ### An encrypted MP4
 

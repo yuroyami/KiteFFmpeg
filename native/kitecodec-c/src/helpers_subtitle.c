@@ -134,6 +134,21 @@ KC_API int ffkmp_subtitle_decoder_open3(AVFormatContext *ctx, int stream_index, 
     return 0;
 }
 
+/* 0, or KC_PICTURE_TOO_LARGE when the images of sub have more pixels together than the limit of c. The XSUB decoder checks
+   no size, and the DVB one checks each of up to 256 images on its own. */
+static int images_fit_(const AVCodecContext *c, const AVSubtitle *sub) {
+    int64_t pixels = 0;
+    int width = 0;
+    for (unsigned i = 0; i < sub->num_rects; i++) {
+        const AVSubtitleRect *r = sub->rects[i];
+        if (r->w <= 0 || r->h <= 0) continue;
+        pixels += (int64_t)r->w * r->h;
+        width = FFMAX(width, r->w);
+    }
+    /* The size of all images below each other. */
+    return pixels > c->max_pixels ? kc_refuse_size(width, (int)FFMIN((pixels + width - 1) / width, INT_MAX), c->max_pixels) : 0;
+}
+
 KC_API int ffkmp_subtitle_decode(AVCodecContext *c, const AVPacket *p, AVSubtitle **out) {
     KC_C_LOCALE;
     if (!out) return AVERROR(EINVAL);
@@ -145,6 +160,7 @@ KC_API int ffkmp_subtitle_decode(AVCodecContext *c, const AVPacket *p, AVSubtitl
     int rc = decode_one_(c, sub, &got, p);
     /* The PGS decoder goes on after a refused size and shows nothing, so its answer does not tell. */
     if (rc != AVERROR(ENOMEM) && kc_took_refused_size(c)) rc = KC_PICTURE_TOO_LARGE;
+    if (rc >= 0 && got) rc = FFMIN(rc, images_fit_(c, sub));
     if (rc < 0 || !got) {
         avsubtitle_free(sub);
         av_free(sub);

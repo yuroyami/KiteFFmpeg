@@ -920,7 +920,9 @@ KC_API int ffkmp_subtitle_decoder_open3(kc_fmt_ctx *ctx, int stream_index, int r
  * *out is NULL when the packet completed no subtitle, which is not an error. A NULL p is the drain,
  * since 3.19: *out is then what the decoder still holds at the end of the stream, which only a
  * decoder that delays its output, such as CEA-608 closed captions, can hold, and the decoder needs
- * ffkmp_codecctx_flush before it decodes again. A NULL c or out is refused with AVERROR(EINVAL). */
+ * ffkmp_codecctx_flush before it decodes again. A NULL c or out is refused with AVERROR(EINVAL).
+ * The limit of the decoder is for all images of one subtitle together. Above it the answer is
+ * KC_PICTURE_TOO_LARGE, and the size it names is that of the images below each other. */
 KC_API int ffkmp_subtitle_decode(kc_codec_ctx *c, const kc_packet *p, kc_subtitle **out);
 
 /* Closed captions inside a video stream (#179): FFmpeg's eia_608 decoder over the cc_data a video

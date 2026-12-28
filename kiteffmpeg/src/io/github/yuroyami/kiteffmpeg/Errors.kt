@@ -147,7 +147,8 @@ public sealed class FFmpegError(public val code: Int, public val message: String
      * A picture has more pixels than the limit of its decoder, which
      * [io.github.yuroyami.kiteffmpeg.dsl.DemuxOptions.maxPicturePixels] sets, and it was not decoded. The size is what the
      * file claims, and a few bytes can claim a large one. A decoder that adds its own margin can name a slightly larger
-     * size. [code] is KiteFFmpeg's own fixed number, the same on every platform, and not an `AVERROR_*` value.
+     * size. The images of one subtitle count together, and the size is then that of all of them below each other.
+     * [code] is KiteFFmpeg's own fixed number, the same on every platform, and not an `AVERROR_*` value.
      */
     public class PictureTooLarge(
         code: Int,

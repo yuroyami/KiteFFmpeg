@@ -219,6 +219,98 @@ static void check_subtitle(unsigned char *room)
     KC_EQ_INT(decode_subtitle(&b, 0), 0);
 }
 
+/* What one packet answers in a decoder of codec, which a stream without a file describes. */
+static int decode_packet(enum AVCodecID id, const unsigned char *data, int size, int max_pixels, int *rects)
+{
+    const unsigned char dvb_page[5] = { 0, 1, 0, 1, 0x10 };
+    AVFormatContext *ctx = avformat_alloc_context();
+    AVStream *st = avformat_new_stream(ctx, NULL);
+    kc_codec_ctx *c = NULL;
+    kc_packet *p = ffkmp_packet_alloc();
+    kc_subtitle *s = NULL;
+    int rc;
+    KC_NOT_NULL(st);
+    st->time_base = (AVRational){ 1, 1000 };
+    st->codecpar->codec_type = AVMEDIA_TYPE_SUBTITLE;
+    st->codecpar->codec_id = id;
+    if (id == AV_CODEC_ID_DVB_SUBTITLE) {
+        st->codecpar->extradata = av_mallocz(sizeof(dvb_page) + AV_INPUT_BUFFER_PADDING_SIZE);
+        memcpy(st->codecpar->extradata, dvb_page, sizeof(dvb_page));
+        st->codecpar->extradata_size = sizeof(dvb_page);
+    }
+    KC_EQ_INT(ffkmp_subtitle_decoder_open3(ctx, 0, 0, NULL, max_pixels, &c), 0);
+    KC_EQ_INT(av_new_packet(p, size), 0);
+    memcpy(p->data, data, (size_t)size);
+    p->pts = 0;
+    rc = ffkmp_subtitle_decode(c, p, &s);
+    if (rc < 0) KC_CHECK(s == NULL);
+    *rects = s ? ffkmp_subtitle_rect_count(s) : 0;
+    ffkmp_subtitle_free(&s);
+    ffkmp_packet_free(p);
+    ffkmp_codecctx_free(c);
+    avformat_free_context(ctx);
+    return rc;
+}
+
+/* One DVB page with n regions of width x height, each filled by its background and with one tiny object. */
+static int make_dvb(unsigned char *out, int n, int width, int height)
+{
+    const unsigned char object[15] = { 0, 7, 0x10, 0, 8, 0, 0, 0x12, 1, 1, 1, 1, 0, 0, 0xf0 };
+    unsigned char *p = out;
+    *p++ = 0x0f; *p++ = 0x10; p = put16(put16(p, 1), 2 + 6 * n);
+    *p++ = 10; *p++ = 0x18;
+    for (int i = 0; i < n; i++) { *p++ = (unsigned char)i; *p++ = 0xff; p = put16(put16(p, 0), 0); }
+    for (int i = 0; i < n; i++) {
+        *p++ = 0x0f; *p++ = 0x11; p = put16(put16(p, 1), 16);
+        *p++ = (unsigned char)i; *p++ = 0x1f;
+        p = put16(put16(p, width), height);
+        *p++ = 0x6f; *p++ = 0; *p++ = 1; *p++ = 0x13;
+        p = put16(put16(put16(p, 7), 0), 0);
+    }
+    *p++ = 0x0f; *p++ = 0x13; p = put16(put16(p, 1), (int)sizeof(object));
+    memcpy(p, object, sizeof(object));
+    p += sizeof(object);
+    *p++ = 0x0f; *p++ = 0x80; p = put16(put16(p, 1), 0);
+    return (int)(p - out);
+}
+
+/* An XSUB packet: its times, the size, the places and the colours, and lines that are empty. */
+static int make_xsub(unsigned char *out, int width, int height)
+{
+    const int size = 27 + 14 + 12 + 2 * height + 16;
+    const int fields[7] = { width, height, 0, 0, width - 1, height - 1, 0 };
+    memset(out, 0, (size_t)size);
+    memcpy(out, "[00:00:00.000-00:00:01.000]", 27);
+    for (int i = 0; i < 7; i++) { out[27 + 2 * i] = (unsigned char)fields[i]; out[28 + 2 * i] = (unsigned char)(fields[i] >> 8); }
+    return size;
+}
+
+/* These decoders check no size, or the size of one image where a page has 256. */
+static void check_all_images(unsigned char *room)
+{
+    int rects, size;
+    if (avcodec_find_decoder(AV_CODEC_ID_DVB_SUBTITLE)) {
+        kc_case("the images of one DVB page count together");
+        size = make_dvb(room, 28, 1280, 1000);
+        KC_EQ_INT(decode_packet(AV_CODEC_ID_DVB_SUBTITLE, room, size, 0, &rects), KC_PICTURE_TOO_LARGE);
+        KC_EQ_STR(ffkmp_strerror(KC_PICTURE_TOO_LARGE), "The picture has 1280 x 28000 pixels, and the limit is 35389440 pixels");
+        KC_EQ_INT(decode_packet(AV_CODEC_ID_DVB_SUBTITLE, room, size, 40000000, &rects), 0);
+        KC_EQ_INT(rects, 28);
+        size = make_dvb(room, 27, 1280, 1000);
+        KC_EQ_INT(decode_packet(AV_CODEC_ID_DVB_SUBTITLE, room, size, 0, &rects), 0);
+        KC_EQ_INT(rects, 27);
+    }
+    if (avcodec_find_decoder(AV_CODEC_ID_XSUB)) {
+        kc_case("an XSUB image above the limit is refused");
+        size = make_xsub(room, 65535, 3900);
+        KC_EQ_INT(decode_packet(AV_CODEC_ID_XSUB, room, size, 0, &rects), KC_PICTURE_TOO_LARGE);
+        KC_EQ_STR(ffkmp_strerror(KC_PICTURE_TOO_LARGE), "The picture has 65535 x 3900 pixels, and the limit is 35389440 pixels");
+        size = make_xsub(room, 640, 480);
+        KC_EQ_INT(decode_packet(AV_CODEC_ID_XSUB, room, size, 0, &rects), 0);
+        KC_EQ_INT(rects, 1);
+    }
+}
+
 static void check_defaults(void)
 {
     const kc_codec *codec = ffkmp_find_decoder_by_id(AV_CODEC_ID_H264);
@@ -285,6 +377,7 @@ int main(void)
     check_picture("PNG", make_png, room, 3);
     check_header_size(room);
     check_subtitle(room);
+    check_all_images(room);
     free(room);
     return kc_suite_end();
 }
