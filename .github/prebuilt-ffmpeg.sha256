@@ -1,18 +1,18 @@
-# The SHA-256 of every prebuilt FFmpeg zip of the release ffmpeg-n9.1-r7 (#188).
+# The SHA-256 of every prebuilt FFmpeg zip of the release ffmpeg-n9.1-r8 (#188).
 # Every workflow checks a fetched zip against this file, never against the release's own
 # .sha256, which a rerun of release-binaries.yml could replace together with the zip.
 # Raising FFMPEG_ASSET_TAG means writing the new release's digests here in the same commit.
-release: ffmpeg-n9.1-r7
-db3ee89df3f471a5939f21c6a7cdfc576402c892aec548645581626b98539c52  ffmpeg-n9.1-lgpl-android-arm32.zip
-f1d5c8a2755cb2ce4fa9efb91ae698cf587d809947be62800225fd8ef2aecb10  ffmpeg-n9.1-lgpl-android-arm64.zip
-63fdfd7c94edc10ecaf452e45160f35d3cb3fb850c22c96e04bb64734ba89070  ffmpeg-n9.1-lgpl-android-x64.zip
-b301c166ae0d73fca7688759859b114463ae3194fd3da2e9270107181182ac04  ffmpeg-n9.1-lgpl-ios-arm64.zip
-0573c9170d7b9761caf1e0f948fe92be4a28128e29622dc1a551388fcd878c39  ffmpeg-n9.1-lgpl-ios-simulator-arm64.zip
-e5704a97d988c60492682a489e79b461ea8f865136cd777bfe6c926c1bd2dac5  ffmpeg-n9.1-lgpl-ios-x64.zip
-1ff18081f8d00e3b4734bf106aeb9cc3f63ddf4062486cd3a43c9a200ebc56bf  ffmpeg-n9.1-lgpl-linux-arm64.zip
-dc4cc8c0c77c77939063808e6c9d5f9ebbde31cfc0fa9e589ba5ab01d1040a7d  ffmpeg-n9.1-lgpl-linux-x64.zip
-7bd070927d3aabfe3b60bb4529c61e2c874ebef6b1016cec261869db020c5383  ffmpeg-n9.1-lgpl-macos-arm64.zip
-6d7462a5d2ea6eaa61cc84cc241c79543a3a406ea8edb3f93d538e0b14f827bf  ffmpeg-n9.1-lgpl-macos-x64.zip
-bd8ab3e5320cac9ea111385ac7ede4b8f4a06b7c1e0f24c94dffb082606b1388  ffmpeg-n9.1-lgpl-mingw-x64.zip
-0da8f51313d6385c446a6f50c47700ab87eacba2145881bfbd50d01099195f74  ffmpeg-n9.1-lgpl-tvos-arm64.zip
-15e6a07f31312182c670cbed4bc3d913e2afd8b057f428c8984128525a56de9f  ffmpeg-n9.1-lgpl-tvos-simulator-arm64.zip
+release: ffmpeg-n9.1-r8
+726ebb55e275bc083e12a2c8d1e86683f48ca25ced04ddbab90d3ec6802043ab  ffmpeg-n9.1-lgpl-android-arm32.zip
+6a8a15cb97fd6f75bf902569e3ab7ce381a77f96eb50ac8150a13c43ea0a93ee  ffmpeg-n9.1-lgpl-android-arm64.zip
+736f74956c53fe5859368b11c1f60ff906c5bf5b4d5450c66cb1c63797421a91  ffmpeg-n9.1-lgpl-android-x64.zip
+e26f9da4b441b35c525accccb9f141871163c1b81b20fa7df4341e7311a11ddb  ffmpeg-n9.1-lgpl-ios-arm64.zip
+224780a6f368fe71cb3d184979b7869ae9983e20156bbbecddcf3c7c3a82ec77  ffmpeg-n9.1-lgpl-ios-simulator-arm64.zip
+808925e75f214d59f38cbf8457a4df15aa1b0d6c8b5c026cedb3752096e54def  ffmpeg-n9.1-lgpl-ios-x64.zip
+c2593596a347047d3e385680d40b63bfc9dd8cd7735988dc17eb0903460c4d22  ffmpeg-n9.1-lgpl-linux-arm64.zip
+8f777aae2256cd145dc0efde1005e8aff3477909f9c83fa4d09994c6c4f3d3a0  ffmpeg-n9.1-lgpl-linux-x64.zip
+995bb1840e29c3ae3c9e26955ddbaa5b4bc729492c197ab7ce21313ca284fa99  ffmpeg-n9.1-lgpl-macos-arm64.zip
+c3eb77e81b69f9485651758b8e3ce078dbb3642808de9b338227a6607fad570a  ffmpeg-n9.1-lgpl-macos-x64.zip
+986952a6b11170d1cabcd9800d549dcecec56e49649f9c9fe93330ae4602f620  ffmpeg-n9.1-lgpl-mingw-x64.zip
+b10cb5118dfcd7f3e62f8757e718d89e8981c6770fe9078ae411c88e260252fc  ffmpeg-n9.1-lgpl-tvos-arm64.zip
+c3186e4742de181b5f28506c4b9b81fd12d5971d837a829ffa1696b7cf4bc40b  ffmpeg-n9.1-lgpl-tvos-simulator-arm64.zip
