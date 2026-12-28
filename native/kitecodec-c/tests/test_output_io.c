@@ -1769,20 +1769,25 @@ static void case_long_chapters_keep_their_times(int is_late)
         if (is_late && ways[way].option && !strcmp(ways[way].option, "movflags")) continue;
         for (book = 0; book < sizeof(books) / sizeof(books[0]); book++) {
             const int chapters = books[book].chapters, *times = books[book].times;
+            const int pause = times[0] > 0; /* A chapter without a name comes in front of the first one that starts late. */
             const int settles = write_book(ways[way].format, ways[way].option, ways[way].value, times, chapters, is_late);
             AVFormatContext *in = NULL;
             int i;
             kc_detail("%s %s, book %d", ways[way].format, ways[way].value ? ways[way].value : "", (int)book);
             KC_EQ_INT(avformat_open_input(&in, OUTPUT_PATH, NULL, NULL), 0);
-            KC_EQ_INT((int)in->nb_chapters, chapters);
+            KC_EQ_INT((int)in->nb_chapters, chapters + pause);
+            if (pause) {
+                int64_t id, start, end;
+                KC_EQ_INT(ffkmp_fmt_chapter_get(in, 0, &id, &start, &end), AVERROR(ENOENT));
+                KC_EQ_INT(ffkmp_fmt_chapter_get(in, 1, &id, &start, &end), 0);
+                KC_EQ_I64(start, times[0] * 1000000LL);
+            }
             for (i = 0; i < chapters; i++) {
-                const AVChapter *chapter = in->chapters[i];
+                const AVChapter *chapter = in->chapters[i + pause];
                 const AVDictionaryEntry *title = av_dict_get(chapter->metadata, "title", NULL, 0);
                 KC_NOT_NULL(title);
                 KC_EQ_INT(title->value[0], 'A' + i);
                 if (settles && books[book].fits_sound) KC_EQ_INT(chapter->time_base.den, ways[way].clock);
-                /* FFmpeg lets the text track start with the film. The one chapter that starts late ended the process. */
-                if (chapters == 1) continue;
                 KC_EQ_I64(av_rescale_q(chapter->start, chapter->time_base, (AVRational){ 1, 100 }), times[i] * 100LL);
                 KC_EQ_I64(av_rescale_q(chapter->end, chapter->time_base, (AVRational){ 1, 100 }), times[i + 1] * 100LL);
             }

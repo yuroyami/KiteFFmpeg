@@ -333,11 +333,19 @@ KC_API void ffkmp_dict_free(AVDictionary **dict) {
 KC_API int ffkmp_fmt_chapter_count(const AVFormatContext *ctx) {
     return ctx ? (int)ctx->nb_chapters : AVERROR(EINVAL);
 }
+/* Whether the first chapter of a MOV only holds the time in front of the others, as kc_mov_lead_chapters writes one. */
+static int kc_is_chapter_pause(const AVFormatContext *ctx) {
+    if (ctx->nb_chapters < 2 || !ctx->iformat || !av_match_name("mov", ctx->iformat->name)) return 0;
+    const AVChapter *first = ctx->chapters[0], *next = ctx->chapters[1];
+    const AVDictionaryEntry *title = av_dict_get(first->metadata, "title", NULL, 0);
+    return title && !title->value[0] && av_compare_ts(first->end, first->time_base, next->start, next->time_base) == 0;
+}
 KC_API int ffkmp_fmt_chapter_get(const AVFormatContext *ctx, int index,
                                  int64_t *out_id, int64_t *out_start_us, int64_t *out_end_us) {
     if (!ctx || index < 0 || (unsigned)index >= ctx->nb_chapters) return AVERROR(EINVAL);
     if (!out_id || !out_start_us || !out_end_us) return AVERROR(EINVAL);
     const AVChapter *ch = ctx->chapters[index];
+    if (index == 0 && kc_is_chapter_pause(ctx)) return AVERROR(ENOENT);
     *out_id = ch->id;
     *out_start_us = av_rescale_q(ch->start, ch->time_base, AV_TIME_BASE_Q);
     *out_end_us = av_rescale_q(ch->end, ch->time_base, AV_TIME_BASE_Q);
@@ -1863,6 +1871,19 @@ static void kc_mux_sort_chapters(AVFormatContext *ctx) {
     }
 }
 
+/* The chapters of a MOV are the samples of a text track, and FFmpeg starts the first one with the film (movenc.c). One without a text in
+   front of it lets it keep its time. */
+static int kc_mov_lead_chapters(AVFormatContext *ctx) {
+    if (!ctx->nb_chapters || !ctx->oformat || !av_match_name(ctx->oformat->name, "mov,mp4,ipod")) return 0;
+    const int64_t start = av_rescale_q(ctx->chapters[0]->start, ctx->chapters[0]->time_base, AV_TIME_BASE_Q);
+    /* Another player shows this one as a chapter without a name, which costs more than a start that is a few pictures early, as after a cut. */
+    if (start < AV_TIME_BASE / 2) return 0;
+    const char *const key = "title", *const value = "";
+    const int rc = ffkmp_fmt_add_chapter(ctx, 0, 0, start, &key, &value, 1);
+    if (rc >= 0) kc_mux_sort_chapters(ctx);
+    return rc;
+}
+
 KC_API int ffkmp_fmt_write_header(AVFormatContext *ctx) {
     KC_C_LOCALE;
     int rc;
@@ -1870,6 +1891,7 @@ KC_API int ffkmp_fmt_write_header(AVFormatContext *ctx) {
     if ((rc = kc_mux_refuse_lost(ctx)) < 0) return rc;
     ctx->start_time = AV_NOPTS_VALUE; /* For kc_mov_check_time. */
     kc_mux_sort_chapters(ctx);
+    if ((rc = kc_mov_lead_chapters(ctx)) < 0) return rc;
     kc_mux_settle_codec_tags(ctx);
     kc_mux_settle_avi_rate(ctx);
     kc_mux_settle_block_sizes(ctx);
@@ -2842,9 +2864,10 @@ KC_API int ffkmp_fmt_write_trailer(AVFormatContext *ctx) {
     if (!ctx) return AVERROR(EINVAL);
     const int waited = kc_hls_end_waits(ctx), text = kc_mov_finish_text(ctx), flushed = kc_mux_drop_empty_playlists(ctx);
     kc_mux_sort_chapters(ctx);
+    const int led = kc_mov_lead_chapters(ctx);
     kc_mov_settle_clock(ctx, 1);
     const int rc = av_write_trailer(ctx);
-    return waited < 0 ? waited : text < 0 ? text : flushed < 0 ? flushed : rc >= 0 && kc_mux_has_only_damage(ctx) ? AVERROR_INVALIDDATA : rc;
+    return waited < 0 ? waited : text < 0 ? text : led < 0 ? led : flushed < 0 ? flushed : rc >= 0 && kc_mux_has_only_damage(ctx) ? AVERROR_INVALIDDATA : rc;
 }
 KC_API int ffkmp_oformat_dts_step(const AVFormatContext *c) {
     if (!c || !c->oformat || (c->oformat->flags & AVFMT_NOTIMESTAMPS)) return -1;

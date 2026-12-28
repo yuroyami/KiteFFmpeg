@@ -1390,6 +1390,8 @@ KC_API void *ffkmp_fmt_output_files_opaque(kc_fmt_ctx *ctx);
 
 /* The chapter table. count answers AVERROR(EINVAL) on NULL; get writes the chapter's id
  * and its bounds rescaled to microseconds, refusing NULL outputs and out-of-range indices.
+ * get answers AVERROR(ENOENT) for the first chapter of a MOV that has no title and only fills the time
+ * in front of the second one. The caller leaves it out.
  * The metadata accessor returns a borrowed dictionary owned by the context (NULL on any bad
  * argument), for the standing ffkmp_dict_get iteration; the caller frees nothing.
  */

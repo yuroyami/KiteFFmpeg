@@ -418,6 +418,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A decode of an encrypted MP4 without its key says that the key is missing, and a copy with a key takes a recording whose last picture was
   cut off. Both ended with `FFmpegError.PermissionDenied`, "Operation not permitted", and so could a read behind a seek.
 - A copy that fails because the times of a stream are out of order names the stream and the times. It said `Invalid argument` alone.
+- A first chapter that starts later than the film keeps its start in MP4, M4A and MOV. It started with the film.
+- A first chapter that starts half a second or more after the film keeps its start in MP4, M4A and MOV. It started with the film.
+- A copy of a song with its cover into a fragmented MP4, or into another one whose index goes out first, names the cover in `onStreamLeftOut`.
+  The picture was lost and nothing said so.
 
 ### Security
 

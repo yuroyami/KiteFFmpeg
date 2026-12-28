@@ -57,6 +57,31 @@ internal class LateChaptersContractTest : ContractFiles() {
         }
     }
 
+    /** The chapters of an MP4 are the samples of a track, and FFmpeg starts the first one with the film. */
+    @Test
+    fun aFirstChapterThatStartsLateKeepsItsTime() {
+        val late = listOf(chapter(1, 1, 3), chapter(2, 3, 4))
+        for (way in listOf(Way("mp4", CodecId.Flac), Way("m4a", CodecId.Alac), Way("mov", CodecId.Alac), Way("mkv", CodecId.Flac))) for (isLate in listOf(false, true)) {
+            val file = contractOutput(way.extension)
+            val sink = MediaSink.open(file)
+            if (!isLate) sink.setChapters(late)
+            record(sink, way.codec) { if (isLate) it.setChapters(late) }
+            assertHolds(late, file, "${way.extension}, behind the header: $isLate")
+            val copy = contractOutput("mp4").also { runBlocking { Remuxer.remux(file, it) } }
+            assertHolds(late, copy, "a copy of the ${way.extension}")
+        }
+    }
+
+    /** A cut often starts a few pictures before its first chapter. An unnamed chapter in every other player would cost more than that. */
+    @Test
+    fun aFirstChapterThatIsLateByAFewPicturesStartsWithTheFilm() {
+        val file = contractOutput("mp4")
+        val sink = MediaSink.open(file)
+        sink.setChapters(listOf(chapter(1, 0, 3).copy(startMicros = 80_000L), chapter(2, 3, 4)))
+        record(sink, CodecId.Flac) {}
+        assertHolds(listOf(chapter(1, 0, 3), chapter(2, 3, 4)), file, "80 ms late")
+    }
+
     /** A recorder can learn of an early chapter last. Matroska then read back the last one alone, and an MP4 gave each a wrong time. */
     @Test
     fun chaptersComeOutInTheOrderOfTheirTimes() {
