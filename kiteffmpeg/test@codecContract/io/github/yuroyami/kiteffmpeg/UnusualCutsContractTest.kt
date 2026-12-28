@@ -75,4 +75,20 @@ class UnusualCutsContractTest : ContractFiles() {
         assertTrue(length in 7_900_000L..8_100_000L, "$length us")
         assertEquals(listOf(MediaType.Data), told.map { it.stream.type })
     }
+
+    /** An app that seeks and feeds the packets itself. */
+    @Test
+    fun aFlacFileFromTheMiddleOfAnotherStatesItsOwnLength() {
+        val input = generated("flac", "-f", "lavfi", "-i", "sine=440:r=48000:d=20")
+        val output = contractOutput("flac")
+        MediaSource.open(input).use { source ->
+            runBlocking { source.seekMicros(12_000_000L) }
+            MediaSink.open(output).use { sink ->
+                val copy = sink.addCopyStream(source, source.streams.single())
+                source.openPacketReader(source.streams).use { reader -> while (true) (reader.read() ?: break).use(copy::write) }
+            }
+        }
+        val length = MediaSource.open(output).use { checkNotNull(it.durationMicros) }
+        assertTrue(length in 7_800_000L..8_400_000L, "$length us")
+    }
 }

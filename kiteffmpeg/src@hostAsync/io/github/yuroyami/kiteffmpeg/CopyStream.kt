@@ -52,6 +52,8 @@ public actual class CopyStream internal constructor(
     internal val sound: SoundHeaders? = null,
     /** True for a cover that the output holds as a file, so that its packets have nowhere to go. */
     private val isAttached: Boolean = false,
+    /** When the stream starts, on the clock of its source. */
+    private val startMicros: Long = 0L,
 ) {
     private val streamIndex = stream.index
     private var baseTs = FrameInfo.NOPTS
@@ -116,6 +118,8 @@ public actual class CopyStream internal constructor(
     /** True once a packet went in, which every later one follows. */
     private var started = !startsOnKeyframe
 
+    private var isFirst = true
+
     /** Whether packets were left out and no keyframe followed them. */
     internal var lacksKeyframe = false
         private set
@@ -169,6 +173,11 @@ public actual class CopyStream internal constructor(
             }
             started = true
             lacksKeyframe = false
+        }
+        if (isFirst) {
+            isFirst = false
+            // Behind a seek of the caller.
+            if (packet.pts != FrameInfo.NOPTS && rescaleQ(packet.pts, sourceTimeBase, Rational.Microseconds) - startMicros > PART_MICROS) holdsAPart()
         }
         if (leading?.isLeading(packet.pts) == true) return false
         if (untimed == null || !untimed.take(packet, ::deliver)) deliver(packet)
@@ -431,9 +440,10 @@ public actual class CopyStream internal constructor(
         packet.setStreamIndex(streamIndex)
     }
 
-    /** Hands the muxer the headers of all the FLAC frames, behind the last one. Under the mux lock. */
+    /** Hands the muxer the headers of all the FLAC frames once, behind the last one. Under the mux lock. */
     internal fun describeFlac(): Unit = withPacket { packet ->
         val whole = flac?.headers() ?: return@withPacket
+        flac = null
         check0(packet.setHeaders(whole), "the headers of the FLAC file")
         packet.setStreamIndex(streamIndex)
         packet.pts = rescaleQ(endMicros, Rational.Microseconds, stream.timeBase)
@@ -441,6 +451,9 @@ public actual class CopyStream internal constructor(
         sink.writePacket(packet, streamIndex)
     }
 }
+
+/** A first packet this far behind the start of its stream is not the first one of that. */
+private const val PART_MICROS = 100_000L
 
 /** One text subtitle stream converted to another codec: see [MediaSink.addSubtitleConversion]. */
 internal class SubtitleConversion(

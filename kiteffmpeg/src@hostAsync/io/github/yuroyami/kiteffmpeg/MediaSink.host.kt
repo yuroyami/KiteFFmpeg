@@ -619,6 +619,7 @@ public actual class MediaSink internal constructor(
             filters = filters,
             facts = facts,
             isAttached = isAttached,
+            startMicros = stream.startTimeMicros,
             sound = if (before != null) before.sound else facts?.let { SoundHeaders.of(it, soundFormat, options, keepsNewHeaders) },
         ).also { copies += it }
     }
@@ -1363,6 +1364,7 @@ public actual class MediaSink internal constructor(
                 if (failure == null && headerState != HeaderState.Failed) {
                     copies.forEach { copy -> failures.run { copy.finish() } }
                     if (headerState != HeaderState.Failed && (owesHeader || origin.isHolding)) failures.run { settleOrigin() }
+                    if (headerState == HeaderState.Written) copies.forEach { copy -> failures.run { copy.describeFlac() } }
                 }
                 if (headerState == HeaderState.Written) {
                     rc = outcome(waiting { muxer.writeTrailer() })

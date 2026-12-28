@@ -407,6 +407,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A copied cover picture is an attachment in Matroska, as one that is given with `coverPicture` is. It was a track with one picture, and a
   cut of that file began at this picture, at the start, whatever it was asked for.
 - A copy of a film whose pictures have no keyframe names the track in `onStreamLeftOut`. The output had the sound alone, and nothing said so.
+- A FLAC file that a loop with `MediaSink.addCopyStream` writes from behind a seek states the length of what it holds. It stated the length
+  of the source.
 
 ### Security
 
