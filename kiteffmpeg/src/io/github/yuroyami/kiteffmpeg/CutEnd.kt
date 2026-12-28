@@ -36,6 +36,10 @@ internal class CutEnd(
     /** True while a stream has not passed the end, so its decoder can still hold something from before it. */
     val isWaiting: Boolean get() = open.isNotEmpty()
 
+    /** True once sound or pictures of the input were past the end of the cut, so its last picture is still on the screen there. */
+    var isPassed = false
+        private set
+
     /** Notes that the read came to a packet or frame of stream [index] at [micros], in the order of the read. */
     fun note(index: Int, micros: Long) {
         if (index !in waited || micros == Long.MIN_VALUE) return
@@ -50,6 +54,7 @@ internal class CutEnd(
     fun passed(index: Int, micros: Long = Long.MIN_VALUE): Boolean {
         open.remove(index)
         pastEnd++
+        if (index in waited && micros != Long.MIN_VALUE) isPassed = true
         // Twice, because a piece can be longer than those before it.
         val window = maxOf(windowMicros, 2 * behindMicros, if (open.all { it in readTo }) 0L else firstWindowMicros)
         return open.isEmpty() ||

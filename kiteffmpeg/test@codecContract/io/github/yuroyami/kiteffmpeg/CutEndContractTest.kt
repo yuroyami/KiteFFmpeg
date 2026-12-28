@@ -108,6 +108,31 @@ internal class CutEndContractTest {
         assertEquals(125, pictures)
     }
 
+    /** The sound goes on behind the cut, so the last picture is on the screen to its end, also where the input ends soon after. */
+    @Test
+    fun theLastPictureStaysToTheEndOfTheCut() {
+        for (extension in listOf("mkv", "ts", "mp4")) {
+            val film = path(extension)
+            MediaOracle.generate(
+                listOf(
+                    "-f", "lavfi", "-i", "testsrc2=size=64x64:rate=25:duration=5", "-f", "lavfi", "-i", "sine=sample_rate=48000:duration=10",
+                    "-c:v", "mpeg4", "-c:a", "aac",
+                ),
+                film,
+            )
+            for ((start, end) in listOf(7 to 9, 2 to 9)) {
+                val output = path("mp4")
+                runBlocking {
+                    Transcoder.transcode(
+                        input = film, output = output, spec = TranscodeFixtures.videoSpec(Rational(25, 1)), audioSpec = AudioEncoderSpec(CodecId.Aac),
+                        startMicros = start * 1_000_000L, endMicros = end * 1_000_000L,
+                    )
+                }
+                assertEquals((end - start) * 25, TranscodeFixtures.decodedFrameTimes(output).size, "$start to $end s of $extension")
+            }
+        }
+    }
+
     /**
      * [film] again, with its sound stored [lead] ahead of its pictures. The order in which the
      * `ffmpeg` command stores two streams depends on its threads, so this writes each packet itself.

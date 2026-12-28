@@ -219,7 +219,7 @@ private fun tooFarAhead(micros: Long): FFmpegException = FFmpegException(
 /**
  * The end of a cut, for the last frame of a [ConstantFrameRate] (#406): [micros] on the input's own
  * timeline, which no output tick reaches. The frame shows until [next], the first frame from after
- * the cut. When the read stopped before one came, the frame [lasts] to the end.
+ * the cut. When the input goes on there without one, the frame [lasts] to the end.
  */
 internal class RateEnd(val micros: Long, val next: FrameInfo?, val lasts: Boolean)
 

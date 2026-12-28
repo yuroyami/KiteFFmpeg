@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 **Versioning policy:** KiteFFmpeg is pre-1.0. During 0.x, minor versions may contain breaking API changes; they are called out here when they happen. From 1.0 on, breaking changes only land in major versions.
 
+## [Unreleased]
+
+### Fixed
+
+- A transcoded cut shows the last picture to its end where the pictures of a film end before its sound. When the film itself ended
+  within a second or more behind the cut, the pictures stopped early, and a cut behind the last one had sound alone.
+
 ## [0.10.0] - 2026-12-28
 
 ### Added

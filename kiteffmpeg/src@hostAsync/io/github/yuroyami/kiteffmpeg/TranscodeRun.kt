@@ -327,6 +327,9 @@ private class TranscodeRun(
     private var pastEnd: FrameInfo? = null
     private var stoppedAtEnd = false
 
+    /** Whether the input goes on past the end of the cut, so the last picture before it is still on screen there. */
+    private val goesOn: Boolean get() = stoppedAtEnd || cut.isPassed
+
     /** Whether a filter moved the pictures in time, so the end of the cut says nothing of its output. */
     private val filterTimes = FilterTimes()
     private val copyTimes = CopyTimes(source)
@@ -439,7 +442,7 @@ private class TranscodeRun(
     /** Drains the subtitle decoders, the filter graphs and the held video frame, then flushes the encoders. */
     fun finish() {
         outputs.subtitleConversions.values.forEach { it.finish(contentEndMicros()) }
-        if (pastEnd == null) shownAtStart?.showLast(untilEnd = stoppedAtEnd, ::feedVideo)
+        if (pastEnd == null) shownAtStart?.showLast(untilEnd = goesOn, ::feedVideo)
         deviceGraph?.flush(::encodeVideo)
         videoGraph?.flush(::encodeVideo)
         audioGraphs.forEach { (index, graph) -> graph.flush { encodeAudio(index, it) } }
@@ -465,7 +468,7 @@ private class TranscodeRun(
     private fun rateEnd(): RateEnd? =
         if (isCoverFilm) soundEndMicros?.let { RateEnd(source.startTimeMicros + it, next = null, lasts = true) }
         else if (endMicros == Long.MAX_VALUE || filterTimes.moved) null
-        else RateEnd(source.startTimeMicros + endMicros, pastEnd, lasts = stoppedAtEnd)
+        else RateEnd(source.startTimeMicros + endMicros, pastEnd, lasts = goesOn)
 
     /** Notes that the sound of the output reaches [micros] from the start of the content. A cover film goes on as far. */
     private fun noteSound(micros: Long) {
