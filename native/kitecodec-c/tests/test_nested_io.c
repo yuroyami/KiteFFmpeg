@@ -16,8 +16,8 @@
  * Playlist variables (#166) need the patch that substitutes them, so their cases run only against
  * a tree that lists it among the patches it was built with.
  *
- * The playlists of one input keep a limited amount of memory. Those cases too need the patch that sets the
- * limit.
+ * The playlists of one input keep a limited amount of memory, and a playlist defines a limited number of
+ * variables. Those cases too need the patches that set the limits.
  *
  * A segment or an initialization section cut by a byte range reaches the opener's open_range_fn
  * with its range (#282), and every other URL reaches open_fn. The source still reads from byte 0.
@@ -799,6 +799,7 @@ static void case_a_failed_location_fails_that_address(void)
 #define KC_BUFFERS_PATCH "0023-seek-fit-the-buffer-of-a-custom-input-to-its-tracks.patch"
 #define KC_ENCRYPTION_PATCH "0038-mov-free-the-encryption-tables-of-a-moved-input.patch"
 #define KC_MEMORY_PATCH "0060-hls-limit-the-memory-of-the-playlists.patch"
+#define KC_COUNT_PATCH "0061-hls-limit-the-number-of-variables.patch"
 
 /* 1 when the linked FFmpeg's tree lists [patch] among the patches it was built with. */
 static int linked_tree_carries(const char *patch)
@@ -1005,6 +1006,52 @@ static void case_a_playlist_the_specification_refuses_fails_the_open(const faili
     if (f->says) KC_CHECKF(strstr(kc_logged, f->says) != NULL, "the error does not say %s: %s", f->says, kc_logged);
     KC_CHECK(!was_asked(&net, KC_BASE "seg0.wav"));
     KC_EQ_INT(net.closed, net.opened);
+    free(wav);
+}
+
+/* A playlist that defines so many variables, and one segment. */
+static char *make_definitions(int count)
+{
+    size_t size = 256 + (size_t)count * 48, at;
+    char *text = malloc(size);
+    KC_NOT_NULL(text);
+    at = (size_t)snprintf(text, size, KC_MEDIA_HEAD);
+    for (int i = 0; i < count; i++)
+        at += (size_t)snprintf(text + at, size - at, "#EXT-X-DEFINE:NAME=\"v%06d\",VALUE=\"x\"\n", i);
+    snprintf(text + at, size - at, KC_MEDIA_TAIL);
+    return text;
+}
+
+/* Each variable is looked for in the list of all of them, so 100,000 of them held the thread for a minute. */
+static void case_a_playlist_defines_a_limited_number_of_variables(void)
+{
+    static const struct { int count, opens; } tries[] = { { 256, 1 }, { 257, 0 }, { 100000, 0 } };
+    unsigned char *wav = make_wav();
+    resource resources[] = { { KC_BASE "seg0.wav", wav, KC_WAV_BYTES } };
+    for (size_t i = 0; i < sizeof(tries) / sizeof(tries[0]); i++) {
+        network net = { .resources = resources, .count = 1 };
+        kc_io_opener opener = opener_for(&net);
+        char *text = make_definitions(tries[i].count);
+        kc_fmt_ctx *ctx = NULL;
+        cursor top;
+        int rc;
+
+        kc_case("a playlist with %d variables %s", tries[i].count, tries[i].opens ? "opens" : "fails at the limit of 256");
+        kc_logged[0] = 0;
+        av_log_set_callback(capture_errors);
+        rc = open_playlist(&ctx, &top, text, KC_BASE "index.m3u8", NULL, &opener, NULL, NULL);
+        av_log_set_callback(av_log_default_callback);
+        kc_detail("rc=%d logged: %s", rc, kc_logged);
+        if (tries[i].opens) {
+            KC_EQ_INT(rc, 0);
+            ffkmp_fmt_close_input_io(&ctx);
+        } else {
+            KC_EQ_INT(rc, AVERROR_INVALIDDATA);
+            KC_CHECKF(strstr(kc_logged, "More than 256 variables") != NULL, "the error does not name the limit: %s", kc_logged);
+        }
+        KC_EQ_INT(net.closed, net.opened);
+        free(text);
+    }
     free(wav);
 }
 
@@ -2688,7 +2735,8 @@ int main(void)
     case_a_value_is_substituted_once_and_names_keep_their_case();
     for (size_t i = 0; i < sizeof(kc_failing) / sizeof(kc_failing[0]); i++)
         case_a_playlist_the_specification_refuses_fails_the_open(&kc_failing[i]);
-
+    if (linked_tree_carries(KC_COUNT_PATCH)) case_a_playlist_defines_a_limited_number_of_variables();
+    else kc_note("the linked FFmpeg's tree lacks %s, so its case did not run", KC_COUNT_PATCH);
 
     return kc_suite_end();
 }

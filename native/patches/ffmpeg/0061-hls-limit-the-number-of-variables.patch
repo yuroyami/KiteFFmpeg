@@ -1,0 +1,42 @@
+Limit the variables of an HLS playlist to 256.
+
+0011 looks for each new variable of EXT-X-DEFINE in the list of all of them, so the time grew with the square of their number: 20,000
+definitions took 3 s, and a playlist of 5 MB would have taken minutes. Real playlists define a few.
+
+A playlist that defines more than 256 now fails with AVERROR_INVALIDDATA and an error that names the limit. Those that it imports or
+takes from its address count too.
+
+Applied by BuildFFmpegTask before configure, after 0060.
+
+diff --git a/libavformat/hls.c b/libavformat/hls.c
+index a5e0d49c..c3ddd899 100644
+--- a/libavformat/hls.c
++++ b/libavformat/hls.c
+@@ -1090,6 +1090,8 @@ static int test_segment(AVFormatContext *s, const AVInputFormat *in_fmt, struct
+  * import. */
+ 
+ #define MAX_VARIABLE_NAME_LEN 256
++/* Real playlists define a few. Each one is looked for in the list of all of them. */
++#define MAX_VARIABLES 256
+ 
+ struct define_info {
+     char name[MAX_VARIABLE_NAME_LEN];
+@@ -1172,11 +1174,17 @@ static int find_query_parameter(const char *url, const char *name, char **value)
+ static int define_variable(HLSContext *c, AVDictionary **vars, const char *attributes,
+                            const char *url)
+ {
+-    struct define_info *info = av_mallocz(sizeof(*info));
++    struct define_info *info;
+     const char *name, *value;
+     char *decoded = NULL;
+     int ret = AVERROR_INVALIDDATA;
+ 
++    if (av_dict_count(*vars) >= MAX_VARIABLES) {
++        av_log(c->ctx, AV_LOG_ERROR, "More than %d variables are defined, which is the limit, "
++               "in playlist %s\n", MAX_VARIABLES, url);
++        return AVERROR_INVALIDDATA;
++    }
++    info = av_mallocz(sizeof(*info));
+     if (!info)
+         return AVERROR(ENOMEM);
+     ff_parse_key_value(attributes, handle_define_args, info);
