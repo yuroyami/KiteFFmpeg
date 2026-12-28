@@ -1,0 +1,75 @@
+Announce no track for a cover picture in a fragmented MP4.
+
+A cover goes into the tags of an MP4 and never into a track, so an ordinary file has no track for it. The headers of a fragmented file
+come before the samples, and movenc.c wrote one for every stream there. The cover had a track without a codec and without a sample, and a
+reader that seeks by the pictures failed on it.
+
+The track, its trex box and its number are left out now.
+
+Applied by BuildFFmpegTask before configure, after 0061.
+
+diff --git a/libavformat/movenc.c b/libavformat/movenc.c
+index e9d71eb4..2d64d56b 100644
+--- a/libavformat/movenc.c
++++ b/libavformat/movenc.c
+@@ -190,6 +190,13 @@ static int is_cover_image(const AVStream *st)
+     return st && st->disposition == AV_DISPOSITION_ATTACHED_PIC;
+ }
+ 
++/* Whether the file states a track that has no samples yet, as the headers of a fragmented one do. A
++ * cover never gets any: it is written into the tags. */
++static int is_announced(const MOVMuxContext *mov, const MOVTrack *track)
++{
++    return mov->flags & FF_MOV_FLAG_FRAGMENT && !is_cover_image(track->st);
++}
++
+ static int rtp_hinting_needed(const AVStream *st)
+ {
+     /* Add hint tracks for each real audio and video stream */
+@@ -4607,7 +4614,8 @@ static int mov_write_iods_tag(AVIOContext *pb, MOVMuxContext *mov)
+     int audio_profile = mov->iods_audio_profile;
+     int video_profile = mov->iods_video_profile;
+     for (i = 0; i < mov->nb_tracks; i++) {
+-        if (mov->tracks[i].entry > 0 || mov->flags & FF_MOV_FLAG_EMPTY_MOOV) {
++        if (mov->tracks[i].entry > 0 ||
++            (mov->flags & FF_MOV_FLAG_EMPTY_MOOV && !is_cover_image(mov->tracks[i].st))) {
+             has_audio |= mov->tracks[i].par->codec_type == AVMEDIA_TYPE_AUDIO;
+             has_video |= mov->tracks[i].par->codec_type == AVMEDIA_TYPE_VIDEO;
+         }
+@@ -4649,7 +4657,8 @@ static int mov_write_mvex_tag(AVIOContext *pb, MOVMuxContext *mov)
+     avio_wb32(pb, 0x0); /* size */
+     ffio_wfourcc(pb, "mvex");
+     for (i = 0; i < mov->nb_tracks; i++)
+-        mov_write_trex_tag(pb, &mov->tracks[i]);
++        if (!is_cover_image(mov->tracks[i].st))
++            mov_write_trex_tag(pb, &mov->tracks[i]);
+     return update_size(pb, pos);
+ }
+ 
+@@ -5419,7 +5428,7 @@ static int mov_setup_track_ids(MOVMuxContext *mov, AVFormatContext *s)
+         }
+ 
+         for (i = 0; i < mov->nb_tracks; i++) {
+-            if (mov->tracks[i].entry <= 0 && !(mov->flags & FF_MOV_FLAG_FRAGMENT))
++            if (mov->tracks[i].entry <= 0 && !is_announced(mov, &mov->tracks[i]))
+                 continue;
+ 
+             mov->tracks[i].track_id = i >= mov->nb_streams ? ++next_generated_track_id : mov->tracks[i].st->id;
+@@ -5427,7 +5436,7 @@ static int mov_setup_track_ids(MOVMuxContext *mov, AVFormatContext *s)
+     } else {
+         int last_track_id = 0;
+         for (i = 0; i < mov->nb_tracks; i++) {
+-            if (mov->tracks[i].entry <= 0 && !(mov->flags & FF_MOV_FLAG_FRAGMENT))
++            if (mov->tracks[i].entry <= 0 && !is_announced(mov, &mov->tracks[i]))
+                 continue;
+ 
+             last_track_id =
+@@ -5586,7 +5595,7 @@ static int mov_write_moov_tag(AVIOContext *pb, MOVMuxContext *mov,
+     if (mov->mode != MODE_MOV && mov->mode != MODE_AVIF && !mov->iods_skip)
+         mov_write_iods_tag(pb, mov);
+     for (i = 0; i < mov->nb_tracks; i++) {
+-        if (mov->tracks[i].entry > 0 || mov->flags & FF_MOV_FLAG_FRAGMENT ||
++        if (mov->tracks[i].entry > 0 || is_announced(mov, &mov->tracks[i]) ||
+             mov->mode == MODE_AVIF) {
+             int ret = mov_write_trak_tag(s, pb, mov, &(mov->tracks[i]), i < mov->nb_streams ? mov->tracks[i].st : NULL);
+             if (ret < 0)

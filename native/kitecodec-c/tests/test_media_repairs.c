@@ -1,0 +1,258 @@
+/* The repairs of FFmpeg that no suite of this layer reaches by itself.
+ *
+ * Most cases write a small file with libavformat into memory and read it back. A linked FFmpeg whose tree does not
+ * list a patch in lib/kiteffmpeg/ffmpeg-patches.txt, such as a distribution's, does not run the case of that patch.
+ * The packets hold no real sound and no real pictures, because nothing here decodes them.
+ */
+
+#include "harness.h"
+
+#include <libavcodec/avcodec.h>
+#include <libavfilter/avfilter.h>
+#include <libavfilter/buffersink.h>
+#include <libavfilter/buffersrc.h>
+#include <libavformat/avformat.h>
+#include <libavutil/display.h>
+#include <libavutil/intreadwrite.h>
+#include <libavutil/mathematics.h>
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifndef KC_BUILD_FFMPEG_DIR
+#define KC_BUILD_FFMPEG_DIR "unknown"
+#endif
+
+/* 1 when the linked FFmpeg's tree lists patch among the patches it was built with, and a note when not. */
+static int linked_tree_carries(const char *patch)
+{
+    char evidence[1024], line[512];
+    int found = 0;
+    snprintf(evidence, sizeof(evidence), "%s/kiteffmpeg/ffmpeg-patches.txt", KC_BUILD_FFMPEG_DIR);
+    FILE *f = fopen(evidence, "r");
+    while (f && !found && fgets(line, sizeof(line), f)) found = !strncmp(line, patch, strlen(patch));
+    if (f) fclose(f);
+    if (!found) kc_note("the linked FFmpeg's tree lacks %s, so its case did not run", patch);
+    return found;
+}
+
+/* ---- A file in memory ---- */
+
+typedef struct {
+    uint8_t *bytes;
+    int size;
+    int64_t at;
+} memory;
+
+static int memory_write(void *opaque, const uint8_t *buf, int len)
+{
+    memory *m = opaque;
+    const int end = (int)m->at + len;
+    if (end > m->size) {
+        KC_EQ_INT(av_reallocp(&m->bytes, (size_t)end), 0);
+        memset(m->bytes + m->size, 0, (size_t)(end - m->size));
+        m->size = end;
+    }
+    memcpy(m->bytes + m->at, buf, (size_t)len);
+    m->at = end;
+    return len;
+}
+
+static int memory_read(void *opaque, uint8_t *buf, int len)
+{
+    memory *m = opaque;
+    const int n = (int)FFMIN(len, m->size - m->at);
+    if (n <= 0) return AVERROR_EOF;
+    memcpy(buf, m->bytes + m->at, (size_t)n);
+    m->at += n;
+    return n;
+}
+
+static int64_t memory_seek(void *opaque, int64_t offset, int whence)
+{
+    memory *m = opaque;
+    if (whence == AVSEEK_SIZE) return m->size;
+    if (whence == SEEK_CUR) offset += m->at;
+    if (whence == SEEK_END) offset += m->size;
+    if (offset < 0 || offset > m->size) return AVERROR(EINVAL);
+    return m->at = offset;
+}
+
+static AVIOContext *io_of(memory *m, int writes)
+{
+    m->at = 0;
+    AVIOContext *pb = avio_alloc_context(av_malloc(4096), 4096, writes, m, memory_read, memory_write, memory_seek);
+    KC_NOT_NULL(pb);
+    return pb;
+}
+
+static void close_io(AVIOContext *pb)
+{
+    av_freep(&pb->buffer);
+    avio_context_free(&pb);
+}
+
+static AVFormatContext *open_memory(memory *m)
+{
+    AVFormatContext *in = avformat_alloc_context();
+    KC_NOT_NULL(in);
+    in->pb = io_of(m, 0);
+    KC_EQ_INT(avformat_open_input(&in, "memory", NULL, NULL), 0);
+    return in;
+}
+
+static void close_memory(AVFormatContext **in)
+{
+    AVIOContext *pb = (*in)->pb;
+    avformat_close_input(in);
+    close_io(pb);
+}
+
+/* How often the file holds these bytes. */
+static int times_in(const memory *m, const void *bytes, int count)
+{
+    int found = 0;
+    for (int i = 0; i + count <= m->size; i++) found += !memcmp(m->bytes + i, bytes, (size_t)count);
+    return found;
+}
+
+static AVFormatContext *open_writer(const char *format, memory *into)
+{
+    AVFormatContext *out = NULL;
+    *into = (memory){ 0 };
+    KC_CHECK(avformat_alloc_output_context2(&out, NULL, format, NULL) >= 0);
+    out->pb = io_of(into, 1);
+    return out;
+}
+
+static void end_writer(AVFormatContext *out)
+{
+    KC_CHECK(av_write_trailer(out) >= 0);
+    close_io(out->pb);
+    out->pb = NULL;
+    avformat_free_context(out);
+}
+
+static AVStream *add_stream(AVFormatContext *out, enum AVMediaType type, enum AVCodecID codec, const uint8_t *headers, int size)
+{
+    AVStream *st = avformat_new_stream(out, NULL);
+    KC_NOT_NULL(st);
+    st->codecpar->codec_type = type;
+    st->codecpar->codec_id = codec;
+    if (type == AVMEDIA_TYPE_AUDIO) {
+        st->codecpar->sample_rate = 48000;
+        av_channel_layout_default(&st->codecpar->ch_layout, 1);
+        st->time_base = (AVRational){ 1, 48000 };
+    } else {
+        st->codecpar->width = st->codecpar->height = 16;
+        st->time_base = (AVRational){ 1, 1000 };
+    }
+    if (size) {
+        st->codecpar->extradata = av_mallocz((size_t)size + AV_INPUT_BUFFER_PADDING_SIZE);
+        KC_NOT_NULL(st->codecpar->extradata);
+        memcpy(st->codecpar->extradata, headers, (size_t)size);
+        st->codecpar->extradata_size = size;
+    }
+    return st;
+}
+
+static void write_packet(AVFormatContext *out, int stream, int first, int64_t at, int length)
+{
+    AVPacket *p = av_packet_alloc();
+    KC_NOT_NULL(p);
+    KC_EQ_INT(av_new_packet(p, 40), 0);
+    memset(p->data, 0, 40);
+    p->data[0] = (uint8_t)first;
+    p->stream_index = stream;
+    p->pts = p->dts = at;
+    p->duration = length;
+    p->flags = AV_PKT_FLAG_KEY;
+    KC_EQ_INT(av_interleaved_write_frame(out, p), 0);
+    av_packet_free(&p);
+}
+
+/* ---- MP4 ---- */
+
+static const uint8_t AAC_HEADERS[2] = { 0x11, 0x88 };
+
+/* Two seconds of sound, with a cover or with chapters. */
+static void write_song(const char *movflags, int has_cover, int has_chapters, memory *song)
+{
+    AVFormatContext *out = open_writer("mp4", song);
+    AVDictionary *options = NULL;
+    add_stream(out, AVMEDIA_TYPE_AUDIO, AV_CODEC_ID_AAC, AAC_HEADERS, 2)->codecpar->frame_size = 1024;
+    if (has_cover) add_stream(out, AVMEDIA_TYPE_VIDEO, AV_CODEC_ID_MJPEG, NULL, 0)->disposition = AV_DISPOSITION_ATTACHED_PIC;
+    if (has_chapters) {
+        out->chapters = av_calloc(2, sizeof(*out->chapters));
+        KC_NOT_NULL(out->chapters);
+        for (int i = 0; i < 2; i++) {
+            AVChapter *chapter = out->chapters[out->nb_chapters++] = av_mallocz(sizeof(*chapter));
+            KC_NOT_NULL(chapter);
+            chapter->id = i;
+            chapter->time_base = (AVRational){ 1, 1 };
+            chapter->start = i;
+            chapter->end = i + 1;
+            av_dict_set(&chapter->metadata, "title", i ? "B" : "A", 0);
+        }
+    }
+    if (movflags[0]) av_dict_set(&options, "movflags", movflags, 0);
+    KC_CHECK(avformat_write_header(out, &options) >= 0);
+    av_dict_free(&options);
+    if (has_cover) write_packet(out, 1, 0xFF, 0, 0);
+    for (int i = 0; i < 94; i++) write_packet(out, 0, 0, av_rescale_q(i * 1024, (AVRational){ 1, 48000 }, out->streams[0]->time_base), 1024);
+    end_writer(out);
+}
+
+static void case_a_cover_is_no_track_of_a_fragmented_file(void)
+{
+    static const struct { const char *why, *movflags; int keeps_cover; } ways[] = {
+        { "headers first", "+frag_keyframe+empty_moov", 0 },
+        { "headers with the first fragment", "+frag_keyframe+delay_moov", 1 },
+        { "headers at the end too", "+hybrid_fragmented+frag_keyframe+delay_moov", 1 },
+        { "no fragments", "", 1 },
+    };
+    if (!linked_tree_carries("0062-")) return;
+    for (size_t way = 0; way < sizeof(ways) / sizeof(ways[0]); way++) {
+        memory song;
+        AVPacket *p = av_packet_alloc();
+        int sounds = 0;
+        kc_case("a song with a cover has one track in an MP4 with %s", ways[way].why);
+        KC_NOT_NULL(p);
+        write_song(ways[way].movflags, 1, 0, &song);
+        AVFormatContext *in = open_memory(&song);
+        kc_detail("%d streams, %d trak, %d trex", (int)in->nb_streams, times_in(&song, "trak", 4), times_in(&song, "trex", 4));
+        KC_EQ_INT((int)in->nb_streams, 1 + ways[way].keeps_cover);
+        KC_CHECK(times_in(&song, "trex", 4) <= 1);
+        KC_EQ_INT(in->streams[0]->codecpar->codec_id, AV_CODEC_ID_AAC);
+        if (ways[way].keeps_cover) {
+            KC_CHECK(in->streams[1]->disposition & AV_DISPOSITION_ATTACHED_PIC);
+            KC_EQ_INT(in->streams[1]->attached_pic.size, 40);
+        }
+        while (av_read_frame(in, p) >= 0) {
+            sounds += p->stream_index == 0;
+            av_packet_unref(p);
+        }
+        KC_EQ_INT(sounds, 94);
+        av_packet_free(&p);
+        close_memory(&in);
+        av_free(song.bytes);
+    }
+}
+
+int main(void)
+{
+    kc_suite_begin("test_media_repairs");
+    kc_case("a file in memory can be written and read");
+    {
+        memory song;
+        write_song("", 0, 0, &song);
+        AVFormatContext *in = open_memory(&song);
+        KC_EQ_INT((int)in->nb_streams, 1);
+        close_memory(&in);
+        av_free(song.bytes);
+    }
+    case_a_cover_is_no_track_of_a_fragmented_file();
+    return kc_suite_end();
+}
