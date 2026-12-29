@@ -76,4 +76,4 @@ FFmpeg 702f73171d50 not built, or not in the library: fftools/ffmpeg_dec: reject
 FFmpeg 6348f3be9f19 not built, or not in the library: avcodec/libsvtav1: do not mark multi-frame packets as disposable
 FFmpeg 1ed998ca7f75 a wrong value or a refused file, no memory fault: avfilter/avfilter: do not request frames on a finished sink input
 FFmpeg 08fe2071998d a wrong value or a refused file, no memory fault: avfilter/avfiltergraph: stop waiting for a frame when the sink link ends
-libiconv v1.19 no memory fault in our build: the overrun that 1.19 fixes came with 1.18, and the version moves with Kotlin/Native
+libiconv v1.19.1 no memory fault in our build: the overrun that 1.19 fixes came with 1.18, and the version moves with Kotlin/Native

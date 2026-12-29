@@ -88,6 +88,18 @@ set -e
 grep -q "^| LAME | $lame | $newer_lame | behind |" <<<"$out" || fail "LAME is not reported behind: $out"
 [ "$(grep -c "| behind |" <<<"$out")" = 1 ] || fail "more than LAME was reported behind: $out"
 
+# libiconv tags its releases with two numbers or with three. A newer one of either kind is reported.
+cp "$tags/libiconv" "$tags/libiconv.current"
+cp "$tags/lame" "$tags/lame.newer"
+cp "$tags/lame.current" "$tags/lame"
+printf '%s\n' "v$iconv.1" >> "$tags/libiconv"
+set +e
+out=$(check)
+set -e
+grep -q "^| libiconv | v$iconv | v$iconv.1 | behind |" <<<"$out" || fail "a libiconv release with three numbers is not reported: $out"
+mv "$tags/libiconv.current" "$tags/libiconv"
+mv "$tags/lame.newer" "$tags/lame"
+
 # A person read that release and decided against it: the pin no longer fails the check, until the next one.
 echo "LAME $newer_lame no fix for this build" >> "$read_list"
 out=$(check) || fail "a check with the newer LAME read exited $?: $out"

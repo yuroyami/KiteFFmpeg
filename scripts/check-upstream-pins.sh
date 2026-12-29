@@ -86,7 +86,7 @@ release_pattern() {
         nv-codec-headers) echo '^n([0-9]+(\.[0-9]+)+)$' ;;
         AMF) echo '^v([0-9]+\.[0-9]+\.[0-9]+)$' ;;
         zlib) echo '^v([0-9]+\.[0-9]+(\.[0-9]+){0,2})$' ;;
-        libiconv) echo '^v([0-9]+\.[0-9]+)$' ;;
+        libiconv) echo '^v([0-9]+\.[0-9]+(\.[0-9]+)?)$' ;;
         dav1d | harfbuzz | libass | libva) echo '^([0-9]+\.[0-9]+\.[0-9]+)$' ;;
         *) error "no release pattern for $1" ;;
     esac
