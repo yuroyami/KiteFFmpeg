@@ -71,6 +71,24 @@ internal class LatestSoundLayouts {
     }
 }
 
+/**
+ * Reads what the first packets say about how the channels of an ADTS lie, for a run that seeks behind them. FFmpeg read them for its
+ * analysis and still has them, so this reads nothing more. Mono and stereo have a number in every header.
+ */
+internal suspend fun MediaSource.readSoundLayouts() {
+    if (soundLayouts != null) return
+    val layouts = LatestSoundLayouts().also { soundLayouts = it }
+    val asked = streams.filter { it.isAdts && (it.audio?.channels ?: 0) > 2 }.mapTo(HashSet()) { it.index }
+    if (asked.isEmpty() || !isSeekable) return
+    var packets = 0
+    var bytes = 0L
+    lookAhead { packet, stream ->
+        bytes += packet.size
+        if (asked.remove(stream.index)) layouts.note(packet, stream)
+        asked.isEmpty() || ++packets >= HeldUntilReached.MAX_HELD || bytes >= HeldUntilReached.MAX_HELD_BYTES
+    }
+}
+
 /** Where an output keeps headers of sound that change inside its stream. */
 internal enum class SoundPlace {
     /** Beside the packets: another sample entry of MP4, or another sequence header of FLV. */

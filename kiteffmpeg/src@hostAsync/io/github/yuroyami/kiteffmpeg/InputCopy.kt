@@ -55,7 +55,7 @@ internal class InputCopy(
     }
 
     private val soundSays = LatestSoundHeaders()
-    private val layouts = LatestSoundLayouts()
+    private val layouts = source.soundLayouts ?: LatestSoundLayouts()
 
     private val untilReached = reach?.takeIf { landing != null || picture == null }?.let { HeldUntilReached(it, ::write) }
 

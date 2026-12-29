@@ -137,7 +137,8 @@ internal class Landing(private val by: Int? = null, private val without: List<In
  * An input that cannot seek is read from its first byte, and the answer is null. FFmpeg answers some seeks there with
  * success, and stands anywhere afterwards. The same goes for one whose times would be wrong behind a seek.
  */
-internal fun MediaSource.seekToCut(startMicros: Long, inputName: String, copied: List<StreamInfo>, aimMicros: Long = startMicros): Landing? = try {
+internal suspend fun MediaSource.seekToCut(startMicros: Long, inputName: String, copied: List<StreamInfo>, aimMicros: Long = startMicros): Landing? = try {
+    readSoundLayouts()
     // Before the seek, which reads the first packets.
     if (copied.copiesPictures) fillTimes()
     // What comes too early is left out, but only where no keyframe comes first.

@@ -26,6 +26,8 @@ class CutSoundContractTest {
         path(extension).also { MediaOracle.generate(listOf(*arguments), it) }
 
     private companion object {
+        const val START = 5_000_000L
+        const val END = 9_000_000L
         /** The bytes of an ADTS header. */
         const val HEADER = 7
     }
@@ -255,6 +257,40 @@ class CutSoundContractTest {
                 assertTrue(first.size > inFilm[1].size == isInSound, "$what: ${first.size} bytes for ${inFilm[1].size}")
                 assertContentEquals(inFilm[1].drop(HEADER), first.takeLast(inFilm[1].size - HEADER), what)
                 for (at in 1 until copied.size) assertContentEquals(inFilm[at + 1], copied[at], "$what, packet $at")
+            }
+        }
+    }
+
+    /** Such a cut started behind the first packet, so MP4 and Matroska refused the copy, and no sound of an MPEG-TS decoded. */
+    @Test
+    fun aCutBehindALaterKeyframeKeepsTheLayoutToo() {
+        for (layout in listOf("5.1(side)", "quad", "5.1")) {
+            val film = generated(
+                "ts", "-f", "lavfi", "-i", "testsrc=s=64x64:r=25:d=10", "-f", "lavfi", "-i", "sine=r=48000:d=10",
+                "-af", "aformat=channel_layouts=$layout", "-c:v", "mpeg4", "-g", "25", "-c:a", "aac",
+            )
+            val heard = decodedSound(film).first
+            val sound = AudioEncoderSpec(CodecId.Flac)
+            val picture = TranscodeFixtures.videoSpec(Rational(25, 1))
+            val runs = listOf<Pair<String, suspend (MediaOutput) -> Unit>>(
+                "a remux" to { Remuxer.remux(RemuxInput(film, startMicros = START, endMicros = END), it) },
+                "a list of inputs" to { Remuxer.remux(listOf(RemuxInput(film, startMicros = START, endMicros = END)), it) },
+                "a join" to { Remuxer.join(List(2) { RemuxInput(film, startMicros = START, endMicros = (START + END) / 2) }, it) },
+                "copied sound" to { Transcoder.transcode(MediaInput.path(film), it, TranscodeOptions(picture, audioCopy = true, startMicros = START, endMicros = END)) },
+                "new sound" to { Transcoder.transcode(MediaInput.path(film), it, TranscodeOptions(picture, audioSpec = sound, startMicros = START, endMicros = END)) },
+                "new sound beside copied pictures" to {
+                    Transcoder.transcode(MediaInput.path(film), it, TranscodeOptions(videoCopy = true, audioSpec = sound, startMicros = START, endMicros = END))
+                },
+            )
+            for ((way, run) in runs) for (extension in listOf("mp4", "mkv", "ts")) {
+                if (extension != "mkv" && way.startsWith("new")) continue
+                val output = path(extension)
+                runBlocking { run(MediaOutput.path(output)) }
+                val (layouts, millis) = decodedSound(output)
+                // An encoder gives a layout that it cannot name the next one that it can.
+                if (!way.startsWith("new")) assertEquals(heard, layouts, "$layout, $way in $extension")
+                // A copy starts at the keyframe.
+                assertTrue(millis in 3_900L..6_100L, "$layout, $way in $extension: $millis ms")
             }
         }
     }

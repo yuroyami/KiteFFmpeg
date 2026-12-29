@@ -6,6 +6,12 @@ internal actual fun MediaSource.fillTimes(): Unit = generatePts()
 
 internal actual val MediaSource.refusedStreams: Set<Int> get() = refused
 
+internal actual var MediaSource.soundLayouts: LatestSoundLayouts?
+    get() = layoutsAtStart
+    set(value) {
+        layoutsAtStart = value
+    }
+
 internal actual suspend fun MediaSource.lookAhead(isDone: (PacketHandle, StreamInfo) -> Boolean): Unit = readEarly(isDone)
 
 internal actual suspend fun MediaSource.demux(

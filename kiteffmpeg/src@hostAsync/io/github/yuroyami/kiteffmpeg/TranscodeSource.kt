@@ -56,6 +56,9 @@ internal expect fun MediaSource.fillTimes()
 /** The streams whose decoder refused something as damaged so far. */
 internal expect val MediaSource.refusedStreams: Set<Int>
 
+/** What the sound said at the first byte about how its channels lie, or null while no seek has left that place. See [readSoundLayouts]. */
+internal expect var MediaSource.soundLayouts: LatestSoundLayouts?
+
 /**
  * Reads on until [isDone], which gets each packet with its stream, or to the end of the input. The next reads give these packets
  * again, so that a run learns what the streams are of an input that cannot seek.
@@ -89,7 +92,7 @@ internal fun MediaSource.toRelativeMicros(timestamp: Long, timeBase: Rational): 
  * ([Remuxer]) must not use this, because for them the extra pre-roll would appear in the output
  * as real content.
  */
-internal fun MediaSource.seekForDecode(micros: Long, inputName: String, stream: StreamInfo?, prerollMicros: Long): Boolean =
+internal suspend fun MediaSource.seekForDecode(micros: Long, inputName: String, stream: StreamInfo?, prerollMicros: Long): Boolean =
     seekToCut(micros, inputName, emptyList(), (micros - prerollMicros - decodeSeekBackoffMicros(streams, stream)).coerceAtLeast(0L)) != null
 
 /**

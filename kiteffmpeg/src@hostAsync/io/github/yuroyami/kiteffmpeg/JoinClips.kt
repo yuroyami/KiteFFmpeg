@@ -93,7 +93,7 @@ internal fun MediaSource.cutLengthMicros(startMicros: Long, endMicros: Long): Lo
  * A film that starts inside a stream which has no way to go there by time would start anywhere, so it is refused. Sound
  * is read from its first byte then.
  */
-private fun MediaSource.requireSeekTo(micros: Long, number: Int, streams: List<StreamInfo>): Landing {
+private suspend fun MediaSource.requireSeekTo(micros: Long, number: Int, streams: List<StreamInfo>): Landing {
     val landing = seekToCut(micros, "input $number", streams)
     if (landing != null || streams.leadingPicture == null) return landing ?: Landing()
     throw FFmpegException(

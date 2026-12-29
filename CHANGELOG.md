@@ -22,6 +22,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   that begins more than ten seconds behind the end of the cut, it held the names of the chapters alone, and no error said so.
 - A copied cut of a transport stream with few pictures, such as a song with a still picture, shows its first pictures in MP4 and MOV too.
   Where the file has the pictures of a time behind the sound of it, the cut began with that sound and hid up to four seconds of them.
+- A cut of AAC with a layout such as 5.1(side) or quad has its sound wherever it starts, from MPEG-TS, HLS and `.aac` files. Only the
+  first packet of such a file says where the channels lie. A cut behind the first keyframe was refused with "Not yet implemented in
+  FFmpeg" into MP4 and Matroska, its sound did not decode in an MPEG-TS, and a transcode was refused with "has packets, but not one of
+  them decodes".
 
 ## [0.10.2] - 2026-12-29
 

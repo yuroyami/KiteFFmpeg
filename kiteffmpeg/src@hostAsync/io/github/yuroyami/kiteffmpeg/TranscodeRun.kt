@@ -196,7 +196,7 @@ internal suspend fun readClip(
 private fun nowhere(): OutputEnd = OutputEnd(path = null, opener = { MediaSink.open(Nowhere(seekable = true), "matroska", emptyMap()) })
 
 /** Answers whether the read starts at the keyframe of the cut, and not at the first byte (#362) or a little before (#584). */
-internal fun seekToStart(source: MediaSource, inputName: String, runs: List<Pair<TranscodeRequest, TranscodeStreams>>): Boolean {
+internal suspend fun seekToStart(source: MediaSource, inputName: String, runs: List<Pair<TranscodeRequest, TranscodeStreams>>): Boolean {
     val startMicros = runs.first().first.startMicros
     if (startMicros <= 0) return true
     val copiesVideo = runs.any { (request, _) -> request.videoCopy }
@@ -341,6 +341,11 @@ private class TranscodeRun(
     private val filterTimes = FilterTimes()
     private val copyTimes = CopyTimes(source)
     private val soundSays = LatestSoundHeaders()
+    private val layouts = source.soundLayouts ?: LatestSoundLayouts()
+
+    /** The streams of which a decoder got a packet, and those of which the output did. */
+    private val begunDecoding = HashSet<Int>()
+    private val copiedSound = HashSet<Int>()
     private val soundWithoutTimes = SoundWithoutTimes(copyTimes)
 
     /** Holds a copied video stream from its keyframe on. Decoded video and what goes with it need no keyframe held. */
@@ -429,6 +434,7 @@ private class TranscodeRun(
         progress.noteRead(info.index, time.decodes)
         cut.note(info.index, time.decodes)
         soundSays.remind(packet, info)
+        if (info.index !in copiedSound) layouts.note(packet, info)
         reach.note(info, time.shows, packet.lastsMicros(info))
         (fromFirstByte?.accept(packet, info, time) ?: untilReached?.accept(packet, info, time)) ?: copy(packet, info, time)
     }
@@ -443,6 +449,7 @@ private class TranscodeRun(
      * finds the very last one.
      */
     private fun noteSent(packet: PacketHandle, stream: StreamInfo) {
+        if (begunDecoding.add(stream.index)) layouts.complete(packet, stream)
         val at = if (packet.pts != FrameInfo.NOPTS) packet.pts else packet.dts
         val isBefore = startMicros > 0L && at != FrameInfo.NOPTS &&
             source.toRelativeMicros(at, stream.timeBase) + packet.lastsMicros(stream) <= startMicros
@@ -654,6 +661,7 @@ private class TranscodeRun(
     }
 
     private fun writeCopied(packet: PacketHandle, info: StreamInfo, time: CopyTime) {
+        if (copiedSound.add(info.index)) layouts.complete(packet, info)
         packet.endGapAt(endMicros, time.shows, info)
         // Read before the write, which moves the packet to the clock of the output.
         val lasts = packet.lastsMicros(info)

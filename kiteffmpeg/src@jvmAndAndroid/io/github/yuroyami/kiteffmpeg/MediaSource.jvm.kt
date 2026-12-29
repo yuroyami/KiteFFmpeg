@@ -212,6 +212,9 @@ public actual class MediaSource internal constructor(
     /** The streams whose decoder refused something as damaged. */
     internal val refused: MutableSet<Int> = mutableSetOf()
 
+    /** For [soundLayouts]. */
+    internal var layoutsAtStart: LatestSoundLayouts? = null
+
     private val damaged = DamagedStretch()
 
     /** Whether the read that answered [code] is made again, after a damaged stretch that is then counted (#328). */
