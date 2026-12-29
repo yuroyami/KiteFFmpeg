@@ -6,9 +6,8 @@
 #   scripts/attested-files.sh central <list> "<all modules>" "<modules>"
 #       downloads each of those files from Maven Central and fails when one differs from the list
 #
-# The upload job of publish.yml uses both. It leaves out each module that Central serves already, and
-# the second form proves that such a module was built from this commit: an upload that stopped halfway
-# and was started again from a later commit would otherwise give one version two sources (#318).
+# The upload job of publish.yml uses the second form when Central serves the version already. It proves that
+# the modules there were built from this commit, so one version never has two sources (#318).
 #
 # A module publishes the artifact with its name and one for each platform, <module>-<platform>. So an
 # artifact belongs to the module with the longest name that it starts with. KITEFFMPEG_CENTRAL names another repository URL, for the tests.

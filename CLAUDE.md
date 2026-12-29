@@ -128,11 +128,12 @@ Each line is something that bit someone. Delete a line when it stops being true.
   run of `ci.yml` on that commit counts, and the publish run waits while one still runs, so push,
   then start the publish. It runs `ci.yml` itself only when no run passed, for example after a push
   with `[skip ci]`, and then one flaky test stops the release; run the failed jobs again.
-- The toolchain's HTTP client sends a request again after a server error or a dropped connection,
-  and the bundle upload is no exception. Central can then publish a module from the first try,
-  refuse the second as a duplicate, and the toolchain stops the whole upload there with the other
-  modules not sent. The upload job leaves out each module that Central already serves at the
-  version, so run that job again and it sends only the rest.
+- `./kotlin publish mavenCentral` makes one deployment for each module, named after its zip file, and
+  Central refuses a module while it still publishes another one of the release. `publish.yml` therefore
+  packs the files of the attested list itself and uploads one deployment, `KiteFFmpeg <version>`
+  (`scripts/central-bundle.py`). It never sends a bundle twice. When the upload job fails without a
+  deployment id, look at the portal before the job runs again. One release has about 330 MB, and Central
+  takes 1 GB. A `mavenLocal` publish has no signatures, so the script signs.
 - LeakSanitizer runs on Linux only. A C change that passes on this Mac can still turn the CI job
   with the C suites red with a leak. An `ubuntu:24.04` container with `clang-18` and
   `libclang-rt-18-dev` runs the same suites:

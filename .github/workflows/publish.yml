@@ -10,9 +10,11 @@
 # maintainer's machine is equally valid, with the same credentials in the four KOTLIN_TOOLCHAIN_*
 # variables:
 #   ./kotlin publish mavenCentral -m kiteffmpeg -m kiteffmpeg-android-natives -m kiteffmpeg-desktop-natives -m kiteffmpeg-natives-macos-arm64 -m kiteffmpeg-natives-macos-x64 -m kiteffmpeg-natives-linux-x64 -m kiteffmpeg-natives-linux-arm64 -m kiteffmpeg-natives-windows-x64 -m kiteffmpeg-web -m kiteffmpeg-web-async -m kiteffmpeg-java -m kiteffmpeg-command
-# Either path releases the deployment once the Central Portal has validated it (publishingMode: auto
-# in library.module-template.yaml). A workflow run with the release input off stays staged instead,
-# for a human Publish click.
+# The toolchain makes one deployment for each module there. This workflow packs all of them into one bundle
+# and uploads it as one deployment with the name "KiteFFmpeg <version>" (scripts/central-bundle.py), so
+# Central publishes the whole release or nothing of it. Either path releases once the Central Portal has
+# validated the files (publishingMode: auto in library.module-template.yaml for the toolchain). A workflow
+# run with the release input off stays staged instead, for a human Publish click.
 #
 # PREREQUISITES:
 #   Secrets (set 2026-08-22):
@@ -50,10 +52,9 @@
 # run hands out: each jar, klib, AAR, POM and module metadata file of the twelve modules, the bill of
 # materials, the debug symbols and the npm package. The publish-library job lists them as checksums from a Maven Local
 # publication; the attest job signs that list; only then does the upload job build again on a
-# fresh runner, fail before the upload when any listed byte differs, upload, and compare once more.
-# The upload job uploads only the modules that Central does not serve yet at the version, so a rerun
-# of that job after an upload that stopped halfway finishes the release. It downloads the others from
-# Central and compares them with the attested list, so one version never comes from two commits.
+# fresh runner, fail before the upload when any listed byte differs, and upload the files of the list
+# and no others. When Central serves the version already, a rerun of that job uploads nothing. It downloads
+# the files from Central and compares them with the attested list, so one version never comes from two commits.
 # Signatures are not subjects, because each one is made again for Central. SECURITY.md shows the
 # command that checks a published file. The attestation names the branch the run was started from and
 # its commit, never a tag, so the command pins the commit.
@@ -428,7 +429,7 @@ jobs:
     needs: [check-version, attest]
     if: ${{ !cancelled() && needs.attest.result == 'success' }}
     runs-on: macos-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     permissions:
       contents: read
       attestations: read
@@ -459,51 +460,47 @@ jobs:
         with:
           name: maven-list-${{ inputs.version }}
           path: ${{ runner.temp }}/attested
-      # Central never takes a version twice, and the toolchain stops the whole upload at the first
-      # refusal. The toolchain also sends a bundle again after a server error, so Central can hold
-      # a module from the first try and refuse the second. This job leaves out each module that
-      # Central serves already, and the next step proves that it came from this commit.
-      - name: The modules that Central does not serve yet
-        id: modules
+      # Central never takes a version twice. It publishes the one deployment as a whole, so it serves every
+      # module or none, but some show up minutes before the others.
+      - name: Whether Central serves this version already
+        id: central
         run: |
           set -euo pipefail
-          upload=""
-          served=""
+          served=0
+          missing=""
           for module in ${KITE_MODULES}; do
             pom="https://repo1.maven.org/maven2/io/github/yuroyami/${module}/${KITE_VERSION}/${module}-${KITE_VERSION}.pom"
             code="$(curl -s -o /dev/null -w '%{http_code}' --retry 3 "$pom")"
             case "$code" in
-              404) upload="${upload} ${module}" ;;
-              200) served="${served} ${module}"; echo "::notice::Central already serves ${module} ${KITE_VERSION}, so this job does not upload it" ;;
+              404) missing="${missing} ${module}" ;;
+              200) served=$((served + 1)) ;;
               *) echo "::error::Central answered ${code} for ${pom}" >&2; exit 1 ;;
             esac
           done
-          upload="${upload# }"
-          [ -n "$upload" ] || echo "::notice::Central serves every module of ${KITE_VERSION}"
-          echo "upload=${upload}" >> "$GITHUB_OUTPUT"
-          echo "served=${served# }" >> "$GITHUB_OUTPUT"
-      - name: The modules that Central serves are the attested ones
-        if: steps.modules.outputs.served != ''
-        env:
-          SERVED: ${{ steps.modules.outputs.served }}
-        run: ./scripts/attested-files.sh central "${RUNNER_TEMP}/attested/maven.sha256" "${KITE_MODULES}" "${SERVED}"
+          if [ "$served" -gt 0 ] && [ -n "$missing" ]; then
+            echo "::error::Central serves ${served} modules of ${KITE_VERSION} and not yet:${missing}. When its deployment is still being published, run this job again later." >&2
+            exit 1
+          fi
+          if [ "$served" -gt 0 ]; then
+            echo "::notice::Central serves ${KITE_VERSION} already, so this job uploads nothing"
+            echo "served=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: The files that Central serves are the attested ones
+        if: steps.central.outputs.served == 'true'
+        run: ./scripts/attested-files.sh central "${RUNNER_TEMP}/attested/maven.sha256" "${KITE_MODULES}" "${KITE_MODULES}"
       - name: This build gives the attested files
-        if: steps.modules.outputs.upload != ''
-        env:
-          UPLOAD: ${{ steps.modules.outputs.upload }}
+        if: steps.central.outputs.served != 'true'
         run: |
           set -euo pipefail
           ANDROID_NDK_HOME="$(bash .github/scripts/pinned-ndk.sh)"; export ANDROID_NDK_HOME
           source "${RUNNER_TEMP}/emsdk/emsdk_env.sh"
           export KITEFFMPEG_EMSCRIPTEN_LLVM_BIN="${EMSDK}/upstream/bin"
           . scripts/test-signing-key.sh
-          read -ra modules <<< "$UPLOAD"
+          read -ra modules <<< "${KITE_MODULES}"
           args=(); for module in "${modules[@]}"; do args+=(-m "$module"); done
           ./kotlin publish mavenLocal --non-transitive "${args[@]}"
           ./scripts/attestation-subjects.sh maven > "${RUNNER_TEMP}/maven-here.sha256"
-          ./scripts/attested-files.sh select "${RUNNER_TEMP}/attested/maven.sha256" "${KITE_MODULES}" "${UPLOAD}" \
-            > "${RUNNER_TEMP}/attested-upload.sha256"
-          if ! diff -u "${RUNNER_TEMP}/attested-upload.sha256" "${RUNNER_TEMP}/maven-here.sha256" > "${RUNNER_TEMP}/maven.diff"; then
+          if ! diff -u "${RUNNER_TEMP}/attested/maven.sha256" "${RUNNER_TEMP}/maven-here.sha256" > "${RUNNER_TEMP}/maven.diff"; then
             cat "${RUNNER_TEMP}/maven.diff"
             # Keeps the files of this runner that differ, and its macOS JNI links, for a comparison
             # with the attested build.
@@ -525,50 +522,24 @@ jobs:
           path: ${{ runner.temp }}/mismatch/
           if-no-files-found: ignore
           retention-days: 14
-      # Uploads to the Central Portal. By default the portal releases the deployment once it has
-      # validated it. With the release input off, the run switches publishingMode to manual in its
-      # own checkout, so the deployment waits and a human presses Publish. Central is immutable
-      # either way, so the version gate above is what protects a wrong number, not this switch.
-      - name: Publish to Maven Central
-        if: steps.modules.outputs.upload != ''
+      # Only the files of the attested list go in, each one compared with its line again and signed here, so
+      # the build before this step never sees the signing key.
+      - name: Pack and sign the attested files
+        if: steps.central.outputs.served != 'true'
         env:
-          UPLOAD: ${{ steps.modules.outputs.upload }}
-          KOTLIN_TOOLCHAIN_MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
-          KOTLIN_TOOLCHAIN_MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
           KOTLIN_TOOLCHAIN_SIGNING_KEY: ${{ secrets.SIGNING_IN_MEMORY_KEY }}
           KOTLIN_TOOLCHAIN_SIGNING_KEY_PASSPHRASE: ${{ secrets.SIGNING_IN_MEMORY_KEY_PASSWORD }}
-        run: |
-          ANDROID_NDK_HOME="$(bash .github/scripts/pinned-ndk.sh)"; export ANDROID_NDK_HOME
-          source "${RUNNER_TEMP}/emsdk/emsdk_env.sh"
-          export KITEFFMPEG_EMSCRIPTEN_LLVM_BIN="${EMSDK}/upstream/bin"
-          if [ "${{ inputs.release }}" != "true" ]; then
-            sed -i '' 's/publishingMode: auto/publishingMode: manual/' library.module-template.yaml
-            grep -q 'publishingMode: manual' library.module-template.yaml
-          fi
-          read -ra modules <<< "$UPLOAD"
-          args=(); for module in "${modules[@]}"; do args+=(-m "$module"); done
-          ./kotlin publish mavenCentral --non-transitive "${args[@]}"
-      # The same comparison once more, after the upload, from an emptied Maven Local. With the
-      # release input off, a failure here means: drop the deployment on the portal.
-      - name: The uploaded files are the attested ones
-        if: steps.modules.outputs.upload != ''
+        run: python3 scripts/central-bundle.py pack "${RUNNER_TEMP}/attested/maven.sha256" "${RUNNER_TEMP}/bundle.zip"
+      # By default the portal releases the deployment once it has validated it. With the release input off,
+      # it waits there until a human presses Publish. Central is immutable either way, so the version gate
+      # above is what protects a wrong number, not this switch.
+      - name: Publish to Maven Central
+        if: steps.central.outputs.served != 'true'
         env:
-          UPLOAD: ${{ steps.modules.outputs.upload }}
-        run: |
-          set -euo pipefail
-          ANDROID_NDK_HOME="$(bash .github/scripts/pinned-ndk.sh)"; export ANDROID_NDK_HOME
-          source "${RUNNER_TEMP}/emsdk/emsdk_env.sh"
-          export KITEFFMPEG_EMSCRIPTEN_LLVM_BIN="${EMSDK}/upstream/bin"
-          . scripts/test-signing-key.sh
-          mv "$HOME/.m2/repository/io/github/yuroyami" "${RUNNER_TEMP}/before-upload"
-          read -ra modules <<< "$UPLOAD"
-          args=(); for module in "${modules[@]}"; do args+=(-m "$module"); done
-          ./kotlin publish mavenLocal --non-transitive "${args[@]}"
-          ./scripts/attestation-subjects.sh maven > "${RUNNER_TEMP}/maven-again.sha256"
-          if ! diff -u "${RUNNER_TEMP}/attested-upload.sha256" "${RUNNER_TEMP}/maven-again.sha256"; then
-            echo "::error::the build gave other bytes after the upload than the attested ones" >&2
-            exit 1
-          fi
+          KOTLIN_TOOLCHAIN_MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          KOTLIN_TOOLCHAIN_MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          PUBLISHING: ${{ inputs.release && 'AUTOMATIC' || 'USER_MANAGED' }}
+        run: python3 scripts/central-bundle.py upload "${RUNNER_TEMP}/bundle.zip" "KiteFFmpeg ${KITE_VERSION}" "${PUBLISHING}"
 
   # The debug-symbols zip goes to the release page of this version once Maven Central has the
   # files. The owner makes the release page. When it does not exist yet, the zip stays an artifact
