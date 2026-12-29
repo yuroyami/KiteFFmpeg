@@ -20,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   one that shows in it.
 - A cut from the start of an MP4 with chapters that comes from a pipe has its pictures and its sound in MP4 and MOV too. With a chapter
   that begins more than ten seconds behind the end of the cut, it held the names of the chapters alone, and no error said so.
+- A copied cut of a transport stream with few pictures, such as a song with a still picture, shows its first pictures in MP4 and MOV too.
+  Where the file has the pictures of a time behind the sound of it, the cut began with that sound and hid up to four seconds of them.
 
 ## [0.10.2] - 2026-12-29
 

@@ -32,18 +32,24 @@ internal class LeadIn(
                 held.addLast(Held(packet.reference(), stream, time))
                 return
             }
-            if (stream.index == picture) open(leadInEnd(time, startMicros)) else if (waits) finish()
+            if (stream.index == picture) {
+                // The picture goes first, because the output starts where the first of its streams shows, and waits only a second for the others.
+                keepsFrom = leadInEnd(time, startMicros)
+                pass(packet, stream, time)
+                return release()
+            }
+            if (waits) finish()
         }
         pass(packet, stream, time)
     }
 
-    /** Lets everything through that still waits, when no picture came. */
+    /** Lets everything through that still waits, when no picture came or the first one lies behind the end. */
     fun finish() {
-        if (keepsFrom == null) open(CopyTime.UNKNOWN)
+        if (keepsFrom == null) keepsFrom = CopyTime.UNKNOWN
+        release()
     }
 
-    private fun open(from: Long) {
-        keepsFrom = from
+    private fun release() {
         while (held.isNotEmpty()) {
             val next = held.removeFirst()
             try {

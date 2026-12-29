@@ -46,11 +46,11 @@ class SoundAheadContractTest {
     }
 
     /** A film of these pictures and [length] seconds of sound. Each picture from number [fromPicture] on comes [seconds] after the sound of its time, and the muxer waits for ten of them. */
-    private fun behindTheirSound(film: String, seconds: Int, extension: String = "mkv", fromPicture: Int = 0, length: Int = 40): String {
+    private fun behindTheirSound(film: String, seconds: Int, extension: String = "mkv", fromPicture: Int = 0, length: Int = 40, options: Map<String, String> = emptyMap()): String {
         val pictures = MediaSource.open(film)
         val sounds = MediaSource.open(generated("-f", "lavfi", "-i", "sine=r=48000:d=$length", "-c:a", "aac"))
         return path(extension).also { output ->
-            MediaSink.open(output).use { sink ->
+            MediaSink.open(output, options = options).use { sink ->
                 val video = checkNotNull(pictures.primaryVideo)
                 val audio = checkNotNull(sounds.primaryAudio)
                 val pictureCopy = sink.addCopyStream(pictures, video)
@@ -174,6 +174,21 @@ class SoundAheadContractTest {
         val encoded = written("mp4") { Transcoder.transcode(part.input, it, options) }
         assertWhole(encoded, 8, "an encode")
         assertEquals(40, spans(encoded, MediaType.Video).size)
+    }
+
+    /** FFmpeg can put the pictures of a slow film four seconds behind their sound. A cut wrote that sound first, so an MP4 started with it and hid the pictures before it. */
+    @Test
+    fun aCutOfATransportStreamShowsItsFirstPictures() {
+        val pictures = generated("-f", "lavfi", "-i", "testsrc2=s=64x64:r=1:d=40", "-c:v", "mpeg4", "-g", "5")
+        val film = behindTheirSound(pictures, 4, "ts", options = mapOf("max_interleave_delta" to "100000"))
+        for (start in listOf(6, 26)) {
+            for (extension in listOf("mp4", "mkv")) {
+                val part = written(extension) { Remuxer.remux(RemuxInput(MediaInput.path(film), startMicros = start * 1_000_000L, endMicros = (start + 6) * 1_000_000L), it) }
+                // The keyframe lies a second before the start.
+                assertEquals(List(7) { it }, TranscodeFixtures.decodedFrameTimes(part).map { (it / 1e6).roundToInt() }, "$start s into $extension")
+                assertEquals(6.0, spans(part, MediaType.Audio).last().second, 1.1, "$start s into $extension")
+            }
+        }
     }
 
     /** From a pipe the names of the chapters come as texts before the first picture, and those behind the cut must not end the read. */
