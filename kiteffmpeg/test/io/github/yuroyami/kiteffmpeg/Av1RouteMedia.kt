@@ -1,10 +1,11 @@
 package io.github.yuroyami.kiteffmpeg
 
 /**
- * The two AV1 clips of the AV1 route test (#288). Each holds 12 pictures of `testsrc2` at 128 x 96
- * and 24 fps, written by libaom in Matroska with `-cpu-used 8 -g 6 -crf 63` and bitexact flags.
- * One is High profile 4:4:4, the other Main profile 4:2:0. They are embedded because the `ffmpeg`
- * of a CI runner can lack libaom, and no other common AV1 encoder writes 4:4:4.
+ * The two AV1 clips of the AV1 route test (#288) and of [DamagedAv1Contract]. Each holds 12 pictures of
+ * `testsrc2` at 128 x 96 and 24 fps, written by libaom in Matroska with `-cpu-used 8 -g 6 -crf 63` and bitexact
+ * flags, so the pictures 0 and 6 are keyframes. One is High profile 4:4:4, the other Main profile 4:2:0. They
+ * are embedded because the `ffmpeg` of a CI runner can lack libaom, and no other common AV1 encoder writes
+ * 4:4:4. They were made for these tests from a pattern that FFmpeg draws, and have the licence of this repository.
  */
 internal object Av1RouteMedia {
     /** The High profile 4:4:4 clip. */
