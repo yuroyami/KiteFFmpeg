@@ -19,7 +19,7 @@ settings:
   publishing:
     enabled: true
     group: io.github.yuroyami
-    version: 0.10.0
+    version: 0.10.1
     pom:
       url: https://github.com/yuroyami/KiteFFmpeg
       developers:

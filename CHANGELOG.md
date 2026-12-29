@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-29
+
 ### Fixed
 
 - A transcoded cut shows the last picture to its end where the pictures of a film end before its sound. When the film itself ended
@@ -25,7 +27,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   FFmpeg writes the last pictures of such a clip ten seconds before the end of the song, and a seek into the song landed there. A
   copy had at most those ten seconds. A transcode had them or nothing at all, or it was refused with "has packets, but not one of
   them decodes". A `PacketReader` goes to the wanted time too now, and gives no picture there. The seek is as before where the
-  last picture of the clip is a keyframe, and where a second song follows and the clock starts again.
+  last picture of the clip is a keyframe, and where a second song follows and the clock starts again. A transcode of the end of such
+  a song from an `.mpg` was refused with "None of the pictures states a time", and has its sound now.
 - A copy of an encrypted MP4 without its key is refused and leaves no file. `Remuxer`, `videoCopy`, `audioCopy` and
   `CopyStream.write` put the encrypted packets into the output, which cannot say how they were encrypted, so nobody could read it,
   with the key or without, and no error said so. A part that ends inside the clear start of a film copies as before.
@@ -3067,7 +3070,8 @@ Everything below grew from `0.0.1` and is listed for orientation rather than as 
 
 Initial development baseline: project structure, consolidated FFmpeg cinterop binding (`ffmpeg.def` + `ffkmp_*` helpers), and the first working decode/encode paths on macOS arm64. Everything listed under [Unreleased] grew from here; treat 0.0.1 as the "it exists and transcodes" milestone rather than a supported release.
 
-[Unreleased]: https://github.com/yuroyami/KiteFFmpeg/compare/kiteffmpeg-v0.10.0...HEAD
+[Unreleased]: https://github.com/yuroyami/KiteFFmpeg/compare/kiteffmpeg-v0.10.1...HEAD
+[0.10.1]: https://github.com/yuroyami/KiteFFmpeg/releases/tag/kiteffmpeg-v0.10.1
 [0.10.0]: https://github.com/yuroyami/KiteFFmpeg/releases/tag/kiteffmpeg-v0.10.0
 [0.9.0]: https://github.com/yuroyami/KiteFFmpeg/releases/tag/kiteffmpeg-v0.9.0
 [0.8.0]: https://github.com/yuroyami/KiteFFmpeg/releases/tag/kiteffmpeg-v0.8.0
