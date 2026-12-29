@@ -83,10 +83,10 @@ private const val AVERROR_INVALIDDATA = -1094995529
  */
 internal fun outputAllocFailure(failure: FFmpegException, format: String?, path: String?): FFmpegException {
     if (failure.code != AVERROR_EINVAL) return failure
-    val file = path?.let(::addressForMessage).orEmpty().substringAfterLast('/')
+    val extension = path?.let(::addressForMessage).orEmpty().substringAfterLast('/').substringAfterLast('.', "")
     val what = when {
         format != null -> "the output format \"$format\""
-        '.' in file -> "the extension \".${file.substringAfterLast('.')}\""
+        extension.isNotEmpty() -> "the extension \".$extension\""
         else -> "an output with no format and no extension"
     }
     return retyped(failure, FFmpegError.MuxerNotFound(failure.code, "This build has no muxer for $what. It writes ${FFmpeg.components(FFmpegComponent.Muxers).joinToString()}"))

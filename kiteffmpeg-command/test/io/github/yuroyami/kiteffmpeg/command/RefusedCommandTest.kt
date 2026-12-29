@@ -134,6 +134,9 @@ class RefusedCommandTest {
             "http:u:p@h/a.mp4?sig=s3cret" to "http:h/a.mp4",
             "rtmp://u:p@h/live/s3cret" to "rtmp://h/live/...",
             "rtmp://h/live" to "rtmp://h/live",
+            "crypto:rtmp://h/live/s3cret" to "crypto:rtmp://h/live/...",
+            "crypto:http:/u:p@h/a.mp4?sig=s3cret" to "crypto:http:/h/a.mp4",
+            "rtp:u:p@h?sig=s3cret" to "rtp:h",
             "/films/what? a@b.mkv" to "/films/what? a@b.mkv",
             "C:\\films\\a@b#1.mkv" to "C:\\films\\a@b#1.mkv",
         )) assertEquals(safe, addressForMessage(address), address)

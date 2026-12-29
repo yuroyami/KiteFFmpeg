@@ -43,11 +43,10 @@ internal inline fun <T> withLoggedReasonHeld(block: () -> T): T {
 
 /** [line] of FFmpeg's log without the password of an address and without the sign-in of a request, which FFmpeg logs as they are (#543). */
 internal fun withoutSecrets(line: String): String {
-    val plain = if ('@' in line && "://" in line) USER_INFO.replace(line, "://") else line
+    val plain = if ('@' in line) withoutAddressSecrets(line, loginOnly = true) else line
     return if ("uthorization:" in plain) SIGN_IN.replace(plain) { it.groupValues[1] + " (hidden)" } else plain
 }
 
-private val USER_INFO = Regex("://[^/\\s'\"]*@")
 private val SIGN_IN = Regex("(uthorization:)[^\\r\\n]*")
 
 /** The capture's lines, or none when ending it failed, which must not replace what the call did. */

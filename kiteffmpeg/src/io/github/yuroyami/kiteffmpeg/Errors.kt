@@ -495,8 +495,9 @@ public class FFmpegException : RuntimeException {
      * carries the lines here and its [message] ends with them.
      *
      * The lines are as FFmpeg wrote them, without the login of an address, and some name an address with its
-     * query, such as the segment of an HLS playlist that did not open. So a line can hold a token or a signature:
-     * look at the lines before you send them anywhere. [message] holds each address without its query and its fragment.
+     * query, such as the segment of an HLS playlist that did not open. So a line can hold a token, a signature or the
+     * key of an RTMP stream: look at the lines before you send them anywhere. [message] holds each address without its
+     * query, its fragment and its stream key.
      *
      * Only lines at [FFmpegLogLevel.Error] or more severe are kept, at most 8 of them, and only those
      * logged on the thread that made the call, so a line another call logs at the same moment on
@@ -519,54 +520,22 @@ public class FFmpegException : RuntimeException {
 }
 
 /**
- * [text] without the login, the query and the fragment of each `scheme://` address in it. An app hands the
- * message of an exception to its log and to a crash service, and these parts can hold a password or a
- * signature. The host and the path stay, because they say what failed.
+ * [text] without the login, the query and the fragment of each address in it, and with dots for the key of an RTMP stream. An app
+ * hands the message of an exception to its log and to a crash service, and these parts can hold a password or a signature. The
+ * host and the path stay, because they say what failed. With [loginOnly] all but the login stays.
  *
  * [text] can come from the media, so this is one pass over it. An address can hold a quote, so one in quotes ends
  * at the last quote before the next address or the end of the line, and what stands in between can get lost with
  * its query. Any other one ends at a space, without the punctuation before it.
  */
-internal fun withoutAddressSecrets(text: String): String =
-    NETWORK_ADDRESS.replace(withoutSecretsBehindSlashes(text)) { match ->
-        val (scheme, rest) = match.destructured
-        val address = rest.trimEnd { it in "'\",.;:)]>" }
-        val end = rest.substring(address.length)
-        when {
-            scheme.startsWith("rtmp", ignoreCase = true) -> "$scheme:${withoutStreamKey(shortAddress(address))}$end"
-            address.startsWith("//") -> match.value
-            else -> "$scheme:${shortAddress(address)}$end"
-        }
-    }
-
-/** An address of the schemes that can hold a login, up to the next space. FFmpeg opens `http:/host` and `http:host` too. */
-private val NETWORK_ADDRESS = Regex("\\b(https?|ftp|sftp|rtsps?|rtmp[a-z]{0,2}|icecast|srt|tcp|tls|udp):(\\S+)", RegexOption.IGNORE_CASE)
-
-/** [rest], an address behind its scheme, without its login, its query and its fragment. */
-private fun shortAddress(rest: String): String {
-    val path = rest.substringBefore('?').substringBefore('#')
-    val slashes = path.takeWhile { it == '/' }
-    val authority = path.drop(slashes.length).substringBefore('/')
-    return slashes + authority.substringAfterLast('@') + path.drop(slashes.length + authority.length)
-}
-
-/** [rest], an RTMP address behind its scheme, with dots for all that comes after the app, because the stream key stands there. */
-private fun withoutStreamKey(rest: String): String {
-    val host = rest.indexOfFirst { it != '/' }
-    val app = if (host < 0) -1 else rest.indexOf('/', host)
-    val key = if (app < 0) -1 else rest.indexOf('/', app + 1)
-    return if (key < 0 || key == rest.lastIndex) rest else rest.substring(0, key + 1) + "..."
-}
-
-/** [withoutAddressSecrets] for the addresses with `://`. */
-private fun withoutSecretsBehindSlashes(text: String): String {
-    var separator = text.indexOf("://")
-    if (separator < 0) return text
+internal fun withoutAddressSecrets(text: String, loginOnly: Boolean = false): String {
+    var colon = nextAddress(text, 0)
+    if (colon < 0) return text
     val result = StringBuilder(text.length)
     var copied = 0
-    while (separator >= 0) {
-        val host = separator + 3
-        var scheme = separator
+    while (colon >= 0) {
+        val host = hostBehind(text, colon)
+        var scheme = colon
         while (scheme > copied && isInScheme(text[scheme - 1])) scheme--
         val quote = if (scheme > copied) text[scheme - 1].takeIf { it in "'\"" } else null
         var end = host
@@ -576,27 +545,80 @@ private fun withoutSecretsBehindSlashes(text: String): String {
             while (end < text.length && text[end] !in " \t\r\n") end++
             while (end > host && text[end - 1] in "'\",.;:)]>") end--
         }
-        // The path of an address can hold another address, so each one before the query loses its login.
-        var at = host
-        val _ = result.append(text, copied, host)
-        while (true) {
-            var authority = at
-            while (authority < end && text[authority] !in "/?#") authority++
-            var login = authority - 1
-            while (login >= at && text[login] != '@') login--
-            if (login >= at) at = login + 1
-            var path = authority
-            while (path < end && text[path] !in "?#" && !text.startsWith("://", path)) path++
-            val nested = path < end && text[path] == ':'
-            val _ = result.append(text, at, if (nested) path + 3 else path)
-            if (!nested) break
-            at = path + 3
-        }
+        val _ = result.append(text, copied, colon)
+        result.appendAddress(text, colon, end, loginOnly)
         copied = end
-        separator = text.indexOf("://", end)
+        colon = nextAddress(text, end)
     }
     return result.append(text, copied, text.length).toString()
 }
+
+/**
+ * Adds an address of [text], from the colon behind its scheme up to [end], as [withoutAddressSecrets] shows it. The path of an
+ * address can hold another one, which is added the same way.
+ */
+private fun StringBuilder.appendAddress(text: String, colon: Int, end: Int, loginOnly: Boolean) {
+    val stops = if (loginOnly) "" else "?#"
+    var at = colon
+    while (true) {
+        val host = hostBehind(text, at)
+        var path = host
+        while (path < end && text[path] !in "/?#") path++
+        // In `tcp:http://host` the colon before the slashes is that of the next address.
+        if (path > host && isAddress(text, path - 1)) path--
+        var name = path
+        while (name > host && text[name - 1] != '@') name--
+        var next = path
+        while (next < end && text[next] !in stops && !isAddress(text, next)) next++
+        val _ = append(text, at, host)
+        if (!loginOnly && schemeBefore(text, at).startsWith("rtmp")) {
+            var key = path + 1
+            while (key < next && text[key] != '/') key++
+            if (key + 1 < next) {
+                val _ = append(text, name, key + 1).append("...")
+                return
+            }
+        }
+        val _ = append(text, name, next)
+        if (next == end || text[next] != ':') return
+        at = next
+    }
+}
+
+/** The colon behind the scheme of the next address in [text] from [from] on, or -1. */
+private fun nextAddress(text: String, from: Int): Int {
+    var at = text.indexOf(':', from)
+    while (at >= 0 && !isAddress(text, at)) at = text.indexOf(':', at + 1)
+    return at
+}
+
+/** Whether an address has its colon at [at]: before `//`, and behind one of the [NETWORK_SCHEMES] also without them. */
+private fun isAddress(text: String, at: Int): Boolean =
+    text[at] == ':' && (text.startsWith("//", at + 1) ||
+        at + 1 < text.length && text[at + 1] !in " \t\r\n" && schemeBefore(text, at) in NETWORK_SCHEMES)
+
+/** Where the host stands behind the scheme that ends at [colon]. Only an address such as `file:///films` can have an empty one. */
+private fun hostBehind(text: String, colon: Int): Int {
+    val slashes = if (schemeBefore(text, colon) in NETWORK_SCHEMES) text.length else 2
+    var host = colon + 1
+    while (host < text.length && text[host] == '/' && host - colon <= slashes) host++
+    return host
+}
+
+/** The letters before [colon] in lower case, up to one more than the longest of the [NETWORK_SCHEMES] has. */
+private fun schemeBefore(text: String, colon: Int): String {
+    var start = colon
+    while (start > 0 && colon - start <= MAX_NETWORK_SCHEME && (text[start - 1] in 'a'..'z' || text[start - 1] in 'A'..'Z')) start--
+    return text.substring(start, colon).lowercase()
+}
+
+/** The schemes whose address can hold a login or a key. FFmpeg opens `http:/host` and `http:host` like `http://host`. */
+private val NETWORK_SCHEMES = setOf(
+    "http", "https", "ftp", "sftp", "rtsp", "rtsps", "rtmp", "rtmpe", "rtmps", "rtmpt", "rtmpte", "rtmpts", "icecast", "srt", "rtp",
+    "srtp", "tcp", "tls", "udp",
+)
+
+private const val MAX_NETWORK_SCHEME = 7
 
 /** Where the address in [quote]s ends whose host is at [host] of [text], or the end of the line when nothing closes it. */
 private fun quotedEnd(text: String, quote: Char, host: Int): Int {
@@ -610,7 +632,7 @@ private fun quotedEnd(text: String, quote: Char, host: Int): Int {
                 before = last
                 last = at
             }
-            last >= 0 && text.startsWith("://", at) -> {
+            last >= 0 && isAddress(text, at) -> {
                 // The quote that opens the next address does not close this one.
                 val opens = at - last in 2..MAX_SCHEME && (last + 1 until at).all { isInScheme(text[it]) }
                 if (!opens) return last
@@ -624,21 +646,27 @@ private fun quotedEnd(text: String, quote: Char, host: Int): Int {
 
 private const val MAX_SCHEME = 40
 
-private fun isInScheme(char: Char): Boolean = char.isLetterOrDigit() || char in "+-."
+/** Whether [char] can stand between a quote and the end of a scheme, as in `'crypto+https://host'` and `'crypto:https://host'`. */
+private fun isInScheme(char: Char): Boolean = char.isLetterOrDigit() || char in "+-.:"
 
 /**
  * [address], one whole address or path, as a message of ours names it: without the login, and without all that comes after
- * the first `?` or `#`. An RTMP address ends with dots in place of its stream key. The name of a file on this machine keeps both signs, and [isPath] is false where the text is no path.
+ * the first `?` or `#`. An RTMP address ends with dots in place of its stream key. The name of a file on this machine keeps
+ * both signs, and [isPath] is false where the text is no path.
  */
 internal fun addressForMessage(address: String, isPath: Boolean = true): String {
     if (isPath && (address.startsWith("file:") || "://" !in address && localFileOf(address) != null)) return address
-    val end = address.indexOfAny(charArrayOf('?', '#'))
-    val short = LOGIN.replace(if (end < 0) address else address.substring(0, end), "$1")
-    val scheme = short.substringBefore(':', "")
-    return if (scheme.startsWith("rtmp", ignoreCase = true)) "$scheme:${withoutStreamKey(short.substring(scheme.length + 1))}" else short
+    val end = address.indexOfAny(charArrayOf('?', '#')).let { if (it < 0) address.length else it }
+    val colon = nextAddress(address, 0)
+    val short = if (colon !in 0 until end) address.substring(0, end) else buildString {
+        val _ = append(address, 0, colon)
+        appendAddress(address, colon, end, loginOnly = false)
+    }
+    return LOGIN.replace(short, "$1")
 }
 
-private val LOGIN = Regex("(:/+|^[A-Za-z][A-Za-z0-9+.-]*:)[^/]*@")
+/** The login behind any other scheme. One letter before the colon is a Windows drive. */
+private val LOGIN = Regex("(:/+|^[A-Za-z][A-Za-z0-9+.-]+:)[^/]*@")
 
 /**
  * Why a decoder could not be opened, in words the caller can act on.

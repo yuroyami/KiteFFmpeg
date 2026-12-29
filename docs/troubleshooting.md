@@ -184,8 +184,8 @@ try {
 
 `logged` holds the lines FFmpeg logged at error level or worse, on the calling thread, while the
 call ran, at most eight, and the exception's message ends with them too. A line can name an address
-with its query, and so with a token or a signature, such as that of an HLS segment that did not open. The message holds the
-address without its query and its fragment, so log the message, and look at `logged` before you send it anywhere. Opening a source, a
+with its query, and so with a token or a signature, such as that of an HLS segment that did not open, or with the key of an RTMP
+stream. The message holds the address without them, so log the message, and look at `logged` before you send it anywhere. Opening a source, a
 decoder, a subtitle decoder or converter, a sink, an encoder or a copied stream, writing the header
 and building a filter graph keep them. Reads, decodes and writes do not; install a sink with
 `FFmpeg.setLogSink`, or add a listener with `FFmpeg.addLogListener`, to hear those. A listener hears

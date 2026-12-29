@@ -238,6 +238,10 @@ internal class MediaByteSinkContractTest {
         val memory = MemorySink(seekable = false)
         val intoBytes = assertFailsWith<FFmpegException> { MediaSink.open(memory, "kiteffmpegnone").close() }
         assertIs<FFmpegError.MuxerNotFound>(intoBytes.error, "was ${intoBytes.error}")
+        // The message has dots in place of the stream key, and they are no extension.
+        val stream = assertFailsWith<FFmpegException> { MediaSink.open("rtmp://localhost/live/key").close() }
+        assertIs<FFmpegError.MuxerNotFound>(stream.error, "was ${stream.error}")
+        assertTrue("no format and no extension" in (stream.message ?: ""), "${stream.message}")
     }
 
     /**

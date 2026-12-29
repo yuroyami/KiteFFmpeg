@@ -235,10 +235,16 @@ class ErrorsTest {
             "format for 'http:user:pw@h/x?sig=s3cret'; use" to "format for 'http:h/x'; use",
             "open http:user:p@ss@h." to "open http:h.",
             "http: error 404 for a@b" to "http: error 404 for a@b",
+            "format for 'http:/user:pw@h/x y?sig=s3cret'; use" to "format for 'http:/h/x y'; use",
+            "format for 'crypto:http:user:p w@h/x?a b=s3cret'; use" to "format for 'crypto:http:h/x'; use",
+            "open http:/h/a\u2028b?token=c failed" to "open http:/h/a\u2028b failed",
+            "http:/u:p@h/a|rtp:v:q@h/b?c end" to "http:/h/a|rtp:h/b end",
             // The path of an RTMP address ends with the key of the stream.
             "format for 'rtmp://h/live/s3cret'; use" to "format for 'rtmp://h/live/...'; use",
             "rtmps://u:p@h:1935/live/one/s3cret?a=b end" to "rtmps://h:1935/live/... end",
             "rtmp://h/live failed" to "rtmp://h/live failed",
+            "format for 'rtmp://h/live/s3 cret'; use" to "format for 'rtmp://h/live/...'; use",
+            "[f=mpegts]udp://h:1|[f=flv]rtmp://h/live/s3cret end" to "[f=mpegts]udp://h:1|[f=flv]rtmp://h/live/... end",
         )) assertEquals(safe, withoutAddressSecrets(text), text)
     }
 
@@ -257,13 +263,28 @@ class ErrorsTest {
             "https:u:p@h/a?token=s3cret" to "https:h/a",
             "rtmp://u:p@h/live/s3cret" to "rtmp://h/live/...",
             "rtmp://h/live" to "rtmp://h/live",
+            "crypto:rtmp://h/live/s3cret" to "crypto:rtmp://h/live/...",
+            "concat:http:u:p@h/a|http:v:q@h/b?c" to "concat:http:h/a|http:h/b",
             "/films/what? #1 a@b.mkv" to "/films/what? #1 a@b.mkv",
             "C:\\films\\what#1.mkv" to "C:\\films\\what#1.mkv",
             "file:///films/what?.mkv" to "file:///films/what?.mkv",
             "pipe:0" to "pipe:0",
         )) assertEquals(safe, addressForMessage(address), address)
+        assertEquals("C:\\films\\a@b", addressForMessage("C:\\films\\a@b#1.mkv", isPath = false), "a drive is no scheme")
         assertEquals("film.m3u8", inputFrom({ error("not opened") }, url = "film.m3u8?token=s3cret").name)
         assertEquals("/films/what?.mkv", inputAt("/films/what?.mkv", emptyMap()).name)
+    }
+
+    /** What [FFmpegException.logged] and a log sink get. */
+    @Test
+    fun aLogLineLosesTheLoginOfAnAddressAndNothingElse() {
+        for ((line, safe) in listOf(
+            "format for 'http:/user:p w@h/x?sig=a@b'; use" to "format for 'http:/h/x?sig=a@b'; use",
+            "Connection to tcp:u:p@h:80 failed" to "Connection to tcp:h:80 failed",
+            "open https://u:p@h/a?u=http://v:q@i/b#c now" to "open https://h/a?u=http://i/b#c now",
+            "rtmp://u:p@h/live/key?a@b" to "rtmp://h/live/key?a@b",
+            "http: error 404 for a@b" to "http: error 404 for a@b",
+        )) assertEquals(safe, withoutSecrets(line), line)
     }
 
     /** The text comes from the media, so its length has to cost linear time. */
