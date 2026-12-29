@@ -18,6 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   late, at the time of the next one, and slides of 5 seconds lost pictures. A copy of the whole film was refused with "out of order",
   and so was every H.264 track with B-frames that starts more than some seconds behind its sound. A cut of slides ends with the last
   one that shows in it.
+- A cut from the start of an MP4 with chapters that comes from a pipe has its pictures and its sound in MP4 and MOV too. With a chapter
+  that begins more than ten seconds behind the end of the cut, it held the names of the chapters alone, and no error said so.
 
 ## [0.10.2] - 2026-12-29
 

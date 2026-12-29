@@ -187,7 +187,7 @@ class SoundAheadContractTest {
             "-map", "0", "-map", "1", "-map_metadata", "2", "-c:v", "mpeg4", "-g", "10", "-c:a", "aac", "-movflags", "+faststart",
         )
         val bytes = readContractBytes(film)
-        for ((start, end) in listOf(6 to 8, 25 to 45)) {
+        for ((start, end) in listOf(0 to 8, 0 to 25, 6 to 8, 25 to 45)) {
             val part = RemuxInput(MediaInput.bytes { Pipe(bytes) }, startMicros = start * 1_000_000L, endMicros = end * 1_000_000L)
             for (extension in listOf("mp4", "mkv")) assertWhole(written(extension) { Remuxer.remux(part, it) }, end - start, "$start to $end s in $extension")
         }

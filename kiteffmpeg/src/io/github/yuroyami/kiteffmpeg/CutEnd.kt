@@ -64,8 +64,9 @@ internal class CutEnd(
         val beforePictures = index !in pictures && pictures.isNotEmpty() && open.containsAll(pictures)
         // Twice, because a piece can be longer than those before it.
         val window = maxOf(windowMicros, 2 * behindMicros, if (open.all { it in readTo }) 0L else firstWindowMicros, if (beforePictures) AHEAD_OF_PICTURES_MICROS else 0L)
+        // From a pipe, the names of all the chapters of an MP4 come as texts before the film, so a text says nothing of how far the read is.
         return open.isEmpty() ||
-            (micros != Long.MIN_VALUE && micros - endMicros > window) ||
+            (index in waited && micros != Long.MIN_VALUE && micros - endMicros > window) ||
             pastEnd > if (beforePictures) MAX_AHEAD_OF_PICTURES else MAX_PAST_END
     }
 
