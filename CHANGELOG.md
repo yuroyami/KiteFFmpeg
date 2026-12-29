@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - An error message leaves out the login and the query also of an address with one slash or none behind its scheme, such as
   `http:user:password@host/film.mp4`, which FFmpeg opens like any other. The stream key at the end of an RTMP address is left out too,
   and the message has dots in its place. `FFmpegException.logged` and a log sink leave out such a login too.
+  So does the refusal of a command line that has an address where the value of an option belongs.
 
 ## [0.10.2] - 2026-12-29
 

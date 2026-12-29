@@ -12,7 +12,7 @@ internal fun timeOf(option: String, text: String): Long {
     val unit = listOf("ms" to 1_000.0, "us" to 1.0, "s" to 1_000_000.0).firstOrNull { text.endsWith(it.first) }
     val parts = text.removeSuffix(unit?.first ?: "").split(':')
     val numbers = parts.map { part -> part.takeIf { it.isNotEmpty() && it.all { char -> char.isDigit() || char == '.' } }?.toDoubleOrNull() }
-    if (numbers.any { it == null } || parts.size > 3 || (unit != null && parts.size > 1)) refuse(option, "\"$text\" is no time")
+    if (numbers.any { it == null } || parts.size > 3 || (unit != null && parts.size > 1)) refuse(option, "\"${addressForMessage(text)}\" is no time")
     return (numbers.fold(0.0) { sum, part -> sum * 60 + part!! } * (unit?.second ?: 1_000_000.0)).roundToLong()
 }
 
@@ -25,18 +25,18 @@ internal fun numberOf(option: String, text: String): Long {
         else -> 1.0
     }
     val number = (if (times == 1.0) text else text.dropLast(1)).toDoubleOrNull()?.takeIf { it >= 0 && it < 1e15 }
-    return ((number ?: refuse(option, "\"$text\" is no number")) * times).roundToLong()
+    return ((number ?: refuse(option, "\"${addressForMessage(text)}\" is no number")) * times).roundToLong()
 }
 
 internal fun countOf(option: String, text: String): Int =
-    text.toIntOrNull()?.takeIf { it >= 0 } ?: refuse(option, "\"$text\" is no count")
+    text.toIntOrNull()?.takeIf { it >= 0 } ?: refuse(option, "\"${addressForMessage(text)}\" is no count")
 
 private val RATES = mapOf(
     "ntsc" to Rational(30_000, 1001), "pal" to Rational(25, 1), "film" to Rational(24, 1), "ntsc-film" to Rational(24_000, 1001),
 )
 
 /** A frame rate: `25`, `30000/1001`, `29.97` or a name such as `ntsc`. */
-internal fun rateOf(option: String, text: String): Rational = rateOrNull(text) ?: refuse(option, "\"$text\" is no frame rate")
+internal fun rateOf(option: String, text: String): Rational = rateOrNull(text) ?: refuse(option, "\"${addressForMessage(text)}\" is no frame rate")
 
 /** The same, or null for a text that only FFmpeg can read. */
 internal fun rateOrNull(text: String): Rational? {
@@ -86,7 +86,7 @@ private val SIZES = mapOf(
 internal fun sizeOf(option: String, text: String): Pair<Int, Int> {
     SIZES[text]?.let { return it }
     val sides = text.split('x').map { it.toIntOrNull()?.takeIf { side -> side > 0 } }
-    if (sides.size != 2 || sides.any { it == null }) refuse(option, "\"$text\" is no size")
+    if (sides.size != 2 || sides.any { it == null }) refuse(option, "\"${addressForMessage(text)}\" is no size")
     return sides[0]!! to sides[1]!!
 }
 

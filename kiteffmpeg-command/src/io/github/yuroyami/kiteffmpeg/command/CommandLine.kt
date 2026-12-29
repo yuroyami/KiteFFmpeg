@@ -165,7 +165,7 @@ internal class CommandReader(words: List<String>) {
                 name in ENCODING -> pickOf(word, names).let { (type, number) -> set(word, ENCODING.getValue(name), value, type ?: ONLY[name], number) }
                 name == "-metadata" -> {
                     val key = value.substringBefore('=')
-                    if ('=' !in value || key.isEmpty()) refuse(word, "\"$value\" has no key and value")
+                    if ('=' !in value || key.isEmpty()) refuse(word, "\"${addressForMessage(value)}\" has no key and value")
                     if (names.isEmpty() || names == "g") tags[key] = value.substringAfter('=') else {
                         if (!names.startsWith("s:")) refuse(word, "only tags of the file and of a stream are supported")
                         if (key != "language" && key != "title") refuse(word, "only the language and the title of a stream are supported, and not \"$key\"")
@@ -209,8 +209,8 @@ internal class CommandReader(words: List<String>) {
 
     private fun mapOf(option: String, value: String): MapLine {
         if (value.startsWith('[')) return MapLine(null, value.removePrefix("[").removeSuffix("]"))
-        if (value.startsWith('-')) refuse(option, "leaving streams out with \"$value\" is not supported. Name the streams that you want")
-        return MapLine(streamPickOf(value) ?: refuse(option, "\"$value\" names no stream"), null)
+        if (value.startsWith('-')) refuse(option, "leaving streams out with \"${addressForMessage(value)}\" is not supported. Name the streams that you want")
+        return MapLine(streamPickOf(value) ?: refuse(option, "\"${addressForMessage(value)}\" names no stream"), null)
     }
 
     private companion object {

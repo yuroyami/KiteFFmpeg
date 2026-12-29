@@ -141,4 +141,15 @@ class RefusedCommandTest {
             "C:\\films\\a@b#1.mkv" to "C:\\films\\a@b#1.mkv",
         )) assertEquals(safe, addressForMessage(address), address)
     }
+
+    /** Without a value, an option takes the next output for its value. */
+    @Test
+    fun anAddressInThePlaceOfAValueLosesItsSecretsToo() {
+        for (option in listOf("-b:v", "-r", "-s", "-t", "-ss", "-ar", "-ac", "-map", "-metadata", "-threads")) {
+            for (address in listOf("rtmp://u:pw@h/live/s3cret", "https://u:pw@h/a.mp4?s3cret")) {
+                val message = refused("-i in.mp4 $option $address rec.mp4").message.orEmpty()
+                assertTrue("s3cret" !in message && "pw" !in message, message)
+            }
+        }
+    }
 }
