@@ -121,15 +121,16 @@ class DesktopJniTest {
     fun theReleasePublishesAndChecksEveryDesktopArtifact() {
         val workflow = repoRoot.resolve(".github/workflows/publish.yml").readText()
         val publishes = workflow.lines().filter { "./kotlin publish " in it }
-        assertEquals(5, publishes.size, "the comment, the attested publish, the upload and its two checks")
+        assertEquals(3, publishes.size, "the comment, the attested publish and the build of the upload job")
         val modules = DesktopJni.PLATFORMS.map { DesktopJni.moduleName(it) } + DesktopJni.AGGREGATE_MODULE
-        // The upload job takes its modules from KITE_MODULES and leaves out only those that Central
-        // already serves, so that list must name every module, and its three publishes must use it.
+        // The upload job builds its modules from KITE_MODULES, so that list must name every module. What it uploads is the
+        // attested list, in one bundle.
         val (fromList, named) = publishes.partition { "\"\${args[@]}\"" in it }
-        assertEquals(3, fromList.size, "the upload and its two checks build their modules from KITE_MODULES")
+        assertEquals(1, fromList.size, "the upload job builds its modules from KITE_MODULES")
         named.forEach { line -> modules.forEach { assertTrue("-m $it " in "$line ", "a publish leaves out $it: $line") } }
         val list = workflow.lines().single { it.trimStart().startsWith("KITE_MODULES:") }
         modules.forEach { assertTrue(" $it " in "$list ", "KITE_MODULES leaves out $it") }
+        assertTrue("central-bundle.py pack \"${'$'}{RUNNER_TEMP}/attested/maven.sha256\"" in workflow, "the upload does not take the attested files")
         assertTrue("./kotlin do checkDesktopJni" in workflow, "the release does not run checkDesktopJni")
     }
 
