@@ -76,6 +76,36 @@ class TranscodeDamageContractTest {
         }
     }
 
+    /**
+     * A song with a picture has one packet of video, at its start. FFmpeg does not mark a damaged one as a keyframe, so nothing but its
+     * decoder says that it had to decode.
+     */
+    @Test
+    fun aCutBehindTheOnlyPictureFailsWhenThatIsDamaged() {
+        val path = contractOutputPath("mp4").also(paths::add)
+        MediaOracle.generate(
+            listOf(
+                "-f", "lavfi", "-i", "testsrc2=s=64x64:r=1:d=1", "-f", "lavfi", "-i", "sine=r=48000:d=10",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+            ),
+            path,
+        )
+        val bytes = readContractBytes(path)
+        val (at, size) = packetPlaces(bytes, MediaType.Video).single()
+        bytes.fill(0xFF.toByte(), at, at + size)
+        for ((start, end) in listOf(2 to 6, 5 to 10)) {
+            val failure = assertFailsWith<FFmpegException>("$start to $end s") {
+                runBlocking {
+                    Transcoder.transcode(
+                        { Bytes(bytes) }, Nowhere, "matroska", spec = TranscodeFixtures.videoSpec(Rational.Fps25), audioSpec = AudioEncoderSpec(CodecId.Aac),
+                        startMicros = start * 1_000_000L, endMicros = end * 1_000_000L,
+                    )
+                }
+            }
+            assertIs<FFmpegError.InvalidData>(failure.error, "$start to $end s failed with ${failure.error}")
+        }
+    }
+
     @Test
     fun damageInTheSecondHalfIsCountedOrFails() {
         val input = clip(from = 0.5)

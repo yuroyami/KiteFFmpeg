@@ -34,15 +34,16 @@ class SoundAheadContractTest {
         behindTheirSound(path("mkv").also { TranscodeFixtures.writeVideo(it, Rational(25, 1), List(8) { slide -> slide * 5_000_000L }, oneKeyframe) }, 60)
     }
 
-    /** Five seconds of pictures with one keyframe, the last forty of them behind forty seconds of sound, as `ffmpeg -i clip -i song out.ts` leaves them. */
+    /** Five seconds of pictures with one keyframe, the last forty of them near the end of a hundred seconds of sound, as `ffmpeg -i clip -i song out.ts` leaves them. */
     private val clip: String by lazy {
-        behindTheirSound(generated("-f", "lavfi", "-i", "testsrc2=s=64x64:r=25:d=5", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "250"), 60, "ts", fromPicture = 85)
+        val pictures = generated("-f", "lavfi", "-i", "testsrc2=s=64x64:r=25:d=5", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "250")
+        behindTheirSound(pictures, 120, "ts", fromPicture = 85, length = 100)
     }
 
-    /** A film of these pictures and forty seconds of sound. Each picture from number [fromPicture] on comes [seconds] after the sound of its time, and the muxer waits for ten of them. */
-    private fun behindTheirSound(film: String, seconds: Int, extension: String = "mkv", fromPicture: Int = 0): String {
+    /** A film of these pictures and [length] seconds of sound. Each picture from number [fromPicture] on comes [seconds] after the sound of its time, and the muxer waits for ten of them. */
+    private fun behindTheirSound(film: String, seconds: Int, extension: String = "mkv", fromPicture: Int = 0, length: Int = 40): String {
         val pictures = MediaSource.open(film)
-        val sounds = MediaSource.open(generated("-f", "lavfi", "-i", "sine=r=48000:d=40", "-c:a", "aac"))
+        val sounds = MediaSource.open(generated("-f", "lavfi", "-i", "sine=r=48000:d=$length", "-c:a", "aac"))
         return path(extension).also { output ->
             MediaSink.open(output).use { sink ->
                 val video = checkNotNull(pictures.primaryVideo)
@@ -195,12 +196,32 @@ class SoundAheadContractTest {
         assertWhole(written("mp4") { Transcoder.transcode(MediaInput.path(song), it, options) }, 5, "an encode")
     }
 
+    /** A copy starts with the sound of the cut, and not with that from where the seek landed. */
+    @Test
+    fun aCopiedCutBehindThePicturesOfATransportStreamHasItsSoundAndNoMore() {
+        for ((start, end) in listOf(91 to 99, 91 to 95)) {
+            val part = RemuxInput(MediaInput.path(clip), startMicros = start * 1_000_000L, endMicros = end * 1_000_000L)
+            for (extension in listOf("mkv", "mp4")) {
+                val output = written(extension) { Remuxer.remux(part, it) }
+                val what = "$start to $end s in $extension"
+                assertHeard(output, 0, end - start, what)
+                val sound = spans(output, MediaType.Audio)
+                assertTrue(sound.last().second - sound.first().first < end - start + 0.1, "$what: sound from ${sound.first()} to ${sound.last()}")
+            }
+        }
+    }
+
     @Test
     fun aTranscodedCutBehindThePicturesOfATransportStreamHasItsSound() {
-        val options = TranscodeOptions(TranscodeFixtures.videoSpec(Rational(25, 1)), audioSpec = AudioEncoderSpec(CodecId.Aac), startMicros = 32_000_000L, endMicros = 38_000_000L)
-
-        // The seek lands among the pictures at the end of the file, behind their only keyframe, so none of them decodes.
-        val output = written("mp4") { Transcoder.transcode(MediaInput.path(clip), it, options) }
-        assertHeard(output, 0, 6, "a cut behind the pictures")
+        // The seek lands among the pictures at the end of the file, behind their only keyframe, so none of them decodes. The second cut
+        // ends long before the file does, and the third one with it.
+        for ((start, end) in listOf(91 to 99, 91 to 95, 92 to 100)) {
+            val options = TranscodeOptions(
+                TranscodeFixtures.videoSpec(Rational(25, 1)), audioSpec = AudioEncoderSpec(CodecId.Aac),
+                startMicros = start * 1_000_000L, endMicros = if (end == 100) Long.MAX_VALUE else end * 1_000_000L,
+            )
+            val output = written("mp4") { Transcoder.transcode(MediaInput.path(clip), it, options) }
+            assertHeard(output, 0, end - start, "$start to $end s")
+        }
     }
 }

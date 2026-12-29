@@ -209,6 +209,9 @@ public actual class MediaSource internal constructor(
         corruptDataSkipped++
     }
 
+    /** The streams whose decoder refused something as damaged. */
+    internal val refused: MutableSet<Int> = mutableSetOf()
+
     private val damaged = DamagedStretch()
 
     /** Whether the read that answered [code] is made again, after a damaged stretch that is then counted (#328). */
@@ -397,11 +400,11 @@ public actual class MediaSource internal constructor(
             val copyInfo = copyByIndex[index]
             try {
                 if (waited == null && (decoder?.stream ?: copyInfo)?.let { ahead.takes(handle, it) } == true) continue
+                if (decoder != null) onDecoding(handle, decoder.stream)
                 if (clock != null) (decoder?.stream ?: copyInfo)?.let { handle.shift(clock.shiftFor(it, handle.dts, handle.duration)) }
                 if (copyInfo != null) onPacket(handle, copyInfo)
                 if (decoder != null) {
                     (clock ?: mender.clock)?.let { if (it.misplaces(decoder.stream, handle.pts, handle.dts)) handle.pts = FrameInfo.NOPTS }
-                    onDecoding(handle, decoder.stream)
                     val damaged = handle.isDamaged
                     if (damaged) noteCorruptData { damagedPacket(index) }
                     val start = decoder.clearStart
@@ -461,6 +464,7 @@ public actual class MediaSource internal constructor(
                 }
                 else -> {
                     if (!Internals.codecCtxIsDamage(decoder.context, rc)) throw FFmpegException(avError(rc))
+                    refused += decoder.stream.index
                     if (!counted) noteCorruptData { damagedData(avError(rc)) }
                     drain(decoder, frame, onFrame)
                     return
@@ -479,6 +483,7 @@ public actual class MediaSource internal constructor(
             if (rc == Internals.errorEagain || rc == Internals.errorEof) return
             if (rc < 0) {
                 if (!Internals.codecCtxIsDamage(decoder.context, rc)) throw FFmpegException(avError(rc))
+                refused += decoder.stream.index
                 // More pictures can wait behind a damaged one (#376).
                 noteCorruptData { damagedData(avError(rc)) }
                 continue

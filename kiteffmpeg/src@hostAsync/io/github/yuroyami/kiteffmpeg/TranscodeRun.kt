@@ -277,7 +277,7 @@ private class TranscodeRun(
     private val catchUps = mutableMapOf<Int, SoundCatchUp>()
     private val catchesUp = tap == null && streams.video != null && source.correctsItsClock
 
-    /** The encoded streams that gave a packet, and those of them that also gave a frame (#372). */
+    /** The encoded streams that gave a packet that has to decode, and those of them that also gave a frame (#372). */
     private val sent = mutableSetOf<Int>()
     private val decoded = mutableSetOf<Int>()
 
@@ -425,22 +425,24 @@ private class TranscodeRun(
         else rescaleQ(info.duration, info.timeBase, Rational.Microseconds)
 
     /**
-     * Notes that [packet] goes to the decoder of [stream]. One from before the cut says nothing of what the cut holds: the last
-     * pictures of a clip can lie at the end of a longer song, where a seek lands among them and behind their keyframe.
+     * Notes that [packet] goes to the decoder of [stream], with its time in the file. One from before the cut that comes without its
+     * keyframe need not decode: in an MPEG-TS the last pictures of a clip lie at the end of a longer song, and a seek into the song
+     * finds the very last one.
      */
     private fun noteSent(packet: PacketHandle, stream: StreamInfo) {
         val isBefore = startMicros > 0L && packet.pts != FrameInfo.NOPTS &&
             source.toRelativeMicros(packet.pts, stream.timeBase) + packet.lastsMicros(stream) <= startMicros
-        if (!isBefore) sent += stream.index
+        if (packet.isKeyframe || !isBefore) sent += stream.index
     }
 
     /**
-     * Fails when an encoded stream had packets in the cut and not one frame came out of them. Its damage was
-     * skipped as the caller asked, but an output without the stream is not what anybody asked for,
+     * Fails when an encoded stream had packets that have to decode, or damaged ones, and not one frame came out of them. Its damage
+     * was skipped as the caller asked, but an output without the stream is not what anybody asked for,
      * and FFmpeg's command line fails there too (#372).
      */
     private fun requireDecoded() {
-        val stream = (listOfNotNull(streams.video) + streams.audio).firstOrNull { it.index in sent && it.index !in decoded } ?: return
+        val owed = sent + source.refusedStreams
+        val stream = (listOfNotNull(streams.video) + streams.audio).firstOrNull { it.index in owed && it.index !in decoded } ?: return
         throw FFmpegException(
             FFmpegError.InvalidData(
                 FFmpegError.AVERROR_INVALIDDATA,

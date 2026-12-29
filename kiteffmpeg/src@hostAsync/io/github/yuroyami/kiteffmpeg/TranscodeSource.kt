@@ -19,7 +19,8 @@ internal actual fun outputAt(path: String, format: String?, options: Map<String,
  * surface as [onFrame] callbacks. Packets for [copy] streams surface raw through [onPacket], and
  * are valid only during that callback. The decoders are flushed at the end of the container.
  * [how] says how the decoders of [decode] decode.
- * [onDecoding] gets each packet that goes to a decoder, valid only during that callback.
+ * [onDecoding] gets each packet that goes to a decoder, valid only during that callback. Its times are those of the file, also where
+ * the clock of the input starts again.
  * [neededUntil] is where the frames that the caller needs end, from the start of the content. The call fails when a packet
  * before it needs a key that nobody gave.
  */
@@ -51,6 +52,9 @@ internal expect fun MediaSource.seekOrRewindMicros(micros: Long, reference: Int 
 
 /** Has FFmpeg work out the presentation times that the container leaves out (#396), for every packet read from now on. */
 internal expect fun MediaSource.fillTimes()
+
+/** The streams whose decoder refused something as damaged so far. */
+internal expect val MediaSource.refusedStreams: Set<Int>
 
 /**
  * Reads on until [isDone], which gets each packet with its stream, or to the end of the input. The next reads give these packets
