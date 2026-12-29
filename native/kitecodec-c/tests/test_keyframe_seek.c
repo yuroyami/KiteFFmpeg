@@ -776,6 +776,200 @@ static void case_a_seek_brings_the_sound_before_its_keyframe(void)
     check_the_sound_of_a_seek(SONG_WITH_SLIDES, 100);
 }
 
+#define LONG_SONG_FRAMES 1250
+#define LONG_SONG_END 30000000
+
+/* An MPEG audio layer II frame of silence: 24 ms of one channel at 48 kHz and 64 kb/s. */
+static const uint8_t silent_frame[192] = { 0xFF, 0xFD, 0x44, 0xC0 };
+
+/* Writes the packets of the sound from the first bytes of the MPEG-TS at path behind it, with its tables. Returns 0, or -1. */
+static int write_its_sound_again(const char *path, long most)
+{
+    FILE *file = fopen(path, "r+b");
+    uint8_t *bytes = malloc((size_t)most);
+    int ok = file && bytes && fread(bytes, 1, (size_t)most, file) == (size_t)most && fseek(file, 0, SEEK_END) == 0;
+    for (long at = 0; ok && at + 188 <= most; at += 188) {
+        const int pid = (bytes[at + 1] & 31) << 8 | bytes[at + 2];
+        if (pid != 0x100) ok = fwrite(bytes + at, 1, 188, file) == 188;
+    }
+    free(bytes);
+    if (file && fclose(file) != 0) ok = 0;
+    return ok ? 0 : -1;
+}
+
+/* Writes the pictures of the MPEG-TS fixture with a song of thirty seconds as FFmpeg's muxer does when the encoder holds the last
+ * SONG_HELD of them until both have ended: those come a second before the end of the song. With again at 0 or more the same bytes
+ * follow once more from that one on. Returns 0, or -1 when this FFmpeg cannot write it. */
+static int write_clip_with_song(const char *path, int64_t again)
+{
+    AVFormatContext *in = NULL, *oc = NULL;
+    AVPacket *picture = av_packet_alloc(), *sound = av_packet_alloc();
+    int ok = -1, pictures = 0, more;
+    if (!picture || !sound) goto done;
+    if (avformat_open_input(&in, ts_path, NULL, NULL) < 0 || avformat_find_stream_info(in, NULL) < 0) goto done;
+    if (avformat_alloc_output_context2(&oc, NULL, "mpegts", path) < 0) goto done;
+    in->streams[1]->discard = AVDISCARD_ALL;
+    for (int i = 0; i < 2; i++) {
+        AVStream *st = avformat_new_stream(oc, NULL);
+        if (!st) goto done;
+        if (!i && avcodec_parameters_copy(st->codecpar, in->streams[0]->codecpar) < 0) goto done;
+        st->codecpar->codec_tag = 0;
+        if (!i) continue;
+        st->codecpar->codec_type = AVMEDIA_TYPE_AUDIO;
+        st->codecpar->codec_id = AV_CODEC_ID_MP2;
+        st->codecpar->sample_rate = 48000;
+        av_channel_layout_default(&st->codecpar->ch_layout, 1);
+    }
+    if (avio_open(&oc->pb, path, AVIO_FLAG_WRITE) < 0 || avformat_write_header(oc, NULL) < 0) goto done;
+    more = av_read_frame(in, picture) >= 0;
+    for (int frame = 0; frame < LONG_SONG_FRAMES; frame++) {
+        const int64_t at = in->streams[0]->start_time + frame * INT64_C(2160);
+        while (more && picture->dts <= at && (pictures < FRAMES - SONG_HELD || frame >= LONG_SONG_FRAMES - 42)) {
+            if (picture->stream_index == 0) {
+                pictures++;
+                if (av_write_frame(oc, picture) < 0) goto done;
+            }
+            av_packet_unref(picture);
+            more = av_read_frame(in, picture) >= 0;
+        }
+        if (av_new_packet(sound, (int)sizeof(silent_frame)) < 0) goto done;
+        memcpy(sound->data, silent_frame, sizeof(silent_frame));
+        sound->stream_index = 1;
+        sound->pts = sound->dts = at;
+        sound->duration = 2160;
+        if (av_write_frame(oc, sound) < 0) goto done;
+        av_packet_unref(sound);
+    }
+    if (av_write_trailer(oc) < 0 || pictures != FRAMES) goto done;
+    ok = 0;
+done:
+    av_packet_free(&picture);
+    av_packet_free(&sound);
+    avformat_close_input(&in);
+    if (oc && oc->pb) avio_closep(&oc->pb);
+    avformat_free_context(oc);
+    if (ok == 0 && again >= 0) {
+        FILE *file = fopen(path, "r+b");
+        char *bytes = NULL;
+        long size = 0;
+        ok = -1;
+        if (file && fseek(file, 0, SEEK_END) == 0 && (size = ftell(file)) > again && (bytes = malloc((size_t)size)) != NULL &&
+            fseek(file, 0, SEEK_SET) == 0 && fread(bytes, 1, (size_t)size, file) == (size_t)size && fseek(file, 0, SEEK_END) == 0 &&
+            fwrite(bytes + again, 1, (size_t)(size - again), file) == (size_t)(size - again)) ok = 0;
+        free(bytes);
+        if (file && fclose(file) != 0) ok = -1;
+    }
+    return ok;
+}
+
+static const char *const seek_forms[] = { "a seek", "a seek by the pictures", "a windowed seek", "a seek with a floor", "a seek to its floor" };
+
+static int seek_in_form(kc_fmt_ctx *ctx, int form, int64_t at)
+{
+    const int64_t floor = form == 2 ? INT64_MIN : form == 3 ? at - 2000000 : at;
+    return form > 1 ? ffkmp_fmt_seek_file(ctx, -1, floor, at, at, ffkmp_avseek_flag_backward()) : ffkmp_fmt_seek_micros(ctx, form - 1, at);
+}
+
+/* A search by bytes for a time in the song finds the last picture, which the file has a second before the end of the song. */
+static void case_a_seek_behind_the_last_picture_brings_the_song(void)
+{
+    picture got, whole[FRAMES + 8], again[FRAMES + 8];
+    kc_fmt_ctx *ctx = NULL;
+    kc_case("a seek into the long song of a clip in MPEG-TS lands on its sound, and the last pictures are not handed out in the middle of it");
+    KC_CHECKF(write_clip_with_song(tiny_path, -1) == 0, "this FFmpeg cannot write the MPEG-TS fixture");
+    KC_EQ_INT(open_fixture(tiny_path, &ctx), 0);
+    if (!ctx) return;
+    const int64_t start = ((AVFormatContext *)ctx)->start_time;
+    KC_EQ_INT(rest_of(ctx, whole, FRAMES + 8), FRAMES);
+    for (int form = 0; form < 5; form++) {
+        for (int64_t target = 7000000; target < LONG_SONG_END; target += 5000000) {
+            int rc = seek_in_form(ctx, form, start + target);
+            KC_CHECKF(rc >= 0, "%s to %lld us answered %d", seek_forms[form], (long long)target, rc);
+            int pictures = 0, sounds = 0, holes = 0;
+            int64_t first = -1, next = 0;
+            while (next_picture_of(ctx, -1, &got)) {
+                if (got.stream == 0) { pictures++; continue; }
+                if (!sounds++) first = got.shows;
+                else holes += llabs(got.shows - next) > 1000;
+                next = got.shows + 24000;
+            }
+            KC_CHECKF(sounds > 0 && first <= target && first > target - 500000 && holes == 0 && llabs(next - LONG_SONG_END) < 100000,
+                      "%s to %lld us gives %d frames of sound from %lld to %lld us with %d breaks", seek_forms[form], (long long)target, sounds,
+                      (long long)first, (long long)next, holes);
+            KC_CHECKF(pictures == 0, "%s to %lld us gives %d pictures that show before it", seek_forms[form], (long long)target, pictures);
+        }
+    }
+    /* Back among the pictures nothing of that is left. */
+    KC_CHECK(ffkmp_fmt_seek_micros(ctx, -1, start + 1000000) >= 0);
+    int count = rest_of(ctx, again, FRAMES + 8), key = 0;
+    while (whole[key].shows != keyframe_for(whole, FRAMES, 1000000)) key++;
+    KC_CHECKF(same_pictures(again, count, whole + key, FRAMES - key), "a seek back to the pictures gives %d of them, not %d", count, FRAMES - key);
+    ffkmp_fmt_close_input(&ctx);
+    KC_EQ_INT(kc_test_held_contexts(), 0);
+
+    kc_case("a clock that starts again behind the song gives the pictures of its clip, from the first keyframe on");
+    KC_EQ_INT(open_fixture(tiny_path, &ctx), 0);
+    if (!ctx) return;
+    AVPacket *p = av_packet_alloc();
+    int64_t second = -1;
+    for (int pictures = 0; second < 0 && ffkmp_fmt_read_frame(ctx, p) >= 0; av_packet_unref(p))
+        if (p->stream_index == 0 && pictures++) second = p->pos;
+    av_packet_free(&p);
+    ffkmp_fmt_close_input(&ctx);
+    KC_CHECK(second > 0);
+    for (int lost = 0; lost < 2; lost++) {
+        /* A recording can start between two keyframes, and nothing shows the pictures before the first one. */
+        KC_CHECKF(write_clip_with_song(tiny_path, lost ? second : 0) == 0, "this FFmpeg cannot write the MPEG-TS fixture");
+        KC_EQ_INT(open_fixture(tiny_path, &ctx), 0);
+        if (!ctx) return;
+        int first = 0, films = 0;
+        while (lost && !whole[++first].key) { }
+        for (int64_t target = 7000000; target < LONG_SONG_END - 1000000; target += 1000000) {
+            KC_CHECK(ffkmp_fmt_seek_micros(ctx, -1, start + target) >= 0);
+            int sounds = 0;
+            count = 0;
+            while (next_picture_of(ctx, -1, &got)) {
+                if (got.stream == 1) sounds++;
+                else if (count < FRAMES + 8) again[count++] = got;
+            }
+            KC_CHECKF(count == 0 || same_pictures(again, count, whole + first, FRAMES - first),
+                      "behind the seek to %lld us come %d pictures, and the first shows at %lld us", (long long)target, count, (long long)again[0].shows);
+            const int left = (int)((LONG_SONG_END - target) / 24000) + (count ? LONG_SONG_FRAMES : 0);
+            KC_CHECKF(sounds >= left - 1 && sounds < left + 25, "behind the seek to %lld us come %d frames of sound, not %d", (long long)target, sounds, left);
+            films += count > 0;
+        }
+        KC_CHECKF(films > 0, "no seek landed in the first film");
+        ffkmp_fmt_close_input(&ctx);
+    }
+    KC_EQ_INT(kc_test_held_contexts(), 0);
+
+    kc_case("a seek into the song goes nowhere behind it, where the clock starts again and ends before that time");
+    KC_CHECKF(write_clip_with_song(tiny_path, -1) == 0, "this FFmpeg cannot write the MPEG-TS fixture");
+    KC_EQ_INT(open_fixture(tiny_path, &ctx), 0);
+    if (!ctx) return;
+    /* Up to about ten seconds. */
+    p = av_packet_alloc();
+    int64_t ten = -1;
+    for (; ten < 0 && ffkmp_fmt_read_frame(ctx, p) >= 0; av_packet_unref(p))
+        if (p->stream_index == 1 && p->pos >= 0 && av_rescale_q(p->pts, ((AVFormatContext *)ctx)->streams[1]->time_base, AV_TIME_BASE_Q) > start + 10000000) ten = p->pos;
+    av_packet_free(&p);
+    ffkmp_fmt_close_input(&ctx);
+    KC_CHECK(ten > 0 && write_its_sound_again(tiny_path, (long)ten) == 0);
+    KC_EQ_INT(open_fixture(tiny_path, &ctx), 0);
+    if (!ctx) return;
+    for (int form = 0; form < 5; form++) {
+        for (int64_t target = 12000000; target < LONG_SONG_END; target += 3000000) {
+            KC_CHECKF(seek_in_form(ctx, form, start + target) >= 0, "%s to %lld us is refused", seek_forms[form], (long long)target);
+            int sounds = 0;
+            while (next_picture_of(ctx, -1, &got)) sounds += got.stream == 1;
+            KC_CHECKF(sounds > 400, "behind %s to %lld us come %d frames of sound, and the second song alone has more", seek_forms[form],
+                      (long long)target, sounds);
+        }
+    }
+    ffkmp_fmt_close_input(&ctx);
+    KC_EQ_INT(kc_test_held_contexts(), 0);
+}
+
 static void case_the_index_and_a_look_at_the_bytes(void)
 {
     kc_case("the index names its keyframes, and a look at the bytes moves nothing");
@@ -848,6 +1042,7 @@ int main(void)
     case_a_file_without_times_refuses_a_seek_and_reads_on();
     case_a_seek_to_the_start_misses_no_track();
     case_a_seek_brings_the_sound_before_its_keyframe();
+    case_a_seek_behind_the_last_picture_brings_the_song();
     case_the_index_and_a_look_at_the_bytes();
 
     return kc_suite_end();

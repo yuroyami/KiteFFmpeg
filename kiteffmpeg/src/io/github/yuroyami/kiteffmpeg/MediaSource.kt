@@ -279,7 +279,8 @@ public expect class MediaSource : AutoCloseable {
      * the seek reads that segment up to [micros]. What it read is handed to the reads after it, so a
      * seek FFmpeg landed right costs no more than before. Keyframes more than 32 MB of input apart
      * are not checked, and the seek then stays where FFmpeg put it. The other streams start where
-     * the container puts them beside that keyframe, which can be a little before it.
+     * the container puts them beside that keyframe, which can be a little before it. In an MPEG-TS
+     * whose sound goes on long behind its last picture, a time there can lead to the sound alone.
      *
      * A keyframe is as close as a seek gets. Decode forward and check [FrameInfo.pts] to reach an
      * exact point; [extractFrame] and [Transcoder.transcode]'s trim already do this for you.

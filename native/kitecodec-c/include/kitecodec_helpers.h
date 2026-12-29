@@ -1481,6 +1481,8 @@ KC_API int  ffkmp_fmt_find_stream_info2(kc_fmt_ctx *c, int max_pixels);
  * reader goes on where it stood (#581). Of a file that starts with sound alone, a seek to before the
  * first keyframe lands on the sound of that time (#586). In a Matroska file the sound can lie far before the
  * pictures of its time. The reader then hands out the keyframe first and behind it the sound that lies before it.
+ * In MPEG-TS the last pictures of a clip can lie near the end of a longer song. A seek to a time in that song lands on
+ * its sound, and the reader passes over those pictures.
  */
 KC_API int  ffkmp_fmt_seek_micros(kc_fmt_ctx *ctx, int stream_index, int64_t micros);
 

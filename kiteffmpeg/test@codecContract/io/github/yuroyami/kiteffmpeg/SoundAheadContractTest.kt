@@ -35,9 +35,11 @@ class SoundAheadContractTest {
     }
 
     /** Five seconds of pictures with one keyframe, the last forty of them near the end of a hundred seconds of sound, as `ffmpeg -i clip -i song out.ts` leaves them. */
-    private val clip: String by lazy {
-        val pictures = generated("-f", "lavfi", "-i", "testsrc2=s=64x64:r=25:d=5", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "250")
-        behindTheirSound(pictures, 120, "ts", fromPicture = 85, length = 100)
+    private val clip: String by lazy { clipWithSong(250) }
+
+    private fun clipWithSong(keyframes: Int): String {
+        val pictures = generated("-f", "lavfi", "-i", "testsrc2=s=64x64:r=25:d=5", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "$keyframes")
+        return behindTheirSound(pictures, 120, "ts", fromPicture = 85, length = 100)
     }
 
     /** A film of these pictures and [length] seconds of sound. Each picture from number [fromPicture] on comes [seconds] after the sound of its time, and the muxer waits for ten of them. */
@@ -222,6 +224,39 @@ class SoundAheadContractTest {
             )
             val output = written("mp4") { Transcoder.transcode(MediaInput.path(clip), it, options) }
             assertHeard(output, 0, end - start, "$start to $end s")
+        }
+    }
+
+    /** A search by bytes for a time in the song finds the last picture, and a read from there passed over all of the song but its end. */
+    @Test
+    fun aCutInsideTheSongOfATransportStreamHasItsSoundAndNoPictures() {
+        // The second clip has keyframes among its last pictures, and those would show at the end of the song.
+        for ((film, name) in listOf(clip to "one keyframe", clipWithSong(10) to "many keyframes")) {
+            for ((start, end) in listOf(20 to 30, 20 to 100)) {
+                val part = RemuxInput(MediaInput.path(film), startMicros = start * 1_000_000L, endMicros = if (end == 100) Long.MAX_VALUE else end * 1_000_000L)
+                val encode = TranscodeOptions(
+                    TranscodeFixtures.videoSpec(Rational(25, 1)), audioSpec = AudioEncoderSpec(CodecId.Aac), startMicros = part.startMicros, endMicros = part.endMicros,
+                )
+                val copied = TranscodeOptions(videoCopy = true, audioSpec = AudioEncoderSpec(CodecId.Aac), startMicros = part.startMicros, endMicros = part.endMicros)
+                val files = mapOf(
+                    "a copy" to written("mp4") { Remuxer.remux(part, it) },
+                    "an encode" to written("mp4") { Transcoder.transcode(part.input, it, encode) },
+                    "new sound" to written("mp4") { Transcoder.transcode(part.input, it, copied) },
+                )
+                for ((kind, file) in files) {
+                    val what = "$kind of $start to $end s with $name"
+                    assertHeard(file, 0, end - start, what)
+                    val sound = spans(file, MediaType.Audio)
+                    assertTrue(sound.last().second - sound.first().first < end - start + 0.5, "$what: sound from ${sound.first()} to ${sound.last()}")
+                    assertEquals(0, picturesOf(file), what)
+                }
+            }
+        }
+    }
+
+    private fun picturesOf(file: String): Int = MediaSource.open(file).use { source ->
+        source.openPacketReader(source.streams).use { reader ->
+            generateSequence(reader::read).count { packet -> packet.use { source.streams[it.streamIndex].type == MediaType.Video } }
         }
     }
 }

@@ -353,6 +353,10 @@ public expect class PacketReader : AutoCloseable {
      * FFmpeg's own and is not checked. Check the first decoded timestamp when the exact landing
      * matters.
      *
+     * An MPEG-TS can have the last pictures of a clip near the end of a longer song, as FFmpeg writes
+     * them. A backward seek to a time in that song lands on its sound, and [read] passes over those
+     * pictures.
+     *
      * @param micros target on the content-relative timeline
      * @param notEarlierThan optional lower bound on where the seek lands, on the same timeline. A
      *   [SeekDirection.Forward] seek with a bound after [micros] lands on the first keyframe at or

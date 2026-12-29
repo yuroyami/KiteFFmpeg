@@ -615,6 +615,10 @@ typedef struct kc_held {
     unsigned on_count;
     /* Whether the reader has been handed one of them yet. */
     int handed;
+    /* The stream whose pictures the reads after the seek pass over, or -1, the time in its time base that a keyframe has to reach
+       to end that, and when the last picture passed over decodes. */
+    int over;
+    int64_t until, last;
     struct kc_held *link;
 } kc_held;
 
@@ -702,7 +706,7 @@ static int kc_held_take(AVFormatContext *ctx, AVPacket *p) {
                 }
                 av_packet_free(&q);
             }
-            if (h->next == h->count) spent = kc_held_unlink(ctx);
+            if (h->next == h->count && h->over < 0) spent = kc_held_unlink(ctx);
         }
         pthread_mutex_unlock(&kc_held_lock);
         if (spent) kc_held_free(spent);
@@ -736,6 +740,14 @@ static void kc_run_free(kc_run *run) {
     memset(run, 0, sizeof(*run));
 }
 
+static void kc_held_link(kc_held *h) {
+    pthread_mutex_lock(&kc_held_lock);
+    h->link = kc_held_list;
+    kc_held_list = h;
+    __atomic_add_fetch(&kc_held_contexts, 1, __ATOMIC_RELEASE);
+    pthread_mutex_unlock(&kc_held_lock);
+}
+
 /* Hands run's packets, read by seek, to ctx's next reads, or frees an empty run. */
 static int kc_held_put(const AVFormatContext *ctx, kc_run *run, const kc_seek_args *seek) {
     if (!run->count) { kc_run_free(run); return 0; }
@@ -754,13 +766,45 @@ static int kc_held_put(const AVFormatContext *ctx, kc_run *run, const kc_seek_ar
     h->seek = *seek;
     h->on = on;
     h->on_count = ctx->nb_streams;
+    h->over = -1;
     memset(run, 0, sizeof(*run));
-    pthread_mutex_lock(&kc_held_lock);
-    h->link = kc_held_list;
-    kc_held_list = h;
-    __atomic_add_fetch(&kc_held_contexts, 1, __ATOMIC_RELEASE);
-    pthread_mutex_unlock(&kc_held_lock);
+    kc_held_link(h);
     return 0;
+}
+
+/* Has ctx's next reads pass over the pictures of stream up to a keyframe that decodes at or after until, in the stream's time base. */
+static int kc_held_put_over(const AVFormatContext *ctx, int stream, int64_t until) {
+    kc_held *h = av_mallocz(sizeof(*h));
+    if (!h) return AVERROR(ENOMEM);
+    h->ctx = ctx;
+    h->handed = 1;
+    h->over = stream;
+    h->until = until;
+    h->last = AV_NOPTS_VALUE;
+    kc_held_link(h);
+    return 0;
+}
+
+/* Whether ctx's reader passes over p for that. Behind those pictures the clock can start again, and then the next keyframe ends it
+   whatever its time is. */
+static int kc_held_passes_over(const AVFormatContext *ctx, const AVPacket *p) {
+    if (!__atomic_load_n(&kc_held_contexts, __ATOMIC_ACQUIRE)) return 0;
+    kc_held *spent = NULL;
+    int passes = 0;
+    pthread_mutex_lock(&kc_held_lock);
+    kc_held *h = kc_held_list;
+    while (h && h->ctx != ctx) h = h->link;
+    if (h && h->over == p->stream_index) {
+        if (p->dts != AV_NOPTS_VALUE) {
+            if (p->dts < h->last) h->until = INT64_MIN;
+            h->last = p->dts;
+        }
+        passes = !(p->flags & AV_PKT_FLAG_KEY) || p->dts == AV_NOPTS_VALUE || p->dts < h->until;
+        if (!passes) spent = kc_held_unlink(ctx);
+    }
+    pthread_mutex_unlock(&kc_held_lock);
+    if (spent) kc_held_free(spent);
+    return passes;
 }
 
 enum { KC_LOOK_LATE, KC_LOOK_GOOD, KC_LOOK_ENDED, KC_LOOK_TOO_FAR };
@@ -1258,6 +1302,28 @@ static int kc_run_with_sound(AVFormatContext *ctx, const AVStream *st, kc_run *r
     return 0;
 }
 
+/* FFmpeg writes the last pictures of a clip near the end of a longer song, because its encoder gives them only when both have
+   ended. A search by bytes for a time in the song finds the last one of them, and a read from there misses the sound before it.
+
+   run is what a landing for target, in time base tb, gave up to the end of the input, without a keyframe of st. Answers the sound
+   that the seek has to go by instead, or -1 when run has the sound of that time or a picture that decodes at or after it. A clock
+   that starts again behind the song gives that answer too, because a search by that sound would go behind it. */
+static int kc_sound_passed_over(const AVFormatContext *ctx, const AVStream *st, const kc_run *run, int64_t target, AVRational tb) {
+    const AVPacket *picture = NULL;
+    int by = -1;
+    for (int i = 0; i < run->count; i++) {
+        const AVPacket *p = run->packets[i];
+        if (p->stream_index == st->index) picture = p;
+        if (p->pts == AV_NOPTS_VALUE || !kc_is_sound(ctx, p) || !kc_stream_on(ctx, (unsigned)p->stream_index)) continue;
+        if (by < 0) by = p->stream_index;
+        if (p->stream_index != by) continue;
+        const AVRational own = ctx->streams[by]->time_base;
+        const int64_t from = kc_time_gap(p->pts, av_rescale_q(KC_SOUND_PASSED, AV_TIME_BASE_Q, own));
+        if (av_compare_ts(from, own, target, tb) <= 0) return -1;
+    }
+    return picture && picture->dts != AV_NOPTS_VALUE && av_compare_ts(picture->dts, st->time_base, target, tb) < 0 ? by : -1;
+}
+
 /* How long before it shows a keyframe may decode, at most, in microseconds: FFmpeg reorders 16 pictures, and a search
    by bytes lands some way beside its aim. */
 #define KC_SEEK_BELOW 3000000
@@ -1280,6 +1346,9 @@ static int kc_run_with_sound(AVFormatContext *ctx, const AVStream *st, kc_run *r
    With sound before that first keyframe, the reader starts at the sound instead (#586).
 
    A keyframe of a Matroska file can lie far behind its sound, so there the reader starts at that too, unless as_landed.
+
+   The last pictures of a clip in MPEG-TS can lie near the end of a longer song. A seek to a time between the two goes by the
+   sound, and its reader passes over those pictures.
 
    floor is about when a keyframe shows, and MPEG-TS and MPEG-PS are searched by when one decodes. So
    when nothing from floor on shows in time there, the search goes on below it, for a keyframe that
@@ -1371,6 +1440,14 @@ static int kc_seek_picture(AVFormatContext *ctx, int si, int windowed, int64_t f
             rc = kc_seek_before_pictures(ctx, st, shows, target, tb, &seek);
             if (rc) return FFMIN(rc, 0);
             return kc_seek_once(ctx, si, windowed, floor, aim, flags);
+        }
+        const int by = at_the_start && looked == KC_LOOK_ENDED && kc_searches_by_dts(ctx) ? kc_sound_passed_over(ctx, st, &run, target, tb) : -1;
+        if (by >= 0) {
+            kc_run_free(&run);
+            rc = av_seek_frame(ctx, by, av_rescale_q(target, tb, ctx->streams[by]->time_base), AVSEEK_FLAG_BACKWARD);
+            if (kc_ctx_state(ctx) != KC_READ_STATE_READY) return kc_cell_answer(kc_ctx_state(ctx));
+            if (rc < 0) return kc_seek_once(ctx, si, windowed, floor, aim, flags);
+            return kc_held_put_over(ctx, st->index, av_rescale_q(target, tb, st->time_base));
         }
         if (tries == KC_SEEK_TRIES || at_the_start || (aim <= floor && !may_go_below))
             return kc_held_put(ctx, &run, &seek);
@@ -1536,7 +1613,7 @@ KC_API int  ffkmp_fmt_read_frame(AVFormatContext *c, AVPacket *p) {
     if (rc == 0) {
         for (;;) {
             rc = kc_demux(c, p);
-            if (rc < 0 || kc_stream_on(c, (unsigned)p->stream_index)) break;
+            if (rc < 0 || (kc_stream_on(c, (unsigned)p->stream_index) && !kc_held_passes_over(c, p))) break;
             av_packet_unref(p);
             if ((state = kc_ctx_state(c)) != KC_READ_STATE_READY) return kc_cell_answer(state);
         }

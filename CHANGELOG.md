@@ -21,8 +21,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   for as long, and a cut from the start of a slide show, also of one in MPEG-TS, ended before the first picture came. A cut from a
   pipe lost the sound in the same way, and so did the packets that a reader gives after a seek. It was the same behind the last
   keyframe of a clip with a longer song.
-- A transcoded cut from the last seconds of an MPEG-TS with a clip and a longer song has its sound, wherever it ends. 0.10.0 refused it
-  with "has packets, but not one of them decodes" when it ended close to the end of the file, and 0.9.0 when it ended with the file.
+- A cut from a song that goes on behind the pictures of its clip in an MPEG-TS has its whole sound, wherever it starts and ends.
+  FFmpeg writes the last pictures of such a clip ten seconds before the end of the song, and a seek into the song landed there. A
+  copy had at most those ten seconds. A transcode had them or nothing at all, or it was refused with "has packets, but not one of
+  them decodes". A `PacketReader` goes to the wanted time too now, and gives no picture there. The seek is as before where the
+  last picture of the clip is a keyframe, and where a second song follows and the clock starts again.
 - A copy of an encrypted MP4 without its key is refused and leaves no file. `Remuxer`, `videoCopy`, `audioCopy` and
   `CopyStream.write` put the encrypted packets into the output, which cannot say how they were encrypted, so nobody could read it,
   with the key or without, and no error said so. A part that ends inside the clear start of a film copies as before.
