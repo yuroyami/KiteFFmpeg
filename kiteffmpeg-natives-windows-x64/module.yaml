@@ -22,7 +22,7 @@ settings:
         - name: GNU Lesser General Public License, Version 2.1 or later (bundled FFmpeg)
           url: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt
         - name: BSD 2-Clause License (bundled dav1d)
-          url: https://code.videolan.org/videolan/dav1d/-/blob/1.5.5/COPYING
+          url: https://code.videolan.org/videolan/dav1d/-/blob/1.6.0/COPYING
         - name: zlib License (bundled zlib)
           url: https://zlib.net/zlib_license.html
         - name: GNU Library General Public License, Version 2 or later (bundled GNU libiconv)

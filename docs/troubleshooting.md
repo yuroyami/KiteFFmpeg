@@ -64,7 +64,7 @@ The `buildFFmpegFor<Target>` tasks compile FFmpeg from source. They fail early w
 
 ```bash
 git clone --depth 1 --branch n9.1 https://github.com/FFmpeg/FFmpeg.git vendor/ffmpeg
-git clone --depth 1 --branch 1.5.5 https://code.videolan.org/videolan/dav1d.git vendor/dav1d
+git clone --depth 1 --branch 1.6.0 https://code.videolan.org/videolan/dav1d.git vendor/dav1d
 bash .github/scripts/fetch-pinned-tarballs.sh   # libopus, LAME and libvpx, checked against their SHA-256
 ```
 

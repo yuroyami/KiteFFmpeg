@@ -13,7 +13,7 @@ class CheckFFmpegRecipesTaskTest {
     private val root: File = Files.createTempDirectory("recipe-check-test").toFile()
     private val tree = root.resolve("native-libs/lgpl/linux-x64")
     private val opus = "opus=1.6.1@${"a".repeat(64)}"
-    private val dav1d = "dav1d=1.5.5@${"b".repeat(40)}"
+    private val dav1d = "dav1d=1.6.0@${"b".repeat(40)}"
     private val inputs = BakeStamp.inputs("buildFFmpegForLinuxX64", listOf("linux-x64", dav1d, opus))
 
     @AfterTest

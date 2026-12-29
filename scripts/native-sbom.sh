@@ -165,7 +165,7 @@ names() {
 }
 
 # The dav1d tag with its dots escaped, and optionally the suffix that `git describe` adds, as the
-# version string reads inside libdav1d.a: 1.5.5-0-g6c7bee6.
+# version string reads inside libdav1d.a: 1.6.0-0-gfea5342.
 dav1d_pattern="$(printf '%s' "$dav1d_tag" | sed 's/\./\\./g')(-[0-9]+-g[0-9a-f]+)?"
 
 records="$work/archives.jsonl"

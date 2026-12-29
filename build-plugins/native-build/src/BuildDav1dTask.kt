@@ -8,7 +8,7 @@ package io.github.yuroyami.kiteffmpeg.buildtools
  * decoder of its own.
  *
  * Needs meson, ninja and (for x86 asm) nasm on the host, and a git checkout of dav1d at
- * [sourceDir] holding exactly [sourceCommit]: `git clone --depth 1 --branch 1.5.5
+ * [sourceDir] holding exactly [sourceCommit]: `git clone --depth 1 --branch 1.6.0
  * https://code.videolan.org/videolan/dav1d.git vendor/dav1d`. Like the FFmpeg task, it refuses a
  * checkout at another commit or with anything changed, added or ignored in it, and the checkout's
  * state is an input (#145).
@@ -91,11 +91,11 @@ open class BuildDav1dTask : BuildStep() {
     }
 
     companion object {
-        /** The dav1d release this repo builds by default; mpv-android ships the same series. */
-        const val DEFAULT_SOURCE_REF = "1.5.5"
+        /** The dav1d release this repo builds by default. */
+        const val DEFAULT_SOURCE_REF = "1.6.0"
 
-        /** The commit [DEFAULT_SOURCE_REF] names upstream, read with `git ls-remote` on 2026-11-26. */
-        const val DEFAULT_SOURCE_COMMIT = "6c7bee685677fd997a431302be4fea8ea4017606"
+        /** The commit [DEFAULT_SOURCE_REF] names upstream, read with `git ls-remote` on 2026-12-29. */
+        const val DEFAULT_SOURCE_COMMIT = "fea5342874fecce9020b0580073962b1e4999b15"
 
         /** The meson options that decide what the library holds. The bake record names them, so a change bakes again (#455). */
         val MESON_OPTIONS: List<String> = listOf("-Denable_tools=false", "-Denable_tests=false", "-Denable_examples=false")

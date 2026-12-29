@@ -94,7 +94,7 @@ runs:
           export KITEFFMPEG_EMSCRIPTEN_LLVM_BIN="${EMSDK}/upstream/bin"
           # The bake builds dav1d first, on one thread, with meson and ninja (#211).
           brew install meson ninja pkgconf
-          git clone --depth 1 --branch 1.5.5 https://code.videolan.org/videolan/dav1d vendor/dav1d
+          git clone --depth 1 --branch 1.6.0 https://code.videolan.org/videolan/dav1d vendor/dav1d
           # shellcheck disable=SC1010
           ./kotlin do buildFFmpegForWasm
           mkdir -p build/web-ffmpeg

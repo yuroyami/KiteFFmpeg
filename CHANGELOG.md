@@ -8,8 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- dav1d is 1.6.0 (it was 1.5.5) in every platform's build.
+
 ### Fixed
 
+- An AV1 film with a damaged picture goes on with its next keyframe when the decoder runs one thread, as it always does on the web.
+  The rest of the film was missing, and no error said so.
 - A transcoded cut behind the pictures of a clip with a longer song shows the last picture to its end also in an `.mpg` whose
   pictures are all keyframes. The last ones state no time there, and the output had sound alone. With a filter that repeats the last
   picture, such as `tpad=stop_mode=clone`, the encode never ended and its file kept growing. Without an end of the cut, the output

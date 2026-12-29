@@ -62,7 +62,7 @@ the release tarballs of libopus, LAME and libvpx under `vendor/opus`, `vendor/la
 
 ```bash
 git clone --depth 1 --branch n9.1 https://github.com/FFmpeg/FFmpeg.git vendor/ffmpeg
-git clone --depth 1 --branch 1.5.5 https://code.videolan.org/videolan/dav1d.git vendor/dav1d
+git clone --depth 1 --branch 1.6.0 https://code.videolan.org/videolan/dav1d.git vendor/dav1d
 bash .github/scripts/fetch-pinned-tarballs.sh   # libopus, LAME and libvpx, checked against their SHA-256
 
 ./kotlin do buildFFmpegForMacosArm64

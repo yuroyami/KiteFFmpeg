@@ -209,7 +209,7 @@ following, its licence and its obligations become yours, not this project's.
 dav1d's licence, which every binary redistribution must reproduce
 --------------------------------------------------------------------------------
 
-dav1d 1.5.5 is linked into every release zip, native klib, JVM jar, Android
+dav1d 1.6.0 is linked into every release zip, native klib, JVM jar, Android
 library and web jar. The jar and the Android library carry this text as
 META-INF/licenses/kiteffmpeg-ffmpeg/COPYING.dav1d, the web jars as
 licenses/COPYING.dav1d, and each release zip as

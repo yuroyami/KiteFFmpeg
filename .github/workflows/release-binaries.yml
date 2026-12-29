@@ -43,7 +43,7 @@ on:
       dav1d_version:
         description: "dav1d source tag (must equal BuildDav1dTask.DEFAULT_SOURCE_REF; the build refuses a checkout of any other commit)"
         required: true
-        default: "1.5.5"
+        default: "1.6.0"
 
 permissions:
   contents: read
@@ -72,7 +72,7 @@ jobs:
           ok=1
           printf '%s' "$RELEASE_TAG" | grep -Eq '^ffmpeg-n[0-9][0-9A-Za-z.]*(-r[0-9]+)?$' || { echo "::error::release_tag is not of the form ffmpeg-n9.1 or ffmpeg-n9.1-r2" >&2; ok=0; }
           printf '%s' "$FFMPEG_REF" | grep -Eq '^n[0-9]+(\.[0-9]+)*$' || { echo "::error::ffmpeg_version is not of the form n9.1" >&2; ok=0; }
-          printf '%s' "$DAV1D_REF" | grep -Eq '^[0-9]+(\.[0-9]+)*$' || { echo "::error::dav1d_version is not of the form 1.5.5" >&2; ok=0; }
+          printf '%s' "$DAV1D_REF" | grep -Eq '^[0-9]+(\.[0-9]+)*$' || { echo "::error::dav1d_version is not of the form 1.6.0" >&2; ok=0; }
           [ "$ok" = 1 ]
       # A release holds the trees of one commit. A rerun of failed jobs keeps the commit, so it can
       # still finish its release (#313).
