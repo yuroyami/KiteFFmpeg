@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.10.2] - 2026-12-29
+
 ### Changed
 
 - dav1d is 1.6.0 (it was 1.5.5) in every platform's build.
@@ -16,6 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - An AV1 film with a damaged picture goes on with its next keyframe when the decoder runs one thread, as it always does on the web.
   The rest of the film was missing, and no error said so.
+- An AV1 film that changes its pixel format at a damaged picture states the new format for the pictures behind it. On more than one
+  thread they stated the old one, so their planes were read wrongly. Update if your app opens AV1 films that it did not make.
 - A transcoded cut behind the pictures of a clip with a longer song shows the last picture to its end also in an `.mpg` whose
   pictures are all keyframes. The last ones state no time there, and the output had sound alone. With a filter that repeats the last
   picture, such as `tpad=stop_mode=clone`, the encode never ended and its file kept growing. Without an end of the cut, the output
@@ -3085,7 +3089,8 @@ Everything below grew from `0.0.1` and is listed for orientation rather than as 
 
 Initial development baseline: project structure, consolidated FFmpeg cinterop binding (`ffmpeg.def` + `ffkmp_*` helpers), and the first working decode/encode paths on macOS arm64. Everything listed under [Unreleased] grew from here; treat 0.0.1 as the "it exists and transcodes" milestone rather than a supported release.
 
-[Unreleased]: https://github.com/yuroyami/KiteFFmpeg/compare/kiteffmpeg-v0.10.1...HEAD
+[Unreleased]: https://github.com/yuroyami/KiteFFmpeg/compare/kiteffmpeg-v0.10.2...HEAD
+[0.10.2]: https://github.com/yuroyami/KiteFFmpeg/releases/tag/kiteffmpeg-v0.10.2
 [0.10.1]: https://github.com/yuroyami/KiteFFmpeg/releases/tag/kiteffmpeg-v0.10.1
 [0.10.0]: https://github.com/yuroyami/KiteFFmpeg/releases/tag/kiteffmpeg-v0.10.0
 [0.9.0]: https://github.com/yuroyami/KiteFFmpeg/releases/tag/kiteffmpeg-v0.9.0
