@@ -102,17 +102,74 @@ class UnusualCutsContractTest : ContractFiles() {
         }
     }
 
-    /** FFmpeg learns only from the pictures how many of them wait for others, and gives the first ones wrong times when they start late. */
+    /** The headers of this film are damaged where they say how many pictures wait for others, so FFmpeg gives the first ones wrong times. */
     @Test
     fun aCopyThatFailsForItsTimesNamesTheStream() {
         val input = generated(
             "mkv", "-itsoffset", "12", "-f", "lavfi", "-i", "testsrc2=s=64x64:r=25:d=2", "-f", "lavfi", "-i", "sine=440:r=48000:d=14", "-map", "0", "-map", "1",
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
         )
+        val film = readContractBytes(input)
+        // The parameter set behind the six bytes of an avcC and its length ends with that number.
+        val headers = film.indices.first { film[it] == 1.toByte() && film[it + 4] == 0xFF.toByte() && film[it + 5] == 0xE1.toByte() && film[it + 8] == 0x67.toByte() }
+        val end = headers + 8 + film[headers + 7]
+        film.fill(0, end - 2, end)
+        writeContractBytes(input, film)
         val output = contractOutput("mkv")
         val failure = assertFailsWith<FFmpegException> { runBlocking { Remuxer.remux(input, output) } }
         val message = assertIs<FFmpegError.InvalidArgument>(failure.error).message
         assertTrue("stream 0 of the input (video, h264)" in message && "decodes at 12." in message, message)
+    }
+
+    /** When the pictures of [file] show, in milliseconds from the first one, in their order on the screen. */
+    private fun shown(file: String): List<Long> =
+        readPackets(file, MediaType.Video).map { it.ptsMicros!! }.sorted().let { times -> times.map { (it - times.first() + 500) / 1000 } }
+
+    /**
+     * Matroska does not say when a picture decodes, and FFmpeg learns only from the first picture how many of them wait for others. When it
+     * looks at the start of a film, the pictures of this one have not come yet, and it was refused.
+     */
+    @Test
+    fun picturesThatStartLateAreCopiedOutOfMatroska() {
+        val input = generated(
+            "mkv", "-itsoffset", "12", "-f", "lavfi", "-i", "testsrc2=s=64x64:r=25:d=4", "-f", "lavfi", "-i", "sine=440:r=48000:d=16", "-map", "0", "-map", "1",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "25", "-c:a", "aac",
+        )
+        for (extension in listOf("mkv", "mp4")) {
+            val whole = contractOutput(extension).also { runBlocking { Remuxer.remux(input, it) } }
+            assertEquals(List(100) { it * 40L }, shown(whole), extension)
+            assertTrue(span(whole, MediaType.Video).first in 11_990L..12_030L, "${span(whole, MediaType.Video)}")
+            val cut = contractOutput(extension).also { runBlocking { Remuxer.remux(input, it, startMicros = 13_500_000L, endMicros = 15_000_000L) } }
+            assertEquals(List(shown(cut).size) { it * 40L }, shown(cut), extension)
+        }
+    }
+
+    /** The same for slides, which lie behind their sound in the file. One of four came late there, at the time of the next one. */
+    @Test
+    fun aCutOfSlowSlidesKeepsTheirTimes() {
+        val input = generated(
+            "mkv", "-itsoffset", "6", "-f", "lavfi", "-i", "testsrc=s=320x240:r=1:d=50", "-f", "lavfi", "-i", "sine=440:r=48000:d=56", "-map", "0", "-map", "1",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+        )
+        for (extension in listOf("mkv", "mp4")) {
+            val cut = contractOutput(extension).also { runBlocking { Remuxer.remux(input, it, startMicros = 20_000_000L, endMicros = 30_000_000L) } }
+            assertEquals(List(24) { it * 1000L }, shown(cut).take(24), extension)
+        }
+    }
+
+    /** Slides that have nothing in common wait for no other one, although their headers allow it. So the last one of a cut is the last one that shows in it. */
+    @Test
+    fun aCutOfSlidesThatShareNothingEndsWithItsLastOne() {
+        val input = generated(
+            "mkv", "-f", "lavfi", "-i", "nullsrc=s=64x64:r=1/5:d=50,geq=lum='random(1)*255':cb=128:cr=128", "-f", "lavfi", "-i", "sine=440:r=48000:d=50",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+        )
+        for (extension in listOf("mkv", "mp4")) {
+            for ((range, slides) in listOf(2L to 5L to 1, 7L to 12L to 3, 11L to 20L to 4)) {
+                val cut = contractOutput(extension).also { runBlocking { Remuxer.remux(input, it, startMicros = range.first * 1_000_000L, endMicros = range.second * 1_000_000L) } }
+                assertEquals(List(slides) { it * 5_000L }, shown(cut), "$range into $extension")
+            }
+        }
     }
 
     /** The timecode of a MOV is one packet that lasts as long as the film, and AVI stated that length for every cut. */

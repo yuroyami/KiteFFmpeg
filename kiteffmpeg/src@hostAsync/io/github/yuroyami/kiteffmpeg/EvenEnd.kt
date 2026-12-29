@@ -62,6 +62,8 @@ internal class EvenEnd(
         val closed = closedPlace(endMicros - 1)
         // Something has to stay, and with no such place the pictures are reordered in a way that nothing here understands.
         if (closed == null || (closed == 0 && shownUntil == Long.MIN_VALUE)) return held.size
+        // The picture before them stays on the screen until the end.
+        if (held.drop(closed).none { it.time.shows < endMicros }) return closed
         val shown = (listOf(shownUntil) + held.map { it.time.shows }).filter { it != Long.MIN_VALUE }.sorted()
         val until = maxOf(shownUntil, held.take(closed).maxOfOrNull { it.time.shows } ?: Long.MIN_VALUE)
         val lost = endMicros - until

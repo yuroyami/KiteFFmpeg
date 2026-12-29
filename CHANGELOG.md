@@ -14,6 +14,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `http:user:password@host/film.mp4`, which FFmpeg opens like any other. The stream key at the end of an RTMP address is left out too,
   and the message has dots in its place. `FFmpegException.logged` and a log sink leave out such a login too.
   So does the refusal of a command line that has an address where the value of an option belongs.
+- A copied cut of a slow slide show in Matroska keeps the times of its pictures. With H.264 from x264, one picture of four came a second
+  late, at the time of the next one, and slides of 5 seconds lost pictures. A copy of the whole film was refused with "out of order",
+  and so was every H.264 track with B-frames that starts more than some seconds behind its sound. A cut of slides ends with the last
+  one that shows in it.
 
 ## [0.10.2] - 2026-12-29
 

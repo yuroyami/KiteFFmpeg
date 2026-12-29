@@ -507,6 +507,140 @@ static void kc_state_mp2_format(AVCodecParameters *par) {
     par->format = given[0];
 }
 
+/* ════════════ The order of the pictures in Matroska ════════════
+
+   Matroska says when a picture shows and not when it decodes. FFmpeg works that out from how many pictures the track reorders, and it
+   learns the number from the first picture that it decodes in the analysis. That ends after five seconds, so it never learns the number
+   of a track that begins later, or of slides that change slowly. It then takes 1 for the 2 of x264, and gives decode times that lie
+   behind the show or that go back. H.264 says the number in its headers, so the stream states it before the analysis, which hands it to
+   the parser of FFmpeg. The decoder of FFmpeg takes the same number later. */
+
+/* The bits of an H.264 parameter set. Behind the end all are 0, and at says that. */
+typedef struct { const uint8_t *data; int64_t at, end; } kc_sps_bits;
+
+static uint32_t kc_sps_read(kc_sps_bits *b, int count) {
+    uint32_t value = 0;
+    while (count--) {
+        value = value << 1 | (b->at < b->end ? b->data[b->at >> 3] >> (7 - (b->at & 7)) & 1 : 0);
+        b->at++;
+    }
+    return value;
+}
+
+/* An Exp-Golomb code. One of a signed number is as long. */
+static uint32_t kc_sps_ue(kc_sps_bits *b) {
+    int zeros = 0;
+    while (zeros < 32 && b->at < b->end && !kc_sps_read(b, 1)) zeros++;
+    return zeros < 32 ? (1U << zeros) - 1 + kc_sps_read(b, zeros) : UINT32_MAX;
+}
+
+static void kc_sps_skip_hrd(kc_sps_bits *b) {
+    const uint32_t count = kc_sps_ue(b);
+    kc_sps_read(b, 8);
+    for (uint32_t i = 0; i <= count && i < 32; i++) {
+        kc_sps_ue(b);
+        kc_sps_ue(b);
+        kc_sps_read(b, 1);
+    }
+    kc_sps_read(b, 20);
+}
+
+static void kc_sps_skip_scaling(kc_sps_bits *b, int size) {
+    uint32_t last = 8, next = 8;
+    for (int i = 0; i < size && next; i++) {
+        const uint32_t code = kc_sps_ue(b);
+        next = (last + (code & 1 ? code / 2 + 1 : 0U - code / 2)) & 255;
+        if (next) last = next;
+    }
+}
+
+/* How many pictures at most wait for one that shows before them (ITU-T H.264, 7.3.2.1.1 and E.1.1), or -1 when the set does not say. */
+static int kc_sps_reorders(kc_sps_bits *b) {
+    const uint32_t profile = kc_sps_read(b, 8);
+    kc_sps_read(b, 16);
+    kc_sps_ue(b);
+    if (profile == 100 || profile == 110 || profile == 122 || profile == 244 || profile == 44 || profile == 83 || profile == 86 || profile == 118 || profile == 128) {
+        const uint32_t chroma = kc_sps_ue(b);
+        if (chroma == 3) kc_sps_read(b, 1);
+        kc_sps_ue(b);
+        kc_sps_ue(b);
+        kc_sps_read(b, 1);
+        const int lists = !kc_sps_read(b, 1) ? 0 : chroma == 3 ? 12 : 8;
+        for (int i = 0; i < lists; i++) if (kc_sps_read(b, 1)) kc_sps_skip_scaling(b, i < 6 ? 16 : 64);
+    }
+    kc_sps_ue(b);
+    const uint32_t order = kc_sps_ue(b);
+    if (order == 0) kc_sps_ue(b);
+    if (order == 1) {
+        kc_sps_read(b, 1);
+        kc_sps_ue(b);
+        kc_sps_ue(b);
+        const uint32_t count = kc_sps_ue(b);
+        for (uint32_t i = 0; i < count && i < 256; i++) kc_sps_ue(b);
+    }
+    kc_sps_ue(b);
+    kc_sps_read(b, 1);
+    kc_sps_ue(b);
+    kc_sps_ue(b);
+    if (!kc_sps_read(b, 1)) kc_sps_read(b, 1);
+    kc_sps_read(b, 1);
+    if (kc_sps_read(b, 1)) for (int i = 0; i < 4; i++) kc_sps_ue(b);
+    if (!kc_sps_read(b, 1)) return -1;
+    if (kc_sps_read(b, 1) && kc_sps_read(b, 8) == 255) kc_sps_read(b, 32);
+    if (kc_sps_read(b, 1)) kc_sps_read(b, 1);
+    if (kc_sps_read(b, 1)) {
+        kc_sps_read(b, 4);
+        if (kc_sps_read(b, 1)) kc_sps_read(b, 24);
+    }
+    if (kc_sps_read(b, 1)) {
+        kc_sps_ue(b);
+        kc_sps_ue(b);
+    }
+    if (kc_sps_read(b, 1)) {
+        kc_sps_read(b, 32);
+        kc_sps_read(b, 32);
+        kc_sps_read(b, 1);
+    }
+    const uint32_t nal = kc_sps_read(b, 1);
+    if (nal) kc_sps_skip_hrd(b);
+    const uint32_t vcl = kc_sps_read(b, 1);
+    if (vcl) kc_sps_skip_hrd(b);
+    if (nal || vcl) kc_sps_read(b, 1);
+    kc_sps_read(b, 1);
+    if (!kc_sps_read(b, 1)) return -1;
+    kc_sps_read(b, 1);
+    for (int i = 0; i < 4; i++) kc_sps_ue(b);
+    const uint32_t reorders = kc_sps_ue(b), kept = kc_sps_ue(b);
+    return b->at <= b->end && reorders <= kept && kept <= 16 ? (int) reorders : -1;
+}
+
+/* States how many pictures each H.264 track of a Matroska file reorders. */
+static int kc_state_reorders(AVFormatContext *c) {
+    if (!c->iformat || !av_match_name("matroska", c->iformat->name)) return 0;
+    for (unsigned i = 0; i < c->nb_streams; i++) {
+        AVCodecParameters *par = c->streams[i]->codecpar;
+        const uint8_t *avcc = par->extradata;
+        /* The first parameter set of an avcC, behind its length and the byte that names its kind. */
+        if (par->codec_id != AV_CODEC_ID_H264 || par->extradata_size < 10 || avcc[0] != 1 || !(avcc[5] & 31)) continue;
+        const int size = FFMIN(AV_RB16(avcc + 6), par->extradata_size - 8);
+        if (size < 2 || (avcc[8] & 31) != 7) continue;
+        uint8_t *plain = av_malloc((size_t) size);
+        if (!plain) return AVERROR(ENOMEM);
+        int length = 0;
+        /* A 3 behind two zeros only keeps a start code out. */
+        for (int k = 1, zeros = 0; k < size; k++) {
+            const uint8_t byte = avcc[8 + k];
+            if (zeros < 2 || byte != 3) plain[length++] = byte;
+            zeros = byte ? 0 : zeros + 1;
+        }
+        kc_sps_bits bits = { plain, 0, (int64_t) length * 8 };
+        const int reorders = kc_sps_reorders(&bits);
+        if (reorders > par->video_delay) par->video_delay = reorders;
+        av_free(plain);
+    }
+    return 0;
+}
+
 /* avformat_find_stream_info, whose decoders refuse a picture above the limit of its stream. FFmpeg takes such an
    option only for a stream that it knows by now. One that it meets during the analysis, as in FLV and MPEG-PS, has the
    limit of the whole analysis, which is the same for every codec. */
@@ -529,6 +663,7 @@ static int kc_analyse(AVFormatContext *c, int max_pixels) {
     }
     /* An open that took this limit set both numbers, and an option of the caller can have changed the memory. */
     if (max_pixels && (av_opt_get_int(c, "max_pixels", 0, &taken) < 0 || taken != max_pixels)) kc_limit_analysis(c, max_pixels);
+    if (rc >= 0) rc = kc_state_reorders(c);
     if (rc >= 0) rc = avformat_find_stream_info(c, options);
     /* A decoder that refuses the size of the header sets it to 0, and the stream still states it. */
     for (unsigned i = 0; i < n && rc >= 0; i++) {
