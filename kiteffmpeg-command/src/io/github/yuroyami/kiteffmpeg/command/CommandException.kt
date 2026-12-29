@@ -12,13 +12,16 @@ internal fun refuse(option: String?, reason: String): Nothing =
 
 /**
  * [address] as a message names it: without the login, and without all that comes after the first `?` or `#`, which can hold a
- * signature. A path without `://` stays as it is. KiteFFmpeg does the same in its own messages, with a function that no other
+ * signature. An RTMP address ends with dots in place of its stream key. A path stays as it is. KiteFFmpeg does the same in its own messages, with a function that no other
  * module sees.
  */
 internal fun addressForMessage(address: String): String {
-    if ("://" !in address || address.startsWith("file:")) return address
+    if (address.startsWith("file:") || "://" !in address && !NETWORK.containsMatchIn(address)) return address
     val end = address.indexOfAny(charArrayOf('?', '#'))
-    return LOGIN.replace(if (end < 0) address else address.substring(0, end), "$1")
+    val short = LOGIN.replace(if (end < 0) address else address.substring(0, end), "$1")
+    return STREAM_KEY.replace(short, "$1...")
 }
 
-private val LOGIN = Regex("(:/+)[^/]*@")
+private val NETWORK = Regex("^(?:https?|ftp|sftp|rtsps?|rtmp[a-z]{0,2}|icecast|srt|tcp|tls|udp):", RegexOption.IGNORE_CASE)
+private val LOGIN = Regex("(:/+|^[A-Za-z][A-Za-z0-9+.-]*:)[^/]*@")
+private val STREAM_KEY = Regex("^(rtmp[a-z]{0,2}:/*[^/]+/[^/]+/).+", RegexOption.IGNORE_CASE)

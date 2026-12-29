@@ -527,7 +527,39 @@ public class FFmpegException : RuntimeException {
  * at the last quote before the next address or the end of the line, and what stands in between can get lost with
  * its query. Any other one ends at a space, without the punctuation before it.
  */
-internal fun withoutAddressSecrets(text: String): String {
+internal fun withoutAddressSecrets(text: String): String =
+    NETWORK_ADDRESS.replace(withoutSecretsBehindSlashes(text)) { match ->
+        val (scheme, rest) = match.destructured
+        val address = rest.trimEnd { it in "'\",.;:)]>" }
+        val end = rest.substring(address.length)
+        when {
+            scheme.startsWith("rtmp", ignoreCase = true) -> "$scheme:${withoutStreamKey(shortAddress(address))}$end"
+            address.startsWith("//") -> match.value
+            else -> "$scheme:${shortAddress(address)}$end"
+        }
+    }
+
+/** An address of the schemes that can hold a login, up to the next space. FFmpeg opens `http:/host` and `http:host` too. */
+private val NETWORK_ADDRESS = Regex("\\b(https?|ftp|sftp|rtsps?|rtmp[a-z]{0,2}|icecast|srt|tcp|tls|udp):(\\S+)", RegexOption.IGNORE_CASE)
+
+/** [rest], an address behind its scheme, without its login, its query and its fragment. */
+private fun shortAddress(rest: String): String {
+    val path = rest.substringBefore('?').substringBefore('#')
+    val slashes = path.takeWhile { it == '/' }
+    val authority = path.drop(slashes.length).substringBefore('/')
+    return slashes + authority.substringAfterLast('@') + path.drop(slashes.length + authority.length)
+}
+
+/** [rest], an RTMP address behind its scheme, with dots for all that comes after the app, because the stream key stands there. */
+private fun withoutStreamKey(rest: String): String {
+    val host = rest.indexOfFirst { it != '/' }
+    val app = if (host < 0) -1 else rest.indexOf('/', host)
+    val key = if (app < 0) -1 else rest.indexOf('/', app + 1)
+    return if (key < 0 || key == rest.lastIndex) rest else rest.substring(0, key + 1) + "..."
+}
+
+/** [withoutAddressSecrets] for the addresses with `://`. */
+private fun withoutSecretsBehindSlashes(text: String): String {
     var separator = text.indexOf("://")
     if (separator < 0) return text
     val result = StringBuilder(text.length)
@@ -596,15 +628,17 @@ private fun isInScheme(char: Char): Boolean = char.isLetterOrDigit() || char in 
 
 /**
  * [address], one whole address or path, as a message of ours names it: without the login, and without all that comes after
- * the first `?` or `#`. The name of a file on this machine keeps both signs, and [isPath] is false where the text is no path.
+ * the first `?` or `#`. An RTMP address ends with dots in place of its stream key. The name of a file on this machine keeps both signs, and [isPath] is false where the text is no path.
  */
 internal fun addressForMessage(address: String, isPath: Boolean = true): String {
     if (isPath && (address.startsWith("file:") || "://" !in address && localFileOf(address) != null)) return address
     val end = address.indexOfAny(charArrayOf('?', '#'))
-    return LOGIN.replace(if (end < 0) address else address.substring(0, end), "$1")
+    val short = LOGIN.replace(if (end < 0) address else address.substring(0, end), "$1")
+    val scheme = short.substringBefore(':', "")
+    return if (scheme.startsWith("rtmp", ignoreCase = true)) "$scheme:${withoutStreamKey(short.substring(scheme.length + 1))}" else short
 }
 
-private val LOGIN = Regex("(:/+)[^/]*@")
+private val LOGIN = Regex("(:/+|^[A-Za-z][A-Za-z0-9+.-]*:)[^/]*@")
 
 /**
  * Why a decoder could not be opened, in words the caller can act on.

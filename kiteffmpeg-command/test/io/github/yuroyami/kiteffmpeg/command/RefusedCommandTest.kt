@@ -125,4 +125,17 @@ class RefusedCommandTest {
         assertFailsWith<IllegalArgumentException> { command.toKotlin("a b") }
         assertFailsWith<IllegalArgumentException> { command.toKotlin("fun") }
     }
+
+    @Test
+    fun aMessageNamesAnAddressWithoutItsSecrets() {
+        for ((address, safe) in listOf(
+            "https://u:p@h/a.mp4?sig=s3cret" to "https://h/a.mp4",
+            "http:/u:p@h/a.mp4?sig=s3cret" to "http:/h/a.mp4",
+            "http:u:p@h/a.mp4?sig=s3cret" to "http:h/a.mp4",
+            "rtmp://u:p@h/live/s3cret" to "rtmp://h/live/...",
+            "rtmp://h/live" to "rtmp://h/live",
+            "/films/what? a@b.mkv" to "/films/what? a@b.mkv",
+            "C:\\films\\a@b#1.mkv" to "C:\\films\\a@b#1.mkv",
+        )) assertEquals(safe, addressForMessage(address), address)
+    }
 }

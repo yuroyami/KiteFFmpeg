@@ -230,6 +230,15 @@ class ErrorsTest {
             // An address in the path of another one.
             "http://proxy/https://u:p@h/a?b=c end" to "http://proxy/https://h/a end",
             "crypto+https://u:p@h/a?b" to "crypto+https://h/a",
+            // FFmpeg opens an address with one slash and with none too.
+            "format for 'http:/user:pw@h/x?sig=s3cret'; use" to "format for 'http:/h/x'; use",
+            "format for 'http:user:pw@h/x?sig=s3cret'; use" to "format for 'http:h/x'; use",
+            "open http:user:p@ss@h." to "open http:h.",
+            "http: error 404 for a@b" to "http: error 404 for a@b",
+            // The path of an RTMP address ends with the key of the stream.
+            "format for 'rtmp://h/live/s3cret'; use" to "format for 'rtmp://h/live/...'; use",
+            "rtmps://u:p@h:1935/live/one/s3cret?a=b end" to "rtmps://h:1935/live/... end",
+            "rtmp://h/live failed" to "rtmp://h/live failed",
         )) assertEquals(safe, withoutAddressSecrets(text), text)
     }
 
@@ -245,6 +254,9 @@ class ErrorsTest {
             "crypto+https://u:p@h/https://v:q@i/a?b" to "crypto+https://h/https://i/a",
             "concat:https://u:p@h/a|https://v:q@h/b?c" to "concat:https://h/a|https://h/b",
             "https:/u:p@h/a?token=s3cret" to "https:/h/a",
+            "https:u:p@h/a?token=s3cret" to "https:h/a",
+            "rtmp://u:p@h/live/s3cret" to "rtmp://h/live/...",
+            "rtmp://h/live" to "rtmp://h/live",
             "/films/what? #1 a@b.mkv" to "/films/what? #1 a@b.mkv",
             "C:\\films\\what#1.mkv" to "C:\\films\\what#1.mkv",
             "file:///films/what?.mkv" to "file:///films/what?.mkv",
@@ -257,7 +269,7 @@ class ErrorsTest {
     /** The text comes from the media, so its length has to cost linear time. */
     @Test
     fun aLongHostileLineIsCutInOnePass() {
-        for (piece in listOf("'x://", "://", "x://a@", "'", "?", "x://a?'", "'x://a\n", "'x://a://", "'x://a' ")) {
+        for (piece in listOf("'x://", "://", "x://a@", "'", "?", "x://a?'", "'x://a\n", "'x://a://", "'x://a' ", "http:", "http:a@", "rtmp:a/b", "rtmp:a/b/ ", "http:/a?' ")) {
             val _ = withoutAddressSecrets(piece.repeat(400_000 / piece.length))
             val _ = withoutAddressSecrets("a@" + piece.repeat(400_000 / piece.length))
             val _ = withoutAddressSecrets("'x://" + piece.repeat(400_000 / piece.length))
