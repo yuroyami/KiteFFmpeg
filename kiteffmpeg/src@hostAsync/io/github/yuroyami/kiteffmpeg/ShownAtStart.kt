@@ -40,10 +40,10 @@ internal class ShownAtStart(
 
     /**
      * Shows the kept picture when no other one came: when it lasts [untilEnd] of the cut, or at the end
-     * of the input, where only its own length says how long it lasts.
+     * of the input, where only its own time and length say how long it lasts.
      */
     fun showLast(untilEnd: Boolean, emit: (Frame) -> Unit) {
-        take(emit) { untilEnd || endMicros(it) > startMicros }
+        take(emit) { untilEnd || it.hasPts && endMicros(it) > startMicros }
     }
 
     private inline fun take(emit: (Frame) -> Unit, lasts: (FrameInfo) -> Boolean) {

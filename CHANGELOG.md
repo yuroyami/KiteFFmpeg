@@ -8,6 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A transcoded cut behind the pictures of a clip with a longer song shows the last picture to its end also in an `.mpg` whose
+  pictures are all keyframes. The last ones state no time there, and the output had sound alone. With a filter that repeats the last
+  picture, such as `tpad=stop_mode=clone`, the encode never ended and its file kept growing. Without an end of the cut, the output
+  held one packet of sound.
+- A video filter that takes the time of every picture, such as `setpts=NAN`, is refused in a cut behind the pictures too, with "None
+  of the pictures states a time". 0.10.1 answered OK and wrote the sound alone.
+
 ## [0.10.1] - 2026-12-29
 
 ### Fixed

@@ -1,6 +1,8 @@
 package io.github.yuroyami.kiteffmpeg
 
+import io.github.yuroyami.kiteffmpeg.dsl.videoFilters
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlin.math.roundToInt
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -255,23 +257,50 @@ class SoundAheadContractTest {
         }
     }
 
-    /** A program stream gives a time to one picture of a pack alone, so the last ones of the clip come out of the decoder without any. */
-    @Test
-    fun aTranscodedCutBehindThePicturesOfAProgramStreamHasItsSound() {
-        val film = path("mpg")
+    /** Five seconds of pictures and two minutes of sound. A program stream gives a time to one picture of a pack alone. */
+    private fun programStream(keyframes: Int): String = path("mpg").also {
         MediaOracle.generate(
             listOf(
                 "-f", "lavfi", "-i", "testsrc2=s=160x120:r=25:d=5", "-f", "lavfi", "-i", "sine=r=48000:d=120",
-                "-c:v", "mpeg2video", "-g", "1", "-c:a", "mp2",
+                "-c:v", "mpeg2video", "-g", "$keyframes", "-c:a", "mp2",
             ),
-            film,
+            it,
         )
+    }
+
+    /** Transcodes these seconds of [film], with the pictures through [filter]. */
+    private fun transcoded(film: String, start: Int, end: Int, filter: String? = null): String {
+        val options = TranscodeOptions(
+            TranscodeFixtures.videoSpec(Rational(25, 1)).copy(width = 160, height = 120), audioSpec = AudioEncoderSpec(CodecId.Aac),
+            startMicros = start * 1_000_000L, endMicros = end * 1_000_000L, videoFilter = filter?.let { videoFilters { raw(it) } },
+        )
+        return written("mp4") { withTimeout(30_000L) { Transcoder.transcode(MediaInput.path(film), it, options) } }
+    }
+
+    /** With keyframes alone the last pictures of the clip come out of the decoder without a time. The one on screen stays to the end of the cut. */
+    @Test
+    fun aTranscodedCutBehindThePicturesOfAProgramStreamHasItsSound() {
+        val film = programStream(keyframes = 1)
         for ((start, end) in listOf(20 to 30, 60 to 70, 110 to 115)) {
-            val options = TranscodeOptions(
-                TranscodeFixtures.videoSpec(Rational(25, 1)).copy(width = 160, height = 120), audioSpec = AudioEncoderSpec(CodecId.Aac), startMicros = start * 1_000_000L, endMicros = end * 1_000_000L,
-            )
-            assertHeard(written("mp4") { Transcoder.transcode(MediaInput.path(film), it, options) }, 0, end - start, "$start to $end s")
+            val output = transcoded(film, start, end)
+            assertHeard(output, 0, end - start, "$start to $end s")
+            assertEquals((end - start) * 25, picturesOf(output), "the pictures of $start to $end s")
         }
+    }
+
+    /** The filter counted on from the missing time of the last picture, and the encode wrote pictures without an end. */
+    @Test
+    fun aFilterThatHoldsTheLastPictureOfAProgramStreamComesToItsEnd() {
+        val output = transcoded(programStream(keyframes = 1), 6, 10, "tpad=stop_mode=clone:stop_duration=2")
+        assertHeard(output, 0, 4, "6 to 10 s")
+        assertEquals(51, picturesOf(output))
+    }
+
+    /** The last picture of the clip is the only one of this cut. An output without any must not say OK. */
+    @Test
+    fun aFilterThatTakesTheTimeOfTheLastPictureIsRefused() {
+        val failure = assertFailsWith<FFmpegException> { transcoded(programStream(keyframes = 12), 6, 10, "setpts=NAN") }
+        assertTrue("states a time" in failure.message.orEmpty(), failure.message)
     }
 
     /** The second song has the PID of the first. The seek lands behind the first song there, because the clock starts again. An output with half of the sound must not say OK. */

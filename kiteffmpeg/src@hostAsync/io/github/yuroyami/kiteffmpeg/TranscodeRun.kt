@@ -285,7 +285,7 @@ private class TranscodeRun(
     private val excused = mutableSetOf<Int>()
     private var soundFromMicros: Long? = null
 
-    /** Whether a picture came that can belong to the cut. One that states no time still says when it decodes. */
+    /** Whether a packet of pictures came that can belong to the cut: one that does not end before it, or that states no time at all. */
     private var hasPictures = false
 
     /** Where the times of the caller's filters start on the clock of the file. */
@@ -478,7 +478,7 @@ private class TranscodeRun(
         videoGraph?.flush(::encodeVideo)
         audioGraphs.forEach { (index, graph) -> graph.flush { encodeAudio(index, it) } }
         videoRate?.finish(rateEnd(), ::encodeVideoTick)
-        if (videoRate?.placedNone == true && hasPictures) throw unplacedPictures()
+        if (videoRate?.placedNone == true) throw unplacedPictures()
         if (tap != null) return
         outputs.video?.core?.finish(videoPacket)
         outputs.audio.values.forEach { it.finishAtClose(audioPacket) }
@@ -561,8 +561,8 @@ private class TranscodeRun(
                 if (cut.passed(info.streamIndex, trim.relativeMicros(info))) stop()
             }
             frame.info.streamIndex == videoIndex -> when {
-                // Decode-discard up to the exact start.
-                trim.startsBeforeStart(frame) -> frame.use { shownAtStart?.keep(it) }
+                // Decode-discard up to the exact start. While no packet of the cut came, a picture without a time is from before it too.
+                trim.startsBeforeStart(frame) || !frame.info.hasPts && !hasPictures -> frame.use { shownAtStart?.keep(it) }
                 else -> {
                     val info = frame.info
                     try {
