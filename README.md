@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="art/readme/hero-dark.svg">
-    <img src="art/readme/hero-light.svg" width="100%" alt="KiteFFmpeg, an FFmpeg library for Kotlin Multiplatform. FFmpeg comes inside. It converts, cuts and joins files, runs FFmpeg filters and reads every frame. Targets: Android, iOS, macOS, JVM, Linux, Windows and Wasm. The Gradle line is implementation(&quot;io.github.yuroyami:kiteffmpeg:0.10.0&quot;). The logo, a green kite made of one zigzag ribbon, is a working machine. Files float in at the top, and the ribbon carries them past tools that decode, cut, filter, encode and pack them. They leave at the bottom in another format.">
+    <img src="art/readme/hero-light.svg" width="100%" alt="KiteFFmpeg, an FFmpeg library for Kotlin Multiplatform. FFmpeg comes inside. It converts, cuts and joins files, runs FFmpeg filters and reads every frame. Targets: Android, iOS, macOS, JVM, Linux, Windows and Wasm. The Gradle line is implementation(&quot;io.github.yuroyami:kiteffmpeg:0.10.1&quot;). The logo, a green kite made of one zigzag ribbon, is a working machine. Files float in at the top, and the ribbon carries them past tools that decode, cut, filter, encode and pack them. They leave at the bottom in another format.">
   </picture>
 </p>
 
@@ -49,7 +49,7 @@ KiteFFmpeg gives you FFmpeg as Kotlin functions that you call from shared code.
 
 ```kotlin
 commonMain.dependencies {
-    implementation("io.github.yuroyami:kiteffmpeg:0.10.0")
+    implementation("io.github.yuroyami:kiteffmpeg:0.10.1")
 }
 ```
 
