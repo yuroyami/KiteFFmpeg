@@ -281,6 +281,13 @@ private class TranscodeRun(
     private val sent = mutableSetOf<Int>()
     private val decoded = mutableSetOf<Int>()
 
+    /** Those that gave a packet from before the cut that need not decode, and where the first sound that was read starts. */
+    private val excused = mutableSetOf<Int>()
+    private var soundFromMicros: Long? = null
+
+    /** Whether a picture came that can belong to the cut. One that states no time still says when it decodes. */
+    private var hasPictures = false
+
     /** Where the times of the caller's filters start on the clock of the file. */
     private val filterZero = source.startTimeMicros + request.filterStartMicros
     private val pictureClock = streams.video?.takeIf { request.videoFilter != null }?.let { FilterTimeline.of(filterZero, it.timeBase) }
@@ -377,6 +384,7 @@ private class TranscodeRun(
                 decoded += info.streamIndex
                 if (info.hasPts) {
                     progress.noteRead(info.streamIndex, trim.relativeMicros(info))
+                    if (info.type == MediaType.Audio) noteSoundFrom(trim.relativeMicros(info))
                     cut.note(info.streamIndex, trim.relativeMicros(info))
                     selected.firstOrNull { it.index == info.streamIndex }?.let { reach.note(it, trim.relativeMicros(info), lengthOf(info)) }
                     // No other packet has to follow the copied pictures that are held, so the decoded sound lets them go too.
@@ -412,7 +420,12 @@ private class TranscodeRun(
         evenEnd?.finish()
     }
 
+    private fun noteSoundFrom(micros: Long) {
+        soundFromMicros = minOf(soundFromMicros ?: micros, micros)
+    }
+
     private fun take(packet: PacketHandle, info: StreamInfo, time: CopyTime) {
+        if (info.type == MediaType.Audio && time.shows != UNKNOWN) noteSoundFrom(time.shows)
         progress.noteRead(info.index, time.decodes)
         cut.note(info.index, time.decodes)
         soundSays.remind(packet, info)
@@ -430,10 +443,15 @@ private class TranscodeRun(
      * finds the very last one.
      */
     private fun noteSent(packet: PacketHandle, stream: StreamInfo) {
-        val isBefore = startMicros > 0L && packet.pts != FrameInfo.NOPTS &&
-            source.toRelativeMicros(packet.pts, stream.timeBase) + packet.lastsMicros(stream) <= startMicros
-        if (packet.isKeyframe || !isBefore) sent += stream.index
+        val at = if (packet.pts != FrameInfo.NOPTS) packet.pts else packet.dts
+        val isBefore = startMicros > 0L && at != FrameInfo.NOPTS &&
+            source.toRelativeMicros(at, stream.timeBase) + packet.lastsMicros(stream) <= startMicros
+        if (stream.index == videoIndex && !isBefore) hasPictures = true
+        if (packet.isKeyframe || !isBefore || packet.pts == FrameInfo.NOPTS) sent += stream.index else excused += stream.index
     }
+
+    /** Whether the sound of the cut starts late, so the seek landed behind its start and not among the last pictures alone. */
+    private fun missesItsSound(): Boolean = (soundFromMicros ?: Long.MAX_VALUE) > startMicros + LATE_SOUND_MICROS
 
     /**
      * Fails when an encoded stream had packets that have to decode, or damaged ones, and not one frame came out of them. Its damage
@@ -441,7 +459,7 @@ private class TranscodeRun(
      * and FFmpeg's command line fails there too (#372).
      */
     private fun requireDecoded() {
-        val owed = sent + source.refusedStreams
+        val owed = sent + source.refusedStreams + if (excused.isNotEmpty() && missesItsSound()) excused else emptySet()
         val stream = (listOfNotNull(streams.video) + streams.audio).firstOrNull { it.index in owed && it.index !in decoded } ?: return
         throw FFmpegException(
             FFmpegError.InvalidData(
@@ -460,7 +478,7 @@ private class TranscodeRun(
         videoGraph?.flush(::encodeVideo)
         audioGraphs.forEach { (index, graph) -> graph.flush { encodeAudio(index, it) } }
         videoRate?.finish(rateEnd(), ::encodeVideoTick)
-        if (videoRate?.placedNone == true) throw unplacedPictures()
+        if (videoRate?.placedNone == true && hasPictures) throw unplacedPictures()
         if (tap != null) return
         outputs.video?.core?.finish(videoPacket)
         outputs.audio.values.forEach { it.finishAtClose(audioPacket) }
@@ -679,6 +697,9 @@ private class TranscodeRun(
 
     private companion object {
         const val UNKNOWN = CopyTime.UNKNOWN
+
+        /** A seek by the sound lands before the cut, or a few packets behind its start. */
+        const val LATE_SOUND_MICROS = 1_000_000L
     }
 }
 

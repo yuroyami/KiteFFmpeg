@@ -5,6 +5,7 @@ import kotlin.math.roundToInt
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
@@ -252,6 +253,39 @@ class SoundAheadContractTest {
                 }
             }
         }
+    }
+
+    /** A program stream gives a time to one picture of a pack alone, so the last ones of the clip come out of the decoder without any. */
+    @Test
+    fun aTranscodedCutBehindThePicturesOfAProgramStreamHasItsSound() {
+        val film = path("mpg")
+        MediaOracle.generate(
+            listOf(
+                "-f", "lavfi", "-i", "testsrc2=s=160x120:r=25:d=5", "-f", "lavfi", "-i", "sine=r=48000:d=120",
+                "-c:v", "mpeg2video", "-g", "1", "-c:a", "mp2",
+            ),
+            film,
+        )
+        for ((start, end) in listOf(20 to 30, 60 to 70, 110 to 115)) {
+            val options = TranscodeOptions(
+                TranscodeFixtures.videoSpec(Rational(25, 1)).copy(width = 160, height = 120), audioSpec = AudioEncoderSpec(CodecId.Aac), startMicros = start * 1_000_000L, endMicros = end * 1_000_000L,
+            )
+            assertHeard(written("mp4") { Transcoder.transcode(MediaInput.path(film), it, options) }, 0, end - start, "$start to $end s")
+        }
+    }
+
+    /** The second song has the PID of the first. The seek lands behind the first song there, because the clock starts again. An output with half of the sound must not say OK. */
+    @Test
+    fun aTranscodedCutThatWouldMissTheStartOfItsSoundIsRefused() {
+        val song = path("ts")
+        MediaOracle.generate(listOf("-f", "lavfi", "-i", "sine=r=48000:d=60", "-c:a", "aac", "-mpegts_start_pid", "0x101"), song)
+        val film = path("ts")
+        writeContractBytes(film, readContractBytes(clip) + readContractBytes(song))
+        val options = TranscodeOptions(
+            TranscodeFixtures.videoSpec(Rational(25, 1)), audioSpec = AudioEncoderSpec(CodecId.Aac), startMicros = 20_000_000L,
+        )
+        val failure = assertFailsWith<FFmpegException> { written("mp4") { Transcoder.transcode(MediaInput.path(film), it, options) } }
+        assertTrue("not one of them decodes" in failure.message.orEmpty(), failure.message)
     }
 
     private fun picturesOf(file: String): Int = MediaSource.open(file).use { source ->
