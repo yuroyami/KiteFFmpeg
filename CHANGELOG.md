@@ -26,6 +26,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   first packet of such a file says where the channels lie. A cut behind the first keyframe was refused with "Not yet implemented in
   FFmpeg" into MP4 and Matroska, its sound did not decode in an MPEG-TS, and a transcode was refused with "has packets, but not one of
   them decodes".
+- A remux and an exact cut of Matroska, WebM or MPEG-TS show the subtitle that is on the screen at their start also when it came
+  up to 15 seconds before that. It was missing when it came well before the keyframe of the cut. The search costs some 20 ms in a film
+  of 50 Mbit/s, and nothing without a subtitle in the copy.
 
 ## [0.10.2] - 2026-12-29
 

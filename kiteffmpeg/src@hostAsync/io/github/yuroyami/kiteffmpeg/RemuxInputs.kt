@@ -24,6 +24,10 @@ private class MergedInput(asked: RemuxInput, val source: MediaSource, val name: 
      */
     val startMicros: Long = (asked.startMicros - contentStart).let { if (source.holdsSubtitlesAlone) maxOf(it, -aheadMicros) else it }
     val endMicros: Long = if (asked.endMicros == Long.MAX_VALUE) Long.MAX_VALUE else asked.endMicros - contentStart
+
+    /** Puts the read at the start of the cut of [wanted]. [isAlone] says that no other input plays beside it. */
+    suspend fun land(wanted: List<StreamInfo>, isAlone: Boolean): Landing? =
+        source.seekToCut(startMicros, name, wanted, aimMicros = (wanted.soundStartsAt(startMicros, isAlone) ?: startMicros).coerceAtLeast(0L))
 }
 
 /**
@@ -58,7 +62,7 @@ internal suspend fun remuxInputs(
         val wanted = choices[number].wanted
         input.source.requireContentAt(input.startMicros, input.name, wanted)
         if (input.startMicros <= 0 || !input.source.isSeekable) input.source.learnLateSound(wanted)
-        if (input.startMicros <= 0) Landing() else input.source.seekToCut(input.startMicros, input.name, wanted, aimMicros = (wanted.soundStartsAt(input.startMicros, isAlone = merged.size == 1) ?: input.startMicros).coerceAtLeast(0L))
+        if (input.startMicros <= 0) Landing() else input.land(wanted, isAlone = merged.size == 1)
     }
     val streams = RemuxStreams.of(choices, output)
     merged.forEachIndexed { number, input -> input.tracks = streams.copied.filter { it.input == number } }
@@ -100,7 +104,11 @@ internal suspend fun remuxInputs(
                     track.stream.index to write
                 }
                 copies += InputCopy(
-                    input.source, input.streams, input.startMicros, input.endMicros, outputs, landings[merged.indexOf(input)], report, input.aheadMicros,
+                    input.source, input.streams, input.startMicros, input.endMicros, outputs,
+                    merged.indexOf(input).let { number ->
+                        input.source.withEarlierTexts(landings[number], input.startMicros, input.streams) { input.land(choices[number].wanted, isAlone = merged.size == 1) }
+                    },
+                    report, input.aheadMicros,
                     trimsBefore = input.streams.soundStartsAt(input.startMicros, isAlone = reading.size == 1) ?: Long.MIN_VALUE,
                     // The others may end earlier: subtitles say nothing after the last line.
                     reach = if (at == leading) CutReach.of(input.source, input.streams, input.startMicros, input.name, input.endMicros) else null,

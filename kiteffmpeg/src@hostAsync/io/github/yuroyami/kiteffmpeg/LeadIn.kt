@@ -8,22 +8,30 @@ package io.github.yuroyami.kiteffmpeg
  * a text that is on the screen by then moves to that picture: see [startsAt].
  *
  * @param picture the index of the stream of moving pictures, or null when nothing has to wait.
+ * @param earlier the texts from before the place where the read starts. Those that are still on the screen come behind the first picture.
  * @param write gets each packet that stays, valid only during the call.
  */
 internal class LeadIn(
     private val picture: Int?,
     private val startMicros: Long,
+    private val earlier: List<EarlierText> = emptyList(),
     private val write: (PacketHandle, StreamInfo, CopyTime) -> Unit,
 ) : AutoCloseable {
     private class Held(val packet: PacketHandle, val stream: StreamInfo, val time: CopyTime)
 
     private val held = ArrayDeque<Held>()
     private val limit = StartLimit()
+    private var hasGivenEarlier = false
+
+    /** The earlier texts that were looked at, and went out when they still show. The read can come to the last ones of them again. */
+    private val judged = HashSet<TextKey>()
 
     /** From when on sound is kept, or null while the first picture has not come. */
     private var keepsFrom: Long? = if (picture == null || startMicros <= 0) CopyTime.UNKNOWN else null
 
     fun accept(packet: PacketHandle, stream: StreamInfo, time: CopyTime) {
+        if (picture == null) giveEarlier(startMicros)
+        if (stream.type == MediaType.Subtitle && judged.isNotEmpty() && judged.remove(TextKey(packet, stream))) return
         if (keepsFrom == null) {
             val waits = stream.type != MediaType.Video
             if (waits && !limit.isReached) {
@@ -36,6 +44,8 @@ internal class LeadIn(
                 // The picture goes first, because the output starts where the first of its streams shows, and waits only a second for the others.
                 keepsFrom = leadInEnd(time, startMicros)
                 pass(packet, stream, time)
+                // The output leaves pictures without a keyframe out, and does not start here then.
+                if (packet.isKeyframe) giveEarlier(leadInEnd(time, startMicros))
                 return release()
             }
             if (waits) finish()
@@ -45,8 +55,24 @@ internal class LeadIn(
 
     /** Lets everything through that still waits, when no picture came or the first one lies behind the end. */
     fun finish() {
+        if (picture == null) giveEarlier(startMicros)
         if (keepsFrom == null) keepsFrom = CopyTime.UNKNOWN
         release()
+    }
+
+    /** Hands over the earlier texts that are on the screen at [from], but for those that wait here already. */
+    private fun giveEarlier(from: Long) {
+        if (hasGivenEarlier) return
+        hasGivenEarlier = true
+        // A page that comes at that very moment ends the one before it.
+        fun isBy(time: CopyTime) = time.shows != CopyTime.UNKNOWN && time.shows <= from + ROUNDING_MICROS
+        for ((index, texts) in earlier.filter { isBy(it.time) }.groupBy { it.stream.index }) {
+            val waiting = held.filter { it.stream.index == index && isBy(it.time) }.map { EarlierText(it.packet, it.stream, it.time) }
+            val known = waiting.mapTo(HashSet()) { TextKey(it.packet, it.stream) }
+            val missing = texts.filter { TextKey(it.packet, it.stream) !in known }
+            missing.filter { it.time.shows < from }.mapTo(judged) { TextKey(it.packet, it.stream) }
+            (missing + waiting).shownAt(from).filter { it.time.shows < from && it in missing }.forEach { pass(it.packet, it.stream, it.time) }
+        }
     }
 
     private fun release() {
@@ -72,6 +98,11 @@ internal class LeadIn(
 
     override fun close() {
         while (held.isNotEmpty()) held.removeFirst().packet.free()
+        earlier.forEach { it.packet.free() }
+    }
+
+    private companion object {
+        const val ROUNDING_MICROS = 1_000L
     }
 }
 
@@ -131,6 +162,9 @@ internal fun PacketHandle.startsAt(from: Long, shows: Long, stream: StreamInfo):
     if (stays > 0L) duration = rescaleQ(stays - later, Rational.Microseconds, stream.timeBase)
     return true
 }
+
+/** Whether this text of [stream] says when it goes. */
+internal fun PacketHandle.statesItsEnd(stream: StreamInfo): Boolean = duration > 0L || (stream.codec.name == "dvd_subtitle" && dvdTextStays(bytes()) > 0L)
 
 /** How long the picture of a DVD subtitle [packet] stays, in microseconds, or 0 when it does not say. Its control sequences have a time each. */
 private fun dvdTextStays(packet: ByteArray): Long {

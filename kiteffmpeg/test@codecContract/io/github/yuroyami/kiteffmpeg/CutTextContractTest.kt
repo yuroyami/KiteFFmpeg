@@ -96,6 +96,78 @@ class CutTextContractTest {
         }
     }
 
+    /** The pictures of a Blu-ray, one text from [start] to [end] in seconds. */
+    private fun pageOf(start: Int, end: Int): ByteArray {
+        val bytes = SubtitleConversionContractTest.PGS.copyOf()
+        var at = 0
+        while (at < bytes.size) {
+            // Two letters, the time that shows it in four bytes and the other one, a type and a size. The sample has a text from 1 to 2 s.
+            val isEnd = bytes[at + 3].toInt() == 2
+            repeat(4) { bytes[at + 2 + it] = ((if (isEnd) end else start) * 90_000 shr (24 - 8 * it)).toByte() }
+            at += 13 + (bytes[at + 11].toInt() and 0xFF shl 8) + (bytes[at + 12].toInt() and 0xFF)
+        }
+        return bytes
+    }
+
+    /** Twenty seconds with a keyframe every two, and texts from 1 to 2 s, from 4 to 11 s and from 12 to 13 s. */
+    private fun longFilm(extension: String, isPicture: Boolean, vararg output: String): String {
+        val texts = listOf(1 to 2, 4 to 11, 12 to 13)
+        val subtitles = path(if (isPicture) "sup" else "srt")
+        fun line(at: Int) = "00:00:${at.toString().padStart(2, '0')},000"
+        writeContractBytes(
+            subtitles,
+            if (isPicture) texts.map { (start, end) -> pageOf(start, end) }.reduce(ByteArray::plus)
+            else texts.withIndex().joinToString("") { (number, text) -> "${number + 1}\n${line(text.first)} --> ${line(text.second)}\ntext $number\n\n" }.encodeToByteArray(),
+        )
+        // FFmpeg counts from the first page.
+        val fromPicture = if (isPicture) arrayOf("-fix_sub_duration", "-itsoffset", "1") else emptyArray()
+        return path(extension).also {
+            MediaOracle.generate(
+                listOf(
+                    "-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=20", "-f", "lavfi", "-i", "sine=r=48000:d=20", *fromPicture, "-i", subtitles,
+                    "-map", "0", "-map", "1", "-map", "2", "-g", "50", "-sc_threshold", "0", "-pix_fmt", "yuv420p", *output,
+                ),
+                it,
+            )
+        }
+    }
+
+    /** The read of a cut starts near its keyframe, so it never met a text that came long before that one. */
+    @Test
+    fun aTextFromLongBeforeTheCutIsOnTheScreenAtItsStart() {
+        for (film in listOf(
+            Film(longFilm("mkv", false, "-c:v", "mpeg4", "-c:a", "aac", "-c:s", "srt"), null, statesLength = true),
+            Film(longFilm("webm", false, "-c:v", "libvpx", "-deadline", "realtime", "-cpu-used", "8", "-c:a", "libopus", "-c:s", "webvtt"), null, statesLength = true),
+            Film(longFilm("mkv", true, "-c:v", "mpeg4", "-c:a", "aac", "-c:s", "copy"), null, statesLength = false),
+            Film(longFilm("m2ts", true, "-c:v", "mpeg2video", "-c:a", "ac3", "-c:s", "copy"), null, statesLength = false),
+            Film(longFilm("ts", true, "-c:v", "mpeg2video", "-c:a", "aac", "-c:s", "dvbsub"), null, statesLength = false),
+        )) {
+            // The keyframes lie at 8, at 10 and at 18 s. An end is a packet of its own where a text does not state its length.
+            for ((range, expected) in listOf(
+                9_500_000L to 12_500_000L to if (film.statesLength) listOf(0.0 to 3.0, 4.0 to 1.0) else listOf(0.0 to 0.0, 3.0 to 0.0, 4.0 to 0.0),
+                10_500_000L to 11_500_000L to if (film.statesLength) listOf(0.0 to 1.0) else listOf(0.0 to 0.0, 1.0 to 0.0),
+                18_500_000L to 19_500_000L to emptyList(),
+            )) {
+                val cut = RemuxInput(MediaInput.path(film.path), startMicros = range.first, endMicros = range.second)
+                for ((way, remux) in listOf<Pair<String, suspend (MediaOutput) -> Unit>>(
+                    "one input" to { Remuxer.remux(cut, it) },
+                    "a list of inputs" to { Remuxer.remux(listOf(cut), it) },
+                )) {
+                    val output = path("mkv")
+                    runBlocking { remux(MediaOutput.path(output)) }
+                    val what = "${film.path.substringAfterLast('.')}, $way, $range"
+                    val first = times(output, MediaType.Video).minOf { it.first }
+                    val texts = times(output, MediaType.Subtitle)
+                    assertEquals(expected.size, texts.size, "$what: $texts")
+                    for ((text, wanted) in texts.zip(expected)) {
+                        assertTrue(abs(text.first - first - wanted.first) < 0.05, "$what: $texts beside a picture at $first s")
+                        if (film.statesLength) assertTrue(abs(text.second - wanted.second) < 0.05, "$what: $texts")
+                    }
+                }
+            }
+        }
+    }
+
     /** The title of a song in a live stream holds until the next one, as such a text does. */
     @Test
     fun theDataFromBeforeACutStartsWithIt() {

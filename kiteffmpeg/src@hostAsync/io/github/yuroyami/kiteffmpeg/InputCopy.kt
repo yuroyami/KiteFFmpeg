@@ -64,7 +64,7 @@ internal class InputCopy(
 
     /** Made for the first packet, because what is read from the first byte tells only then which track leads. */
     private val leadIn: LeadIn by lazy {
-        LeadIn(if (landing != null) landing.leadingOf(selected)?.index else fromFirstByte.leading, startMicros) { packet, stream, time ->
+        LeadIn(if (landing != null) landing.leadingOf(selected)?.index else fromFirstByte.leading, startMicros, landing?.texts.orEmpty()) { packet, stream, time ->
             untilReached?.accept(packet, stream, time) ?: write(packet, stream, time)
         }
     }

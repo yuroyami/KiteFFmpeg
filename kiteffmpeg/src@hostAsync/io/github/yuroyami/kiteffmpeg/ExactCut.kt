@@ -260,7 +260,8 @@ internal class ExactCut(
 
     private suspend fun copy(selected: List<StreamInfo>, video: StreamInfo?, plan: CutPlan?, made: MadeParts): CutResult {
         val aim = (selected.soundStartsAt(startMicros, isAlone = true) ?: startMicros).coerceAtLeast(0L)
-        val landing = source.seekToCut(startMicros, input.name, selected, aimMicros = aim)
+        suspend fun land() = source.seekToCut(startMicros, input.name, selected, aimMicros = aim)
+        val landing = land()
         var copied = 0L
         output.open(input.interrupt).useForRun { sink ->
             sink.setMetadata(carriedFileTags(source.metadata, options.metadata, encoded = emptySet(), isCut = endMicros != Long.MAX_VALUE))
@@ -276,7 +277,8 @@ internal class ExactCut(
             val share = plan?.let(::encodedShare) ?: 0.0
             lateinit var copy: InputCopy
             copy = InputCopy(
-                source, selected, startMicros, endMicros, copies.mapValues { it.value::writeCopyPacket }, landing, report,
+                source, selected, startMicros, endMicros, copies.mapValues { it.value::writeCopyPacket },
+                source.withEarlierTexts(landing, startMicros, selected, ::land), report,
                 // The pictures start on the time, so what is over by then has nothing to go with.
                 trimsBefore = if (video == null) aim else startMicros,
                 reach = CutReach.of(source, selected, startMicros, input.name, endMicros),

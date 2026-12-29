@@ -125,6 +125,9 @@ private val MediaSource.isLinesOnly: Boolean get() = streams.all { it.type == Me
 
 /** A seek that put the read at a keyframe, of the track [by] when it names one. The tracks of pictures [without] one there did not lead it. */
 internal class Landing(private val by: Int? = null, private val without: List<Int> = emptyList()) {
+    /** The texts that came before it, for [InputCopy], which frees them. */
+    var texts: List<EarlierText> = emptyList()
+
     /** The stream of [selected] whose pictures start the copy, or null when none does. */
     fun leadingOf(selected: List<StreamInfo>): StreamInfo? =
         selected.find { it.index == by } ?: selected.filter { it.index !in without }.leadingPicture
