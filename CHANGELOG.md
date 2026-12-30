@@ -8,8 +8,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.10.2] - 2026-12-29
+
+### Changed
+
+- dav1d is 1.6.0 (it was 1.5.5) in every platform's build.
+
 ### Fixed
 
+- An AV1 film with a damaged picture goes on with its next keyframe when the decoder runs one thread, as it always does on the web.
+  The rest of the film was missing, and no error said so.
+- An AV1 film that changes its pixel format at a damaged picture states the new format for the pictures behind it. On more than one
+  thread they stated the old one, so their planes were read wrongly. Update if your app opens AV1 films that it did not make.
+- A transcoded cut behind the pictures of a clip with a longer song shows the last picture to its end also in an `.mpg` whose
+  pictures are all keyframes. The last ones state no time there, and the output had sound alone. With a filter that repeats the last
+  picture, such as `tpad=stop_mode=clone`, the encode never ended and its file kept growing. Without an end of the cut, the output
+  held one packet of sound.
+- A video filter that takes the time of every picture, such as `setpts=NAN`, is refused in a cut behind the pictures too, with "None
+  of the pictures states a time". 0.10.1 answered OK and wrote the sound alone.
 - An error message leaves out the login and the query also of an address with one slash or none behind its scheme, such as
   `http:user:password@host/film.mp4`, which FFmpeg opens like any other. The stream key at the end of an RTMP address is left out too,
   and the message has dots in its place. `FFmpegException.logged` and a log sink leave out such a login too.
@@ -29,25 +45,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A remux and an exact cut of Matroska, WebM or MPEG-TS show the subtitle that is on the screen at their start also when it came
   up to 15 seconds before that. It was missing when it came well before the keyframe of the cut. The search costs some 20 ms in a film
   of 50 Mbit/s, and nothing without a subtitle in the copy.
-
-## [0.10.2] - 2026-12-29
-
-### Changed
-
-- dav1d is 1.6.0 (it was 1.5.5) in every platform's build.
-
-### Fixed
-
-- An AV1 film with a damaged picture goes on with its next keyframe when the decoder runs one thread, as it always does on the web.
-  The rest of the film was missing, and no error said so.
-- An AV1 film that changes its pixel format at a damaged picture states the new format for the pictures behind it. On more than one
-  thread they stated the old one, so their planes were read wrongly. Update if your app opens AV1 films that it did not make.
-- A transcoded cut behind the pictures of a clip with a longer song shows the last picture to its end also in an `.mpg` whose
-  pictures are all keyframes. The last ones state no time there, and the output had sound alone. With a filter that repeats the last
-  picture, such as `tpad=stop_mode=clone`, the encode never ended and its file kept growing. Without an end of the cut, the output
-  held one packet of sound.
-- A video filter that takes the time of every picture, such as `setpts=NAN`, is refused in a cut behind the pictures too, with "None
-  of the pictures states a time". 0.10.1 answered OK and wrote the sound alone.
 
 ## [0.10.1] - 2026-12-29
 
