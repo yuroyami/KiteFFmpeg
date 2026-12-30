@@ -1017,7 +1017,7 @@ jobs:
           ANDROID_NDK_HOME="$(bash .github/scripts/pinned-ndk.sh)"; export ANDROID_NDK_HOME
           # The toolchain signs a mavenLocal publish too. This job has no release key, so it uses a throwaway one.
           . scripts/test-signing-key.sh
-          ./kotlin publish mavenLocal -m kiteffmpeg -m kiteffmpeg-android-natives -m kiteffmpeg-desktop-natives -m kiteffmpeg-natives-macos-arm64 -m kiteffmpeg-natives-macos-x64 -m kiteffmpeg-natives-linux-x64 -m kiteffmpeg-natives-linux-arm64 -m kiteffmpeg-natives-windows-x64
+          ./scripts/publish-local.sh kiteffmpeg kiteffmpeg-android-natives kiteffmpeg-desktop-natives kiteffmpeg-natives-macos-arm64 kiteffmpeg-natives-macos-x64 kiteffmpeg-natives-linux-x64 kiteffmpeg-natives-linux-arm64 kiteffmpeg-natives-windows-x64
       # The consumer is a Gradle project, so this job installs Gradle for it. The library build
       # itself does not use Gradle.
       - uses: actions/setup-java@v6

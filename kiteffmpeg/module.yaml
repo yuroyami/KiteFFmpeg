@@ -246,6 +246,8 @@ test-settings@androidNativeX64:
     freeCompilerArgs: [ -module-name=kiteffmpeg_test, -Xshort-module-name=kiteffmpeg_test ]
 
 plugins:
+  # A release puts the common code and every JS, Wasm and native platform into one Kotlin Archive (KAR).
+  kar-publish: enabled
   # The ffmpeg cinterop of each native platform, the JNI boundary test libraries of the JVM,
   # the FFmpeg builds and the checks. The desktop JNI libraries have their own modules (#290). See build-plugins/kiteffmpeg-native.
   kiteffmpeg-native: enabled

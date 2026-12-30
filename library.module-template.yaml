@@ -1,7 +1,8 @@
 # Settings that the published modules share. Each of their module.yaml files applies this file and adds its own product, POM name and licences.
 # A module adds to a list of this file, so the licences are not here.
 
-# `./kotlin publish mavenLocal -m <module>` puts a build into ~/.m2 for tests in other projects.
+# `scripts/publish-local.sh` puts what a release holds into ~/.m2 for tests in other projects. The kar-publish
+# plugin needs this repository for every way to publish.
 repositories:
   - url: mavenLocal
     publish: true
@@ -32,8 +33,8 @@ settings:
         developerConnection: scm:git:ssh://git@github.com/yuroyami/KiteFFmpeg.git
     signArtifacts: true
     publishSources: true
+    # scripts/central-bundle.py uploads a release, every module in one deployment that goes live once the Central
+    # Portal has validated it. This is off so that `./kotlin publish mavenCentral` cannot upload the older format,
+    # which has an artifact for each platform.
     mavenCentral:
-      enabled: true
-      # The deployment goes live once the Central Portal has validated it.
-      # The publish workflow switches this to manual when its release input is off.
-      publishingMode: auto
+      enabled: false

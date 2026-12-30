@@ -23,7 +23,7 @@
 #      library.module-template.yaml may declare mavenLocal, for publishing only (rule 4).
 #   4. A mavenLocal that resolves. When it resolves, a locally published artifact can replace the
 #      real one under the same name with nothing in the log to tell them apart. It must say
-#      `resolve: false`, so it only receives `./kotlin publish mavenLocal`.
+#      `resolve: false`, so it only receives what scripts/publish-local.sh puts there.
 #   5. A plain-http repository or distribution URL. Anyone on the path can serve their own bytes.
 #   6. A wrapper with no kotlin_cli_sha256, which is the only thing pinning the toolchain itself.
 #

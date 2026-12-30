@@ -8,10 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [0.10.2] - 2026-12-29
+## [0.10.2] - 2026-12-30
 
 ### Changed
 
+- **Breaking:** `kiteffmpeg` and `kiteffmpeg-command` are published in the Kotlin Archive format (KAR). One file holds the
+  common code and every JS, Wasm and native platform, instead of one artifact for each platform. An app needs Gradle with
+  Kotlin 2.5.0 or newer, or the Kotlin Toolchain 0.15.0 or newer. An app for the JVM or Android alone can use an older Kotlin
+  when it names the artifact of its platform, `kiteffmpeg-jvm` or `kiteffmpeg-android`.
 - dav1d is 1.6.0 (it was 1.5.5) in every platform's build.
 
 ### Fixed

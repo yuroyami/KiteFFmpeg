@@ -38,12 +38,16 @@ Each line is something that bit someone. Delete a line when it stops being true.
 - `./kotlin check klibAbi` reads the klibs of all fifteen platforms in `klibPlatforms`, so run
   `./kotlin build -m kiteffmpeg -m kiteffmpeg-command` with all thirteen native trees present first. A machine with one
   FFmpeg tree builds with `-p` for that platform only.
-- A toolchain publish builds every platform in one run, so a `./kotlin publish mavenLocal -m
-  kiteffmpeg -m kiteffmpeg-android-natives` for the sibling player needs every FFmpeg tree, and an
-  arm64 Mac for the Apple platforms. Add `-m kiteffmpeg-desktop-natives` and the five
-  `-m kiteffmpeg-natives-<platform>` modules, or the JVM variant points at artifacts that `~/.m2`
+- A release is a Kotlin Archive (KAR): one file for the common code and every JS, Wasm and native platform of
+  `kiteffmpeg` and of `kiteffmpeg-command`. `build-plugins/kar-publish` is an unedited copy of
+  github.com/yuroyami/kar-publish 0.1.0, and `scripts/publish-local.sh` calls it. `./kotlin publish mavenLocal`
+  still writes the older format, and `./kotlin publish mavenCentral` is switched off.
+- A publish builds every platform in one run, so `scripts/publish-local.sh kiteffmpeg
+  kiteffmpeg-android-natives` for the sibling player needs every FFmpeg tree, and an
+  arm64 Mac for the Apple platforms. Add `kiteffmpeg-desktop-natives` and the five
+  `kiteffmpeg-natives-<platform>` modules, or the JVM variant points at artifacts that `~/.m2`
   does not have. The web codec module is the `kiteffmpeg-web` jar: add
-  `-m kiteffmpeg-web` (and `-m kiteffmpeg-web-async`) when the player needs it from `~/.m2`.
+  `kiteffmpeg-web` (and `kiteffmpeg-web-async`) when the player needs it from `~/.m2`.
 - The desktop JNI libraries for Linux x64, Linux arm64 and Windows x64 are cross-linked with konan
   whenever their FFmpeg trees exist, and the build writes the small platform JNI header itself, so
   Docker is not needed. Both macOS libraries link with Apple clang on an arm64 Mac, the Intel one
@@ -119,8 +123,8 @@ Each line is something that bit someone. Delete a line when it stops being true.
 - `mavenLocal` accumulates per-target artifacts across publishes made with different flags, and
   a narrower publish neither refreshes nor removes the others, so judge freshness only for the
   variants the run actually published.
-- One cheap check reads bytes rather than the build's opinion of them: unzip the published
-  cinterop klib and grep it for the expected FFmpeg version string.
+- One cheap check reads bytes rather than the build's opinion of them: unpack the published
+  archive (`xz -d`, then `unzip`) and grep the files under `cinterop/<platform>/` for the expected FFmpeg version string.
 - The generated wasm binding has two copies, the generator's output and the committed one, and
   `./kotlin check wasmBindingMirror` keeps them identical; if it fires, regenerate and commit both rather
   than hand-editing the committed copy.

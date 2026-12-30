@@ -9,11 +9,14 @@
 # kiteffmpeg-v<version> afterwards. The repository secrets below are set. Publishing from the
 # maintainer's machine is equally valid, with the same credentials in the four KOTLIN_TOOLCHAIN_*
 # variables:
-#   ./kotlin publish mavenCentral -m kiteffmpeg -m kiteffmpeg-android-natives -m kiteffmpeg-desktop-natives -m kiteffmpeg-natives-macos-arm64 -m kiteffmpeg-natives-macos-x64 -m kiteffmpeg-natives-linux-x64 -m kiteffmpeg-natives-linux-arm64 -m kiteffmpeg-natives-windows-x64 -m kiteffmpeg-web -m kiteffmpeg-web-async -m kiteffmpeg-java -m kiteffmpeg-command
-# The toolchain makes one deployment for each module there. This workflow packs all of them into one bundle
-# and uploads it as one deployment with the name "KiteFFmpeg <version>" (scripts/central-bundle.py), so
-# Central publishes the whole release or nothing of it. Either path releases once the Central Portal has
-# validated the files (publishingMode: auto in library.module-template.yaml for the toolchain). A workflow
+#   ./scripts/publish-local.sh
+#   ./scripts/attestation-subjects.sh maven > build/maven.sha256
+#   python3 scripts/central-bundle.py pack build/maven.sha256 build/central-bundle.zip
+#   python3 scripts/central-bundle.py upload build/central-bundle.zip "KiteFFmpeg <version>" AUTOMATIC
+# kiteffmpeg and kiteffmpeg-command go out as Kotlin Archives (KAR): one file for the common code and every
+# JS, Wasm and native platform. The JVM and Android artifacts and the other modules keep the standard format.
+# All modules are one bundle and one deployment with the name "KiteFFmpeg <version>", so Central publishes
+# the whole release or nothing of it, once the Central Portal has validated the files. A workflow
 # run with the release input off stays staged instead, for a human Publish click.
 #
 # PREREQUISITES:
@@ -49,7 +52,7 @@
 # upload. A publish from the maintainer's machine gets no document; run the script by hand there.
 #
 # BUILD ATTESTATION (#215). The attest job signs a build provenance attestation of every file the
-# run hands out: each jar, klib, AAR, POM and module metadata file of the twelve modules, the bill of
+# run hands out: each KAR, jar, AAR, POM and module metadata file of the twelve modules, the bill of
 # materials, the debug symbols and the npm package. The publish-library job lists them as checksums from a Maven Local
 # publication; the attest job signs that list; only then does the upload job build again on a
 # fresh runner, fail before the upload when any listed byte differs, and upload the files of the list
@@ -196,7 +199,7 @@ jobs:
       || (needs.tests.result == 'skipped' && needs.ci-on-commit.outputs.passed == 'true')) }}
     # Apple klibs (macosArm64) can only be produced on a macOS host.
     runs-on: macos-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     permissions:
       contents: read
       attestations: read
@@ -349,7 +352,7 @@ jobs:
           source "${RUNNER_TEMP}/emsdk/emsdk_env.sh"
           export KITEFFMPEG_EMSCRIPTEN_LLVM_BIN="${EMSDK}/upstream/bin"
           . scripts/test-signing-key.sh
-          ./kotlin publish mavenLocal -m kiteffmpeg -m kiteffmpeg-android-natives -m kiteffmpeg-desktop-natives -m kiteffmpeg-natives-macos-arm64 -m kiteffmpeg-natives-macos-x64 -m kiteffmpeg-natives-linux-x64 -m kiteffmpeg-natives-linux-arm64 -m kiteffmpeg-natives-windows-x64 -m kiteffmpeg-web -m kiteffmpeg-web-async -m kiteffmpeg-java -m kiteffmpeg-command
+          ./scripts/publish-local.sh
           mkdir -p build/attest
           ./scripts/attestation-subjects.sh maven > build/attest/maven.sha256
           ./scripts/attestation-subjects.sh release > build/attest/release.sha256
@@ -497,8 +500,7 @@ jobs:
           export KITEFFMPEG_EMSCRIPTEN_LLVM_BIN="${EMSDK}/upstream/bin"
           . scripts/test-signing-key.sh
           read -ra modules <<< "${KITE_MODULES}"
-          args=(); for module in "${modules[@]}"; do args+=(-m "$module"); done
-          ./kotlin publish mavenLocal --non-transitive "${args[@]}"
+          ./scripts/publish-local.sh "${modules[@]}"
           ./scripts/attestation-subjects.sh maven > "${RUNNER_TEMP}/maven-here.sha256"
           if ! diff -u "${RUNNER_TEMP}/attested/maven.sha256" "${RUNNER_TEMP}/maven-here.sha256" > "${RUNNER_TEMP}/maven.diff"; then
             cat "${RUNNER_TEMP}/maven.diff"

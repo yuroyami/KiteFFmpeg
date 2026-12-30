@@ -4,7 +4,7 @@
 # as an SPDX 2.3 JSON document.
 #
 # Every published artifact with native code embeds FFmpeg and the dav1d AV1 decoder, linked statically.
-# These are the klib of each target, the kiteffmpeg-natives-<platform> jar of each desktop platform,
+# These are the klib of each target inside the Kotlin Archive of kiteffmpeg, the kiteffmpeg-natives-<platform> jar of each desktop platform,
 # kiteffmpeg-android-natives and the two web jars. The document has one package for each of them,
 # with its Maven purl and a CONTAINS relation to every library that it holds. All but the web jars
 # also embed the libopus encoder and the LAME MP3 encoder. The desktop ones (macOS, Linux and Windows)
@@ -502,10 +502,10 @@ jq -n --slurpfile archives "$records" --slurpfile patches "$patch_records" --slu
     def artifacts:
         ($entries | split("\n") | map(split(" ") | {key: .[1], value: (.[0] | ascii_downcase)}) | from_entries) as $names
         | [$archives[] | .triple as $triple
-            | {name: "kiteffmpeg-\($names[$triple] | sub("^android"; "androidnative"))", archives: [.],
+            | {name: "kiteffmpeg-\($names[$triple] | sub("^android"; "androidnative"))", archives: [.], klib: true,
                contains: [libraries[] | select(.klibOf == $triple) | .id],
                links: [libraries[] | select(.sysroot == $triple) | .id],
-               about: "The klib for \($triple)."}]
+               about: "The klib for \($triple). It is a part of the Kotlin Archive of kiteffmpeg."}]
         + [$archives[] | select(.desktop) | .triple as $triple
             | {name: "kiteffmpeg-natives-\(if $triple == "mingw-x64" then "windows-x64" else $triple end)", archives: [.],
                contains: [libraries[] | select(.sysroot == $triple) | .id], links: [],
@@ -526,6 +526,12 @@ jq -n --slurpfile archives "$records" --slurpfile patches "$patch_records" --slu
         externalRefs: [{referenceCategory: "PACKAGE-MANAGER", referenceType: "purl",
             referenceLocator: "pkg:maven/io.github.yuroyami/\($name)@\($version)"}]
     };
+    # A native klib is not an artifact of its own: it is a part of the Kotlin Archive (KAR) of kiteffmpeg.
+    def in_kar($name): package($name) + {
+        downloadLocation: "https://repo1.maven.org/maven2/io/github/yuroyami/kiteffmpeg/\($version)/kiteffmpeg-\($version).kar.xz",
+        externalRefs: [{referenceCategory: "PACKAGE-MANAGER", referenceType: "purl",
+            referenceLocator: "pkg:maven/io.github.yuroyami/kiteffmpeg@\($version)?type=kar.xz"}]
+    };
     def relation($from; $type; $to): {spdxElementId: "SPDXRef-\($from)", relationshipType: $type, relatedSpdxElement: "SPDXRef-\($to)"};
     {
         spdxVersion: "SPDX-2.3",
@@ -535,9 +541,9 @@ jq -n --slurpfile archives "$records" --slurpfile patches "$patch_records" --slu
         documentNamespace: "https://github.com/yuroyami/KiteFFmpeg/spdx/kiteffmpeg-\($version)-native-\($namespace)",
         creationInfo: {created: $created, creators: ["Tool: KiteFFmpeg scripts/native-sbom.sh"]},
         packages: (
-            [package("kiteffmpeg") + {comment: "The multiplatform module. It holds no native code itself: the packages it depends on do, and each package names what it holds. An app for the web adds one of the web jars."},
+            [package("kiteffmpeg") + {comment: "The multiplatform module. Its Kotlin Archive holds the klib of every native target. On the JVM and Android, the packages it depends on hold the native code. Each package names what it holds. An app for the web adds one of the web jars."},
              package("kiteffmpeg-desktop-natives") + {comment: "No native code itself: it brings the kiteffmpeg-natives package of every desktop platform."}]
-            + [artifacts[] | package(.name) + {comment: "\(.about) It holds the libraries that it CONTAINS, linked statically. Each of those packages names its own licence."}]
+            + [artifacts[] | (if .klib then in_kar(.name) else package(.name) end) + {comment: "\(.about) It holds the libraries that it CONTAINS, linked statically. Each of those packages names its own licence."}]
             + [$web[] | package(.module) + {
                 checksums: [{algorithm: "SHA256", checksumValue: .digest}],
                 comment: "Web codec modules: \(.modules). Each embeds FFmpeg \($ffmpeg) at commit \($commit), with the same patches as the archives, and dav1d, compiled and linked by the publish workflow with emscripten \(.emscripten)."
@@ -577,7 +583,8 @@ jq -n --slurpfile archives "$records" --slurpfile patches "$patch_records" --slu
         }],
         relationships: (
             [relation("DOCUMENT"; "DESCRIBES"; "kiteffmpeg", "kiteffmpeg-desktop-natives", artifacts[].name, $web[].module)]
-            + [relation("kiteffmpeg"; "DEPENDS_ON"; "kiteffmpeg-desktop-natives", (artifacts[].name | select(startswith("kiteffmpeg-natives-") | not)))]
+            + [relation("kiteffmpeg"; "DEPENDS_ON"; "kiteffmpeg-desktop-natives", "kiteffmpeg-android-natives")]
+            + [relation("kiteffmpeg"; "CONTAINS"; artifacts[] | select(.klib) | .name)]
             + [relation("kiteffmpeg-desktop-natives"; "DEPENDS_ON"; artifacts[].name | select(startswith("kiteffmpeg-natives-")))]
             + [artifacts[] | relation(.name; "CONTAINS"; .contains[])]
             + [artifacts[] | relation(.name; "STATIC_LINK"; .links[])]

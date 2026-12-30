@@ -51,6 +51,8 @@ settings:
           url: https://www.apache.org/licenses/LICENSE-2.0.txt
 
 plugins:
+  # A release puts the common code and every JS, Wasm and native platform into one Kotlin Archive (KAR).
+  kar-publish: enabled
   abi-check:
     enabled: true
     klibPlatforms:

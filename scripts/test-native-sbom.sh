@@ -143,6 +143,9 @@ same "the Windows JNI library" "AMF headers $(number AmfHeaders), FFmpeg ${ffmpe
 same "what the Windows klib links" "GCC libssp 9.2.0, GNU libiconv 1.16" "$(holds kiteffmpeg-mingwx64 STATIC_LINK)"
 same "the Windows klib" "AMF headers $(number AmfHeaders), FFmpeg ${ffmpeg#n}, LAME $(number BuildLameTask), $desktop, nv-codec-headers $(number NvCodecHeaders), zlib $(number BuildZlibTask)" "$(holds kiteffmpeg-mingwx64)"
 same "the Mac JNI library" "$base, $desktop" "$(holds kiteffmpeg-natives-macos-arm64)"
+same "the purl of a klib" "pkg:maven/io.github.yuroyami/kiteffmpeg@$version?type=kar.xz" \
+    "$(jq -r '.packages[] | select(.name == "io.github.yuroyami:kiteffmpeg-iosarm64") | .externalRefs[0].referenceLocator' "$out")"
+same "the klibs in the archive" 13 "$(jq '[.relationships[] | select(.spdxElementId == "SPDXRef-kiteffmpeg" and .relationshipType == "CONTAINS")] | length' "$out")"
 same "the iPhone klib" "$base, $tail" "$(holds kiteffmpeg-iosarm64)"
 same "the Android klib" "$base, LLVM compiler-rt $(jq -r '.packages[] | select(.SPDXID == "SPDXRef-compiler-rt") | .versionInfo' "$out"), $tail" "$(holds kiteffmpeg-androidnativearm64)"
 same "the Android JNI libraries" "$base, $tail" "$(holds kiteffmpeg-android-natives)"

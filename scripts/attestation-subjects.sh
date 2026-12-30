@@ -12,8 +12,8 @@
 # the web tree under build/web-ffmpeg and the npm package under build/npm.
 # Lines are sorted by name, so two listings compare with diff.
 #
-# The Maven files are read from the local Maven repository that `./kotlin publish mavenLocal`
-# writes: every jar, klib, AAR, POM, module metadata and other file of each kiteffmpeg artifact at
+# The Maven files are read from the local Maven repository that `scripts/publish-local.sh`
+# writes: every KAR, jar, AAR, POM, module metadata and other file of each kiteffmpeg artifact at
 # the version in library.module-template.yaml. Signatures, checksum files and the local metadata
 # are left out, because a signature is made again for Maven Central with another key and the rest
 # are not artifacts.

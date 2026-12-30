@@ -4,6 +4,7 @@ modules:
   - build-plugins/desktop-jni
   - build-plugins/doc-samples
   - build-plugins/dokka
+  - build-plugins/kar-publish
   - build-plugins/kiteffmpeg-native
   - build-plugins/native-build
   - build-plugins/web-package
@@ -36,5 +37,6 @@ plugins:
   - //build-plugins/desktop-jni
   - //build-plugins/doc-samples
   - //build-plugins/dokka
+  - //build-plugins/kar-publish
   - //build-plugins/kiteffmpeg-native
   - //build-plugins/web-package

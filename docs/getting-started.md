@@ -19,6 +19,10 @@ In a plain Android or JVM project, put the line in your usual `dependencies { }`
 library needs `minSdk` 26, and on the JVM it needs Java 11 or later. Each platform adds about 10 MB to
 download. Your users need nothing installed either.
 
+Your app needs Gradle with Kotlin 2.5.0 or newer, or the Kotlin Toolchain 0.15.0 or newer, because KiteFFmpeg is
+published as a Kotlin Archive (KAR). Older versions cannot read that format. An app for the JVM or Android alone can use an older Kotlin when it
+names `kiteffmpeg-jvm` or `kiteffmpeg-android` in place of `kiteffmpeg`.
+
 Three kinds of app need one more step:
 
 | If you build | You also need |

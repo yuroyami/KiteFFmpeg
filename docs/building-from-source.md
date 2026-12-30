@@ -336,13 +336,13 @@ To use your local build from another project, publish it to `~/.m2`:
 
 ```bash
 . scripts/test-signing-key.sh
-./kotlin publish mavenLocal -m kiteffmpeg -m kiteffmpeg-android-natives
+./scripts/publish-local.sh kiteffmpeg kiteffmpeg-android-natives
 ```
 
 The publish signs every file, also for `~/.m2`. `scripts/test-signing-key.sh` makes a throwaway key
-when `KOTLIN_TOOLCHAIN_SIGNING_KEY` is empty. The publish builds every platform that the host can
-build, so each of them needs its FFmpeg tree. A web app that takes the codec module from `~/.m2`
-also needs `./kotlin publish mavenLocal -m kiteffmpeg-web`, and `-m kiteffmpeg-web-async` for the
+when `KOTLIN_TOOLCHAIN_SIGNING_KEY` is empty. The script makes a Kotlin Archive (KAR), one file with
+every JS, Wasm and native platform. It builds all of them, so you need an arm64 Mac and the FFmpeg tree of each native target. A web app that takes the codec module from `~/.m2`
+also needs `./scripts/publish-local.sh kiteffmpeg-web`, and `kiteffmpeg-web-async` for the
 asynchronous runtime.
 Then add `mavenLocal()` to the repositories of your project and use the version in
 `library.module-template.yaml`:

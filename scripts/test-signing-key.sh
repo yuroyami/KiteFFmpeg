@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Source this file before a local `./kotlin publish mavenLocal`. `library.module-template.yaml` sets
+# Source this file before `scripts/publish-local.sh`. `library.module-template.yaml` sets
 # `signArtifacts: true`, so the Kotlin Toolchain signs a Maven Local publish too, with the key in
 # KOTLIN_TOOLCHAIN_SIGNING_KEY. When that variable is empty, this file makes a throwaway key in a
 # temporary GnuPG home and exports it. Use the artifacts that it signs for local checks only.
