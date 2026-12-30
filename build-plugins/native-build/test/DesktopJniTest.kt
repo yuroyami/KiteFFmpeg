@@ -120,14 +120,20 @@ class DesktopJniTest {
     @Test
     fun theReleasePublishesAndChecksEveryDesktopArtifact() {
         val workflow = repoRoot.resolve(".github/workflows/publish.yml").readText()
-        val publishes = workflow.lines().filter { "./kotlin publish " in it }
+        val publishes = workflow.lines().filter { "./scripts/publish-local.sh" in it }
         assertEquals(3, publishes.size, "the comment, the attested publish and the build of the upload job")
+        assertTrue("./kotlin publish " !in workflow, "a publish goes around scripts/publish-local.sh")
         val modules = DesktopJni.PLATFORMS.map { DesktopJni.moduleName(it) } + DesktopJni.AGGREGATE_MODULE
         // The upload job builds its modules from KITE_MODULES, so that list must name every module. What it uploads is the
         // attested list, in one bundle.
-        val (fromList, named) = publishes.partition { "\"\${args[@]}\"" in it }
+        val (fromList, complete) = publishes.partition { "\"\${modules[@]}\"" in it }
         assertEquals(1, fromList.size, "the upload job builds its modules from KITE_MODULES")
-        named.forEach { line -> modules.forEach { assertTrue("-m $it " in "$line ", "a publish leaves out $it: $line") } }
+        // Without a module name, the script publishes every module that applies the library template.
+        complete.forEach { assertTrue(it.endsWith("./scripts/publish-local.sh"), "a publish names only some modules: $it") }
+        modules.forEach {
+            val module = repoRoot.resolve("$it/module.yaml").readText()
+            assertTrue("\n  - ../library.module-template.yaml\n" in module, "scripts/publish-local.sh leaves out $it")
+        }
         val list = workflow.lines().single { it.trimStart().startsWith("KITE_MODULES:") }
         modules.forEach { assertTrue(" $it " in "$list ", "KITE_MODULES leaves out $it") }
         assertTrue("central-bundle.py pack \"${'$'}{RUNNER_TEMP}/attested/maven.sha256\"" in workflow, "the upload does not take the attested files")
