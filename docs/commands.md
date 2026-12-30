@@ -7,7 +7,7 @@ An app that kept its media work as commands, for example for FFmpegKit, can move
 <!-- not compiled: a Gradle build file -->
 ```kotlin
 dependencies {
-    implementation("io.github.yuroyami:kiteffmpeg-command:0.10.1")
+    implementation("io.github.yuroyami:kiteffmpeg-command:0.10.2")
 }
 ```
 

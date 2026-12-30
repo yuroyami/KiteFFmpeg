@@ -484,7 +484,7 @@ the JVM and Android. It is there from 0.10.0 on and brings `kiteffmpeg` with it:
 <!-- not compiled: a Gradle build file -->
 ```kotlin
 dependencies {
-    implementation("io.github.yuroyami:kiteffmpeg-java:0.10.1")
+    implementation("io.github.yuroyami:kiteffmpeg-java:0.10.2")
 }
 ```
 
